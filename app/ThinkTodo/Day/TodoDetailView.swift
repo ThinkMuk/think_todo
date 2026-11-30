@@ -8,6 +8,8 @@ import ThinkTodoCore
 struct TodoDetailView: View {
   let model: DayViewModel
   let todo: Todo
+  /// 화면을 닫는다. 어떻게 닫을지(스택에서 빼기, 칸 접기)는 쓰는 쪽이 정한다.
+  let onClose: () -> Void
 
   /// 화면이 열렸을 때(또는 마지막으로 저장했을 때) 사용자가 본 값. 이것과 입력값의 차이가 사용자가 바꾼 것이다.
   @State private var baseline: Todo
@@ -15,11 +17,11 @@ struct TodoDetailView: View {
   @State private var memo: String
   @State private var categoryId: UUID?
   @Environment(\.scenePhase) private var scenePhase
-  @Environment(\.dismiss) private var dismiss
 
-  init(model: DayViewModel, todo: Todo) {
+  init(model: DayViewModel, todo: Todo, onClose: @escaping () -> Void) {
     self.model = model
     self.todo = todo
+    self.onClose = onClose
     _baseline = State(initialValue: todo)
     _title = State(initialValue: todo.title)
     _memo = State(initialValue: todo.memo ?? "")
@@ -76,7 +78,7 @@ struct TodoDetailView: View {
   private func postpone(to target: CalendarDate) async {
     await save()
     guard await model.postpone(todo.id, to: target) else { return }
-    dismiss()
+    onClose()
   }
 
   private func save() async {

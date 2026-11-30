@@ -13,7 +13,7 @@ struct RootView: View {
   }
 
   var body: some View {
-    DayView(model: screens.today, month: screens.month, manage: screens.manage, settings: screens.settings)
+    PhoneRoot(screens: screens)
       // 서버가 토큰을 거절하면 로그인 화면을 띄운다. 서버 주소가 없거나 아직 로그인하지 않은 것은 여기로 오지 않는다.
       .sheet(
         isPresented: Binding(

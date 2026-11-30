@@ -1,19 +1,25 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 월 달력: 날짜마다 완료/전체를 보이고, 날짜를 누르면 `onSelect`로 알린 뒤 닫힌다(하루 화면이 그 날로 바뀐다).
+/// 월 달력: 할 일이 있는 날은 숫자 둘레에 진행 링을 그린다. 날짜를 누르면 `onSelect`로 알리기만 한다(화면은 닫히지 않는다).
+/// 높이는 내용만큼이다. 읽기는 `AppScreens`가 하므로 이 뷰는 읽지 않는다.
 struct MonthView: View {
   @Bindable var model: MonthViewModel
+  /// 고른 날. 숫자 뒤에 옅은 원을 깐다.
+  let selected: CalendarDate
+  /// 오늘. 숫자를 굵은 포인트 색으로 그린다.
+  let today: CalendarDate
   let onSelect: (CalendarDate) -> Void
 
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.scenePhase) private var scenePhase
-
   private static let weekdayNames = ["일", "월", "화", "수", "목", "금", "토"]
+  /// 작은 화면(667pt)의 6주 달에서도 달력 아래 목록이 3줄 이상 보이도록 칸을 이 높이로 붙여 둔다(줄 간격 없음).
+  private static let cellHeight: CGFloat = 40
+  /// 날짜 숫자와 링을 담는 정사각형 한 변.
+  private static let ringSize: CGFloat = 36
   private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
   var body: some View {
-    VStack(spacing: DesignTokens.Spacing.small) {
+    VStack(spacing: 4) {
       header
       LazyVGrid(columns: columns, spacing: 0) {
         ForEach(Self.weekdayNames, id: \.self) { name in
@@ -23,28 +29,18 @@ struct MonthView: View {
             .frame(maxWidth: .infinity)
         }
       }
-      LazyVGrid(columns: columns, spacing: DesignTokens.Spacing.small) {
+      LazyVGrid(columns: columns, spacing: 0) {
         ForEach(Array(model.cells.enumerated()), id: \.offset) { _, date in
           if let date {
             dayCell(date)
           } else {
-            Color.clear.frame(height: 52)
+            Color.clear.frame(height: Self.cellHeight)
           }
         }
       }
-      Spacer(minLength: 0)
     }
     .padding(.horizontal, DesignTokens.Spacing.small)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
-    .navigationTitle("달력")
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
-    .task { await model.load() }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await model.load() } }
-    }
+    .frame(maxWidth: .infinity)
     .alert(
       "확인해 주세요",
       isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
@@ -70,42 +66,39 @@ struct MonthView: View {
         .accessibilityLabel("다음 달")
     }
     .padding(.horizontal, DesignTokens.Spacing.medium)
-    .padding(.vertical, DesignTokens.Spacing.small)
+    .padding(.vertical, 4)
   }
 
   private func dayCell(_ date: CalendarDate) -> some View {
-    // 이 작업에서는 숫자 표시를 그대로 둔다(링은 뒤 작업이 그린다).
-    let counts = model.progress(on: date).map { (done: $0.done, total: $0.total) }
-    let isToday = date == .today()
-    let allDone = counts.map { $0.total > 0 && $0.done == $0.total } ?? false
+    let progress = model.progress(on: date)
+    let isToday = date == today
     return Button {
       onSelect(date)
-      dismiss()
     } label: {
-      VStack(spacing: 2) {
+      ZStack {
+        if date == selected {
+          // 링 안쪽에 맞춰 깔아 링의 트랙과 겹쳐 진해지지 않게 한다.
+          Circle().fill(DesignTokens.ringTrack).padding(3)
+        }
+        if let progress {
+          ProgressRing(progress: progress)
+        }
         Text("\(date.day)")
           .font(.body)
           .foregroundStyle(isToday ? DesignTokens.accent : Color.primary)
           .fontWeight(isToday ? .bold : .regular)
-        if let counts {
-          Text("\(counts.done)/\(counts.total)")
-            .font(.caption2)
-            .foregroundStyle(allDone ? DesignTokens.done : Color.secondary)
-        } else {
-          // 할 일이 없는 날도 칸 높이는 같게 둔다.
-          Text(" ").font(.caption2)
-        }
       }
-      .frame(maxWidth: .infinity, minHeight: 52)
+      .frame(width: Self.ringSize, height: Self.ringSize)
+      .frame(maxWidth: .infinity, minHeight: Self.cellHeight)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(accessibilityText(date, counts))
+    .accessibilityLabel(accessibilityText(date, progress))
   }
 
-  private func accessibilityText(_ date: CalendarDate, _ counts: (done: Int, total: Int)?) -> String {
+  private func accessibilityText(_ date: CalendarDate, _ progress: DayProgress?) -> String {
     let day = date.koreanText(.dateTime.month().day().weekday(.wide))
-    guard let counts else { return day }
-    return "\(day), \(counts.total)개 중 \(counts.done)개 완료"
+    guard let progress else { return day }
+    return "\(day), \(progress.total)개 중 \(progress.done)개 완료"
   }
 }
