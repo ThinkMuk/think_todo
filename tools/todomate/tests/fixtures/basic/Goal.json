@@ -1,0 +1,117 @@
+[
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-goal-b",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-goal-b"
+      },
+      "userID": {
+        "stringValue": "fixture-uid"
+      },
+      "title": {
+        "stringValue": "공부"
+      },
+      "priority": {
+        "integerValue": "5"
+      },
+      "finishType": {
+        "nullValue": null
+      },
+      "color": {
+        "integerValue": "-14575885"
+      },
+      "visibility": {
+        "stringValue": "private"
+      }
+    },
+    "createTime": "2025-03-01T09:00:00.123456Z",
+    "updateTime": "2025-03-02T10:00:00.999999Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-goal-a",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-goal-a"
+      },
+      "userID": {
+        "stringValue": "fixture-uid"
+      },
+      "title": {
+        "stringValue": "운동"
+      },
+      "priority": {
+        "integerValue": "3"
+      },
+      "finishType": {
+        "nullValue": null
+      },
+      "color": {
+        "integerValue": "-14575885"
+      }
+    },
+    "createTime": "2025-03-03T09:00:00Z",
+    "updateTime": "2025-03-04T10:00:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-goal-d",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-goal-d"
+      },
+      "userID": {
+        "stringValue": "fixture-uid"
+      },
+      "title": {
+        "stringValue": "같은 순위"
+      },
+      "priority": {
+        "integerValue": "3"
+      },
+      "color": {
+        "integerValue": "4294901760"
+      },
+      "crewId": {
+        "stringValue": "fixture-crew"
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-goal-e",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-goal-e"
+      },
+      "userID": {
+        "stringValue": "fixture-uid"
+      },
+      "title": {
+        "stringValue": "끝난 목표"
+      },
+      "priority": {
+        "integerValue": "1"
+      },
+      "finishType": {
+        "stringValue": "COMPLETED"
+      },
+      "color": {
+        "integerValue": "255"
+      }
+    },
+    "createTime": "2024-01-01T00:00:00.5Z",
+    "updateTime": "2024-06-01T00:00:00.5Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-goal-f",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-goal-f"
+      },
+      "userID": {
+        "stringValue": "fixture-uid"
+      },
+      "title": {
+        "stringValue": "색과 순위 없음"
+      }
+    }
+  }
+]

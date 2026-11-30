@@ -1,0 +1,330 @@
+[
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-01",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] ㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱ"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "goalID": {
+        "stringValue": "fixture-tricky-goal-long"
+      }
+    },
+    "createTime": "2025-12-01T00:00:01Z",
+    "updateTime": "2025-12-01T01:00:01Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-02",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "  \t "
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:02Z",
+    "updateTime": "2025-12-01T01:00:02Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-03",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "\u0000"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:03Z",
+    "updateTime": "2025-12-01T01:00:03Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-04",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:04Z",
+    "updateTime": "2025-12-01T01:00:04Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-05",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:05Z",
+    "updateTime": "2025-12-01T01:00:05Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-06",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "\ud800abc"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:06Z",
+    "updateTime": "2025-12-01T01:00:06Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-07",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "abc\udc00"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:07Z",
+    "updateTime": "2025-12-01T01:00:07Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-08",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": " \ud800 "
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:08Z",
+    "updateTime": "2025-12-01T01:00:08Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-09",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 메모 정리"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": true
+      },
+      "memo": {
+        "stringValue": "n\u0000ul \ud800 lone"
+      },
+      "doneTime": {
+        "integerValue": "1764590400000"
+      }
+    },
+    "createTime": "2025-12-01T00:00:09Z",
+    "updateTime": "2025-12-01T01:00:09Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-10",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 빈 메모"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "memo": {
+        "stringValue": ""
+      }
+    },
+    "createTime": "2025-12-01T00:00:10Z",
+    "updateTime": "2025-12-01T01:00:10Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-11",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 긴 메모"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "memo": {
+        "stringValue": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      }
+    },
+    "createTime": "2025-12-01T00:00:11Z",
+    "updateTime": "2025-12-01T01:00:11Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-12",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 완료인데 시각 없음"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": true
+      }
+    },
+    "createTime": "2025-12-01T00:00:12Z",
+    "updateTime": "2025-12-01T01:00:12Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-13",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 미완료인데 완료 시각"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "doneTime": {
+        "integerValue": "1764590400000"
+      }
+    },
+    "createTime": "2025-12-01T00:00:13Z",
+    "updateTime": "2025-12-01T01:00:13Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-14",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "  [fixture] NBSP 양끝  "
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:00:14Z",
+    "updateTime": "2025-12-01T01:00:14Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-15",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 이모지 😀😀😀 와 한글"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "goalID": {
+        "stringValue": "fixture-tricky-goal-pair"
+      }
+    },
+    "createTime": "2025-12-01T00:00:15Z",
+    "updateTime": "2025-12-01T01:00:15Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-tricky-16",
+    "fields": {
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "[fixture] 다른 날"
+      },
+      "date": {
+        "integerValue": "1764633600000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "goalID": {
+        "stringValue": "fixture-tricky-goal-lone"
+      }
+    },
+    "createTime": "2025-12-01T00:00:16Z",
+    "updateTime": "2025-12-01T01:00:16Z"
+  }
+]

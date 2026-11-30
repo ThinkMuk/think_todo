@@ -1,0 +1,74 @@
+[
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-tricky-goal-long",
+    "fields": {
+      "title": {
+        "stringValue": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+      },
+      "priority": {
+        "integerValue": "9"
+      },
+      "color": {
+        "stringValue": "#a1b2c3"
+      }
+    },
+    "createTime": "2025-01-01T00:00:00Z",
+    "updateTime": "2025-01-02T00:00:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-tricky-goal-empty",
+    "fields": {
+      "title": {
+        "stringValue": "   "
+      },
+      "priority": {
+        "integerValue": "8"
+      },
+      "color": {
+        "doubleValue": 1.5
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-tricky-goal-nul",
+    "fields": {
+      "title": {
+        "stringValue": "A\u0000B"
+      },
+      "priority": {
+        "integerValue": "7"
+      },
+      "color": {
+        "integerValue": "-1"
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-tricky-goal-pair",
+    "fields": {
+      "title": {
+        "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀tail"
+      },
+      "priority": {
+        "integerValue": "6"
+      },
+      "color": {
+        "stringValue": "not-a-color"
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/Goal/fixture-tricky-goal-lone",
+    "fields": {
+      "title": {
+        "stringValue": "\ud800 lone \udc00"
+      },
+      "priority": {
+        "integerValue": "5"
+      },
+      "color": {
+        "stringValue": "#12345678"
+      }
+    }
+  }
+]

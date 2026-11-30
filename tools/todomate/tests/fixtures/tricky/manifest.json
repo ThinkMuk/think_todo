@@ -1,0 +1,9 @@
+{
+  "complete": true,
+  "collections": {
+    "Goal": 5,
+    "TodoItem": 16
+  },
+  "uid": "fixture-uid",
+  "extractedAt": "2025-12-01T00:00:00Z"
+}

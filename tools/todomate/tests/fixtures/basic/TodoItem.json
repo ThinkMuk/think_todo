@@ -1,0 +1,333 @@
+[
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-01",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-01"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-b"
+      },
+      "content": {
+        "stringValue": "스쿼트 50개"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": true
+      },
+      "doneTime": {
+        "integerValue": "1764590400000"
+      },
+      "createTime": {
+        "integerValue": "1764500000000"
+      },
+      "memo": {
+        "nullValue": null
+      },
+      "routineID": {
+        "nullValue": null
+      },
+      "remindAt": {
+        "nullValue": null
+      }
+    },
+    "createTime": "2025-12-01T01:00:00Z",
+    "updateTime": "2025-12-01T12:00:00.250Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-02",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-02"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-a"
+      },
+      "content": {
+        "stringValue": "  책 읽기  "
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "doneTime": {
+        "integerValue": "1764590500000"
+      },
+      "createTime": {
+        "integerValue": "1764400000000"
+      },
+      "memo": {
+        "stringValue": "30쪽"
+      },
+      "isMemoPublic": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-11-30T01:00:00Z",
+    "updateTime": "2025-12-01T08:00:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-03",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-03"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-a"
+      },
+      "content": {
+        "stringValue": "createTime 필드 없음"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    },
+    "createTime": "2025-12-01T00:30:00Z",
+    "updateTime": "2025-12-01T00:30:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-04",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-04"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-e"
+      },
+      "content": {
+        "stringValue": "완료인데 완료 시각 없음"
+      },
+      "date": {
+        "integerValue": "1764547200000"
+      },
+      "isDone": {
+        "booleanValue": true
+      },
+      "createTime": {
+        "integerValue": "1764500000000"
+      }
+    },
+    "createTime": "2025-12-01T00:00:00Z",
+    "updateTime": "2025-12-01T09:09:09.123456789Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-05",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-05"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-b"
+      },
+      "content": {
+        "stringValue": "completed 필드만 있음"
+      },
+      "date": {
+        "integerValue": "1764633600000"
+      },
+      "completed": {
+        "booleanValue": true
+      },
+      "doneTime": {
+        "integerValue": "1764700000000"
+      },
+      "createTime": {
+        "integerValue": "1764600000000"
+      }
+    },
+    "createTime": "2025-12-02T00:00:00Z",
+    "updateTime": "2025-12-02T10:00:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-06",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-06"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "not-my-goal"
+      },
+      "content": {
+        "stringValue": "목록에 없는 목표"
+      },
+      "date": {
+        "integerValue": "1764633600000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "completed": {
+        "booleanValue": false
+      },
+      "memo": {
+        "stringValue": ""
+      },
+      "routineID": {
+        "stringValue": "fixture-routine-1"
+      },
+      "createTime": {
+        "integerValue": "1764600001000"
+      }
+    },
+    "createTime": "2025-12-02T00:00:01Z",
+    "updateTime": "2025-12-02T00:00:01Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-07",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-07"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "목표 키 없음, 알림 있음"
+      },
+      "date": {
+        "integerValue": "1709164800000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "memo": {
+        "stringValue": "메모 있음"
+      },
+      "remindAt": {
+        "integerValue": "1709200000000"
+      },
+      "newThing": {
+        "mapValue": {
+          "fields": {
+            "a": {
+              "integerValue": "1"
+            }
+          }
+        }
+      },
+      "likes": {
+        "nullValue": null
+      },
+      "photoURL": {
+        "nullValue": null
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-todo-08",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-todo-08"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "nullValue": null
+      },
+      "content": {
+        "stringValue": "goalID null"
+      },
+      "date": {
+        "integerValue": "1749945600000"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "createTime": {
+        "integerValue": "1749900000000"
+      }
+    },
+    "createTime": "2025-06-15T00:00:00Z",
+    "updateTime": "2025-06-16T00:00:00Z"
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-recurring-01",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-recurring-01"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "goalID": {
+        "stringValue": "fixture-goal-a"
+      },
+      "content": {
+        "stringValue": "매일 운동(반복 설정)"
+      },
+      "isDone": {
+        "booleanValue": false
+      },
+      "repeatDays": {
+        "arrayValue": {
+          "values": [
+            {
+              "integerValue": "1"
+            },
+            {
+              "integerValue": "2"
+            },
+            {
+              "integerValue": "3"
+            },
+            {
+              "integerValue": "4"
+            },
+            {
+              "integerValue": "5"
+            }
+          ]
+        }
+      },
+      "routineID": {
+        "stringValue": "fixture-routine-1"
+      }
+    }
+  },
+  {
+    "name": "projects/mate-914f3/databases/(default)/documents/TodoItem/fixture-nodate-02",
+    "fields": {
+      "id": {
+        "stringValue": "fixture-nodate-02"
+      },
+      "writerID": {
+        "stringValue": "fixture-uid"
+      },
+      "content": {
+        "stringValue": "date null"
+      },
+      "date": {
+        "nullValue": null
+      },
+      "isDone": {
+        "booleanValue": false
+      }
+    }
+  }
+]
