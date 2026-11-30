@@ -19,7 +19,7 @@
 - 결정하지 않은 루틴 후보는 할 일이 아니다. 달력 완료 현황, 위젯, 알림 개수에 넣지 않는다.
 - 2단계(브리핑), 3단계(챗봇) 코드는 만들지 않는다. 서버 패키지 자리도 미리 만들지 않는다.
 - 1단계 화면은 시스템 기본 컴포넌트로 만들고, 색과 간격은 `DesignTokens.swift` 한곳에서만 정한다(바탕 `#191919`, 포인트 노랑 `#F2C94C`, 초록 `#6FCF97`).
-- 비밀값(계정, JWT 비밀키, todo mate 비밀번호)은 저장소에 넣지 않는다. `.env`는 `.gitignore`에 둔다.
+- 비밀값(계정, JWT 비밀키, todo mate 비밀번호)은 저장소에 넣지 않는다. `.env`는 `.gitignore`에 둔다. (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 - Swift 명령은 모두 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`를 앞에 붙인다(이 Mac의 기본 개발 도구 경로가 Command Line Tools라서 그렇다).
 - 서버 통합 테스트는 Docker 데몬이 켜져 있어야 한다(2026-11-30 확인 시 꺼져 있었다).
 - 커밋은 총괄만 한다. 서브에이전트는 커밋·브랜치 변경을 하지 않는다.
@@ -29,7 +29,7 @@
 1. **시간대가 바뀌거나 자정을 넘길 때:** "오늘"은 기기의 현재 달력 날짜이고, 저장된 할 일의 날짜는 시간대가 바뀌어도 그대로여야 한다. → Task C1 `calendarDateRoundTripIgnoresTimeZone`
 2. **pull이 중간에 끊길 때:** 여러 쪽으로 나눠 받다가 실패해도, 다음 동기화가 마지막으로 성공한 번호부터 이어 받아 빠지는 레코드가 없어야 한다. → Task C4 `pullResumesFromLastCommittedSeqAfterFailure`
 3. **push가 진행 중일 때 같은 할 일을 다시 고칠 때:** 나중 수정의 미전송 표시가 지워지면 안 된다. → Task C4 `editDuringPushStaysPending`
-4. **동기화 도중 액세스 토큰이 만료될 때:** 리프레시 한 번 후 같은 요청을 다시 보내고, 사용자는 아무것도 느끼지 못해야 한다. → Task C5 `refreshesOnceOn401ThenRetries`
+4. **동기화 도중 액세스 토큰이 만료될 때:** 리프레시 한 번 후 같은 요청을 다시 보내고, 사용자는 아무것도 느끼지 못해야 한다. → Task C5 `refreshesOnceOn401ThenRetries` (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 5. **이전 스크립트를 두 번 실행할 때:** 할 일이 두 배가 되면 안 된다. → Task M3 `test_load_is_idempotent`
 
 ## Orchestration
@@ -84,8 +84,8 @@
 
 **Interfaces:**
 
-- Produces: 테이블 `categories`, `todos`, `routines`, `routine_skips`(계약 2장 필드를 snake_case로, `id uuid primary key`, 시각은 `timestamptz(3)`, 날짜는 `date`, `weekdays smallint[]`, `server_seq bigint not null` + 인덱스), 시퀀스 `server_seq`, 테이블 `refresh_tokens(token_hash text primary key, expires_at timestamptz, created_at timestamptz)`. `IntegrationTestBase`는 Testcontainers `postgres:17`을 띄우고 각 테스트 전에 모든 테이블을 비운다.
-- 환경 변수: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `APP_USERNAME`, `APP_PASSWORD_HASH`, `JWT_SECRET`.
+- Produces: 테이블 `categories`, `todos`, `routines`, `routine_skips`(계약 2장 필드를 snake_case로, `id uuid primary key`, 시각은 `timestamptz(3)`, 날짜는 `date`, `weekdays smallint[]`, `server_seq bigint not null` + 인덱스), 시퀀스 `server_seq`, 테이블 `refresh_tokens(token_hash text primary key, expires_at timestamptz, created_at timestamptz)`. `IntegrationTestBase`는 Testcontainers `postgres:17`을 띄우고 각 테스트 전에 모든 테이블을 비운다. (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
+- 환경 변수: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `APP_USERNAME`, `APP_PASSWORD_HASH`, `JWT_SECRET`. (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 
 - [ ] **Step 1:** `HealthControllerTest.healthReturnsOk` 작성 — `GET /api/v1/health` → 200, 본문 `{"status":"ok"}`.
 - [ ] **Step 2:** `cd server && ./mvnw -q test` → 실패 확인.
@@ -93,6 +93,8 @@
 - [ ] **Step 4:** `./mvnw -q test 2>&1 | tail -30` → `BUILD SUCCESS`. `docker compose up -d --build && curl -s localhost:8080/api/v1/health` → `{"status":"ok"}`.
 
 ### Task S2: 인증
+
+(2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 
 **Files:**
 
@@ -328,6 +330,8 @@ public actor SyncEngine {
 
 ### Task C5: 서버 통신과 토큰
 
+(2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
+
 **Files:**
 
 - Create: `Sources/ThinkTodoCore/Network/{HTTPTransport,AuthClient,TokenStore,HTTPSyncAPI}.swift`
@@ -381,9 +385,9 @@ cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -s
 
 ### Task A1: 프로젝트와 앱 골격
 
-**Files:** Create `app/project.yml`, `app/ThinkTodo/{ThinkTodoApp,AppEnvironment,DesignTokens,KeychainTokenStore,SharedStoreLocation}.swift`, `app/ThinkTodo/ThinkTodo.entitlements`, `app/ThinkTodo/Views/RootView.swift`
+**Files:** Create `app/project.yml`, `app/ThinkTodo/{ThinkTodoApp,AppEnvironment,DesignTokens,KeychainTokenStore,SharedStoreLocation}.swift`, `app/ThinkTodo/ThinkTodo.entitlements`, `app/ThinkTodo/Views/RootView.swift` (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 
-**Interfaces (Produces):** `AppEnvironment`(`store: SwiftDataStore`, `service: TodoService`, `auth: AuthClient`, `sync: SyncEngine`, `serverURL: URL?`를 조립, `@Observable`). `SharedStoreLocation.url`은 앱 그룹 컨테이너 안의 저장소 파일 경로(위젯도 같은 값을 쓴다). 서버 주소는 `UserDefaults`(앱 그룹)의 `serverURL`.
+**Interfaces (Produces):** `AppEnvironment`(`store: SwiftDataStore`, `service: TodoService`, `auth: AuthClient`, `sync: SyncEngine`, `serverURL: URL?`를 조립, `@Observable`). `SharedStoreLocation.url`은 앱 그룹 컨테이너 안의 저장소 파일 경로(위젯도 같은 값을 쓴다). 서버 주소는 `UserDefaults`(앱 그룹)의 `serverURL`. (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 
 - [ ] **Step 1:** `project.yml` 작성 → `xcodegen generate` → 두 빌드 명령 통과.
 - [ ] **Step 2:** 앱을 실행하면 빈 하루 화면이 뜬다(시뮬레이터, macOS 각각 확인).
@@ -406,6 +410,8 @@ cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -s
 - [ ] **Step 2~4:** 구현 → 테스트 통과 → 화면 확인(루틴 등록 → 오늘 후보로 뜸 → 건너뜀 → 내일 날짜에 다시 뜸).
 
 ### Task A4: 로그인, 설정, 동기화 시점
+
+(2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 
 **Files:** Create `app/ThinkTodo/Settings/{SettingsView,LoginView,SettingsViewModel}.swift`, `app/ThinkTodo/Sync/SyncScheduler.swift` · Test `app/ThinkTodoTests/SyncSchedulerTests.swift`
 
@@ -456,7 +462,7 @@ cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -s
 
 **Files:** Create `tools/todomate/{transform.py,load.py,uuid5.py}` · Test `tools/todomate/tests/{test_transform.py,test_load.py}`
 
-- 목표 → Category, 날짜 있는 할 일 → Todo. 반복 설정은 옮기지 않는다. id는 `uuid5(계약 네임스페이스, "todomate:{원본 문서 id}")`로 만들어 다시 실행해도 같은 레코드가 된다. `createdAt`·`updatedAt`은 원본에 있으면 그 값, 없으면 그 할 일 날짜의 00:00 UTC. 적재는 `/auth/login` 후 `/sync/push`를 500개씩.
+- 목표 → Category, 날짜 있는 할 일 → Todo. 반복 설정은 옮기지 않는다. id는 `uuid5(계약 네임스페이스, "todomate:{원본 문서 id}")`로 만들어 다시 실행해도 같은 레코드가 된다. `createdAt`·`updatedAt`은 원본에 있으면 그 값, 없으면 그 할 일 날짜의 00:00 UTC. 적재는 `/auth/login` 후 `/sync/push`를 500개씩. (2026-12-01 결정으로 대체됨: docs/superpowers/plans/2026-12-01-remove-login.md)
 - 계약에 맞게 다듬는다(형식 오류 하나가 묶음 전체를 400으로 만든다): 제목은 200자, 카테고리 이름은 50자로 자르고 빈 제목은 `(제목 없음)`, 색은 `#RRGGBB` 대문자(바꿀 수 없으면 `#F2C94C`), 완료인데 완료 시각이 없으면 `doneAt = updatedAt`. 다듬은 건수는 변환 보고서에 적는다. 테스트 `test_output_satisfies_contract_constraints`(긴 제목·빈 제목·소문자 색·완료 시각 없는 완료 항목).
 - [ ] **Step 1:** 테스트 — `test_uuid5_matches_contract_vectors` · `test_goal_becomes_category` · `test_dated_todo_becomes_todo` · `test_recurring_setting_not_converted_to_routine` · `test_unmapped_fields_reported`(변환 보고서에 필드 이름과 건수) · `test_load_is_idempotent`(가짜 서버에 두 번 적재 → 레코드 수 동일) · `test_load_batches_by_500`.
 - [ ] **Step 2~3:** 구현 → 테스트 통과.
