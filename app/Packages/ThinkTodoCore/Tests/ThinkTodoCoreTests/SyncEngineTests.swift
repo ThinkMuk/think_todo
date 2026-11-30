@@ -118,7 +118,7 @@ private struct HoldingRejectedPushAPI: SyncAPI {
 /// 저장소 호출 한 번의 앞에서 다른 일(초기화)을 끼워 넣을 수 있는 저장소(테스트 전용). 나머지는 `InMemoryStore`에 맡긴다.
 /// 끼워 넣은 일이 끝난 뒤에 원래 호출이 일을 하므로, "호출이 저장소에 닿기 전에 다른 호출이 먼저 끝나는" 순서를 만든다.
 private final class InterruptibleStore: LocalStore {
-  enum Point: Sendable { case mergeRemote, setLastPulledSeq }
+  enum Point: Sendable { case markPushed, mergeRemote, setLastPulledSeq }
 
   private let base = InMemoryStore()
   private let interruption = OSAllocatedUnfairLock<(point: Point, run: @Sendable () async -> Void)?>(
@@ -141,7 +141,10 @@ private final class InterruptibleStore: LocalStore {
   func fetchAll() async throws -> ChangeSet { await base.fetchAll() }
   func saveLocal(_ changes: ChangeSet) async throws { await base.saveLocal(changes) }
   func pending(limit: Int) async throws -> ChangeSet { await base.pending(limit: limit) }
-  func markPushed(_ sent: ChangeSet) async throws { await base.markPushed(sent) }
+  func markPushed(_ sent: ChangeSet) async throws {
+    await interrupt(at: .markPushed)
+    await base.markPushed(sent)
+  }
   func mergeRemote(_ changes: ChangeSet) async throws {
     await interrupt(at: .mergeRemote)
     await base.mergeRemote(changes)
@@ -855,6 +858,39 @@ private final class InterruptibleStore: LocalStore {
     #expect(await a.sync() == .synced)
     #expect(await server.pullLog.dropFirst(pullsBefore).map(\.since) == [0])
     #expect(await a.store.lastPulledSeq() == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileClearingPendingMarksDoesNotMergeTheKeptSideOrPull() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let b = Device(server: server, clock: clock)
+    let store = InterruptibleStore()
+    let service = TodoService(store: store, now: { clock.now })
+    let engine = SyncEngine(store: store, api: server)
+    let todo = try await service.addTodo(title: "원래", date: day, categoryId: nil)
+    await engine.syncNow()
+    await b.sync()
+    // B가 더 나중에 고쳐 서버에 올렸고, A는 그보다 앞선 시각에 고쳤다: A의 push는 서버가 B의 것을 유지해 `rejected`로 돌아온다.
+    clock.set(at(3000))
+    try await retitle(b, todo.id, to: "B의 수정")
+    await b.sync()
+    clock.set(at(2000))
+    var edited = try #require(try await store.fetchAll().todos.first { $0.id == todo.id })
+    edited.title = "A의 수정"
+    try await service.update(edited)
+    let recordsBefore = try await store.fetchAll()
+    #expect(try await store.lastPulledSeq() == 1)
+
+    // 응답을 받은 뒤 미전송 표시를 지우는 호출이 저장소에 닿기 전에 위치를 되돌린다.
+    store.interrupt(before: .markPushed) { try? await engine.resetPullPosition() }
+    let pullsBefore = await server.pullLog.count
+    #expect(await engine.syncNow() == .offline)
+
+    // 서버가 유지한 쪽(B의 수정)은 옛 서버의 것이라 병합하지 않고, 옛 서버로 pull도 보내지 않으며, 받은 위치는 0으로 남는다.
+    #expect(try await store.fetchAll() == recordsBefore, "유지된 쪽을 병합하면 B의 수정으로 바뀐다")
+    #expect(await server.pullLog.count == pullsBefore, "되돌린 뒤에는 옛 서버로 pull을 보내지 않는다")
+    #expect(try await store.lastPulledSeq() == 0)
   }
 
   @Test(.timeLimit(.minutes(1)))
