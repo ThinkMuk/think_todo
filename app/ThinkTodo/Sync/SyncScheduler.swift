@@ -60,6 +60,9 @@ final class SyncScheduler {
 
   private let connection: any SyncConnection
   private let timing: Timing
+  /// 로컬 데이터가 바뀌었을 수 있을 때 부른다: 로컬 변경마다, 엔진이 돈 동기화 실행이 끝날 때마다(건너뛴 실행은 제외).
+  /// 아침 알림과 위젯 갱신처럼 데이터가 바뀌면 다시 계산할 것들이 건다. 연달아 불릴 수 있으니 받는 쪽이 합친다.
+  private let onDataChanged: @MainActor () -> Void
 
   /// 서버가 토큰을 거절해 로그인 화면이 필요하다. 화면이 보인 뒤 `dismissLoginRequest()`로 내린다.
   private(set) var loginRequested = false
@@ -84,9 +87,13 @@ final class SyncScheduler {
   @ObservationIgnored private var runListeners: [Int: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored private var nextListenerID = 0
 
-  init(connection: any SyncConnection, timing: Timing = Timing()) {
+  init(
+    connection: any SyncConnection, timing: Timing = Timing(),
+    onDataChanged: @escaping @MainActor () -> Void = {}
+  ) {
     self.connection = connection
     self.timing = timing
+    self.onDataChanged = onDataChanged
   }
 
   // MARK: - 신호
@@ -115,6 +122,7 @@ final class SyncScheduler {
 
   /// 로컬 저장소가 바뀌었다. 창이 열려 있지 않으면 2초짜리 창을 연다.
   func localChangeHappened() {
+    onDataChanged()
     guard debounceTask == nil else { return }
     debounceTask = Task { [weak self, timing] in
       try? await timing.sleep(timing.debounce)
@@ -170,6 +178,7 @@ final class SyncScheduler {
       let generation = sessionGeneration
       let attempt = await connection.run()
       await handle(attempt, startedIn: generation)
+      if case .finished = attempt { onDataChanged() }
       finishedRuns += 1
       // 엔진은 쪽마다 저장소에 병합하므로 중간에 끊겨 offline이나 unauthorized로 끝나도 저장소는 바뀌어 있을 수 있다.
       // 엔진이 돌지 않은 skipped만 알리지 않는다.

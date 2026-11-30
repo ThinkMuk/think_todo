@@ -42,6 +42,9 @@ final class AppEnvironment {
   let storeURL: URL?
   let store: SwiftDataStore
   let service: TodoService
+  /// 아침 알림이 쓰는 알림 센터. 테스트 모드와 XCTest 아래에서는 가짜라서 권한 창도 실제 예약도 일어나지 않는다.
+  let notificationCenter: any NotificationCenterClient
+  let notifications: MorningNotificationModel
 
   /// 서버 원점(`http://host:port`). 경로를 갖지 않는다(`/api/v1`은 코어가 붙인다). 없으면 nil.
   private(set) var serverURL: URL?
@@ -80,6 +83,9 @@ final class AppEnvironment {
     }
     store = try SwiftDataStore(url: storeURL)
     service = TodoService(store: store)
+    let center = Self.makeNotificationCenter(for: mode)
+    notificationCenter = center
+    notifications = MorningNotificationModel(store: store, center: center, defaults: self.defaults)
 
     if mode != .test,
       let saved = self.defaults.string(forKey: Self.serverURLKey),
@@ -116,6 +122,16 @@ final class AppEnvironment {
     serverURL = origin
     assembleServerConnection()
     return true
+  }
+
+  /// 모드에 맞는 알림 센터. 어떤 모드로 만들어도 XCTest 아래(macOS 테스트는 실제 앱이 호스트로 뜬다)에서는 가짜를 쓴다.
+  nonisolated static func makeNotificationCenter(
+    for mode: Mode, processEnvironment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> any NotificationCenterClient {
+    if mode == .test || processEnvironment["XCTestConfigurationFilePath"] != nil {
+      return InMemoryNotificationCenter()
+    }
+    return SystemNotificationCenter()
   }
 
   /// `http://host:port` 모양의 원점만 남긴다. 경로, 쿼리, 사용자 정보는 버린다. http·https와 호스트가 없으면 nil.

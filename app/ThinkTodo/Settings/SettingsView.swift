@@ -48,6 +48,8 @@ struct SettingsView: View {
           }
         }
       }
+
+      NotificationSettingsSection(model: model.notifications)
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)

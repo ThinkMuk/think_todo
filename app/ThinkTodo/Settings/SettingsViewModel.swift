@@ -26,6 +26,7 @@ final class SettingsViewModel {
   }
 
   var hasServer: Bool { environment.serverURL != nil }
+  var notifications: MorningNotificationModel { environment.notifications }
   /// 저장된 서버 주소. 입력 중인 `serverText`와 다를 수 있다. 없으면 빈 문자열.
   var savedServerText: String { environment.serverURL?.absoluteString ?? "" }
   var serverTextIsEdited: Bool { Self.trimmed(serverText) != savedServerText }

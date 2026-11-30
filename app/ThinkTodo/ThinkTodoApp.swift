@@ -8,7 +8,12 @@ struct ThinkTodoApp: App {
   init() {
     startup = Result {
       let environment = try AppEnvironment()
-      return (environment, SyncScheduler(connection: EnvironmentSyncConnection(environment)))
+      // 로컬 변경과 동기화 실행 끝마다 아침 알림을 다시 계산한다(연달아 와도 모델이 한 번씩 순서대로 돈다).
+      let notifications = environment.notifications
+      let scheduler = SyncScheduler(
+        connection: EnvironmentSyncConnection(environment),
+        onDataChanged: { Task { await notifications.refresh() } })
+      return (environment, scheduler)
     }
   }
 
@@ -27,6 +32,7 @@ struct ThinkTodoApp: App {
       case .success(let services):
         RootView(environment: services.environment, scheduler: services.scheduler)
           .environment(services.environment)
+          .refreshesMorningNotifications(services.environment.notifications)
       case .failure(let error):
         StartupErrorView(error: error, storePath: SharedStoreLocation.url.path)
       }
