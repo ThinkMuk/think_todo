@@ -3,20 +3,20 @@ import Security
 import ThinkTodoCore
 import os
 
-/// 로그인 토큰을 키체인에 보관한다(`TokenStore`). 항목은 하나(service + account)다.
-/// 토큰 값은 로그에 남기지 않고 OSStatus만 남긴다.
-struct KeychainTokenStore: TokenStore {
+/// 서버 키를 키체인에 보관한다(`APIKeyStore`). 항목은 하나(service + account)다.
+/// 키 값은 로그에 남기지 않고 OSStatus만 남긴다. 앞뒤 공백은 떼고, 빈 문자열은 지우는 것으로 본다.
+struct KeychainAPIKeyStore: APIKeyStore {
   private static let logger = Logger(subsystem: "com.thinkmuk.thinktodo", category: "Keychain")
 
   private let service: String
   private let account: String
 
-  init(service: String = "com.thinkmuk.thinktodo.auth", account: String = "tokens") {
+  init(service: String = "com.thinkmuk.thinktodo.auth", account: String = "api-key") {
     self.service = service
     self.account = account
   }
 
-  func load() async -> Tokens? {
+  func load() async -> String? {
     var query = identity
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -24,11 +24,11 @@ struct KeychainTokenStore: TokenStore {
     let status = SecItemCopyMatching(query as CFDictionary, &result)
     switch status {
     case errSecSuccess:
-      guard let data = result as? Data, let tokens = try? JSONDecoder().decode(Tokens.self, from: data) else {
+      guard let data = result as? Data, let key = String(data: data, encoding: .utf8) else {
         Self.logger.error("키체인 항목을 읽을 수 없다(형식이 맞지 않음)")
         return nil
       }
-      return tokens
+      return key
     case errSecItemNotFound:
       return nil
     default:
@@ -37,16 +37,16 @@ struct KeychainTokenStore: TokenStore {
     }
   }
 
-  /// `nil`이면 지운다.
-  func save(_ tokens: Tokens?) async {
-    guard let tokens else {
+  /// `nil`이나 빈 문자열이면 지운다.
+  func save(_ key: String?) async {
+    guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
       let status = SecItemDelete(identity as CFDictionary)
       if status != errSecSuccess && status != errSecItemNotFound {
         Self.logger.error("키체인 삭제 실패: OSStatus \(status)")
       }
       return
     }
-    guard let data = try? JSONEncoder().encode(tokens) else { return }
+    let data = Data(key.utf8)
 
     let updated = SecItemUpdate(identity as CFDictionary, [kSecValueData as String: data] as CFDictionary)
     if updated == errSecSuccess { return }

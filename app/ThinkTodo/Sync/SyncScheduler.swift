@@ -2,23 +2,21 @@ import Foundation
 import Observation
 import ThinkTodoCore
 
-/// 동기화 시도 한 번의 결과. 서버가 없거나 로그인하지 않아 시도하지 못한 것(`skipped`)은 서버가 거절한 것
-/// (`.finished(.unauthorized)`)과 다르다. 앞의 것은 로컬로만 쓰는 정상 상태라 로그인 화면으로 보내지 않는다.
+/// 동기화 시도 한 번의 결과. 서버 주소나 키가 없어 시도하지 못한 것(`skipped`)은 서버가 키를 거절한 것
+/// (`.finished(.unauthorized)`)과 다르다. 앞의 것은 로컬로만 쓰는 정상 상태라 거절로 보이지 않는다.
 enum SyncAttempt {
   case skipped
   case finished(SyncEngine.Outcome)
 }
 
-/// 스케줄러가 서버에 대해 아는 것. 엔진은 서버 주소가 바뀔 때마다 새로 만들어지므로 구현은 시도마다 현재 것을 읽는다.
+/// 스케줄러가 서버에 대해 아는 것. 엔진은 서버 주소나 키가 바뀔 때마다 새로 만들어지므로 구현은 시도마다 현재 것을 읽는다.
 @MainActor
 protocol SyncConnection {
-  /// 서버 주소가 없거나 로그인하지 않았으면 `.skipped`.
+  /// 서버 주소나 키가 없으면 `.skipped`.
   func run() async -> SyncAttempt
-  /// 저장된 토큰을 지우고 받은 위치를 처음으로 되돌린다. 로컬 데이터는 건드리지 않는다.
-  func logout() async
 }
 
-/// `AppEnvironment`의 `sync`와 `auth`를 쓸 때마다 읽는 연결.
+/// `AppEnvironment`의 `sync`를 쓸 때마다 읽는 연결.
 @MainActor
 struct EnvironmentSyncConnection: SyncConnection {
   private let environment: AppEnvironment
@@ -28,12 +26,10 @@ struct EnvironmentSyncConnection: SyncConnection {
   }
 
   func run() async -> SyncAttempt {
-    guard let sync = environment.sync, let auth = environment.auth, await auth.isLoggedIn else { return .skipped }
+    // 앱을 켠 직후 키체인 읽기가 끝나기 전의 시도가 `.skipped`로 지나가지 않게 기다린다.
+    await environment.ready()
+    guard let sync = environment.sync else { return .skipped }
     return .finished(await sync.syncNow())
-  }
-
-  func logout() async {
-    await environment.logout()
   }
 }
 
@@ -43,11 +39,14 @@ struct EnvironmentSyncConnection: SyncConnection {
 /// - 로컬 변경은 2초 동안 모았다가 한 번 한다(`localChangeHappened`). 첫 변경이 창을 열고, 창 안의 변경은 같은 동기화에 실린다.
 /// - 실행 중에 요청이 오면 겹쳐 시작하지 않고, 끝난 뒤 한 번 더 한다. 실행 중이던 것이 요청 직전의 변경을 못 실었을 수 있다.
 ///
-/// 결과 처리: `.unauthorized`는 토큰을 지우고 로그인 화면을 요청한다(`loginRequested`). 오프라인은 조용히 넘기고 다음 기회에
-/// 다시 한다. `.pushRejected`는 조용하지만 설정 화면에서 보이게 `hasRejectedChanges`에 남는다(서버와 맞을 때까지).
+/// 결과 처리: `.unauthorized`는 서버가 키를 거절한 것이다. 같은 키로 다시 해도 같은 결과라 `keyRejected`를 켜고, 켜져 있는
+/// 동안 자동 신호(앞으로 나옴, 로컬 변경, 60초 주기)는 요청을 보내지 않는다. 화면에 알릴 뿐 묻거나 막지 않는다.
+/// 사용자가 누른 "지금 동기화"는 거절 상태에서도 한 번 보내고, 성공하면 거절이 풀린다. 키나 서버 주소가 바뀌어도
+/// 풀린다(`connectionDidChange`). 오프라인은 조용히 넘기고 다음 기회에 다시 한다. `.pushRejected`는 조용하지만
+/// 설정 화면에서 보이게 `hasRejectedChanges`에 남는다(서버와 맞을 때까지).
 ///
-/// 세션 세대(`sessionGeneration`): 로그인, 로그아웃, 서버 주소 변경마다 올라간다. 실행은 시작할 때의 세대를 들고 있다가 끝났을 때
-/// 달라져 있으면 그 `.unauthorized`를 무시한다(사용자의 로그아웃이나 옛 서버의 거절이 새 세션의 토큰을 지우지 않게).
+/// 세션 세대(`sessionGeneration`): 키나 서버 주소가 바뀔 때마다 올라간다. 실행은 시작할 때의 세대를 들고 있다가 끝났을 때
+/// 달라져 있으면 그 `.unauthorized`를 무시한다(옛 키나 옛 서버의 거절이 새 연결을 거절된 것으로 만들지 않게).
 @MainActor @Observable
 final class SyncScheduler {
   /// 시간에 대한 모든 것. 테스트가 시계를 바꿔 끼운다.
@@ -64,8 +63,9 @@ final class SyncScheduler {
   /// 아침 알림과 위젯 갱신처럼 데이터가 바뀌면 다시 계산할 것들이 건다. 연달아 불릴 수 있으니 받는 쪽이 합친다.
   private let onDataChanged: @MainActor () -> Void
 
-  /// 서버가 토큰을 거절해 로그인 화면이 필요하다. 화면이 보인 뒤 `dismissLoginRequest()`로 내린다.
-  private(set) var loginRequested = false
+  /// 서버가 지금의 키를 거절했다(401). 켜져 있는 동안 자동 신호는 요청을 보내지 않는다.
+  /// 사용자가 누른 동기화의 성공(`.synced`, `.pushRejected`), 연결 확인의 `.ok`, 키나 서버 주소 변경이 끈다.
+  private(set) var keyRejected = false
   /// 마지막으로 서버와 맞춘 시각(`.synced`와 `.pushRejected`: pull까지 끝난 경우). 앱을 끄면 잊는다.
   private(set) var lastSyncedAt: Date?
   /// 마지막으로 시도한 결과. 건너뛴 시도는 남기지 않는다.
@@ -76,11 +76,13 @@ final class SyncScheduler {
   /// 끝난 실행 수(건너뛴 것 포함). 화면이 숫자를 다시 읽는 신호로 쓴다.
   private(set) var finishedRuns = 0
 
-  /// 로그인, 로그아웃, 서버 주소 변경마다 올라가는 번호. 값 자체에는 뜻이 없고 같은지만 본다.
+  /// 키나 서버 주소가 바뀔 때마다 올라가는 번호. 값 자체에는 뜻이 없고 같은지만 본다.
   @ObservationIgnored private(set) var sessionGeneration = 0
 
   @ObservationIgnored private var needsAnotherRun = false
-  /// `syncNow()`가 예약한 시작이 아직 돌지 않았다. 앞으로 나옴 신호가 겹쳐 올 때 한 번만 시작하려고 본다.
+  /// 쌓인 요청 가운데 사용자가 누른 것이 있다. 자동 요청만 쌓였다면 거절 상태에서는 다시 돌지 않는다.
+  @ObservationIgnored private var needsManualRun = false
+  /// 예약한 시작이 아직 돌지 않았다. 앞으로 나옴 신호가 겹쳐 올 때 한 번만 시작하려고 본다.
   @ObservationIgnored private var startPending = false
   @ObservationIgnored private var debounceTask: Task<Void, Never>?
   @ObservationIgnored private var periodicTask: Task<Void, Never>?
@@ -98,7 +100,7 @@ final class SyncScheduler {
 
   // MARK: - 신호
 
-  /// 앞으로 나왔다. 곧바로 한 번 하고 앞에 있는 동안 주기적으로 한다.
+  /// 앞으로 나왔다. 곧바로 한 번 하고 앞에 있는 동안 주기적으로 한다(키가 거절된 동안은 요청을 보내지 않는다).
   /// 시작이 이미 예약됐거나 실행 중이면 또 시작하지 않는다(앱을 켠 직후 신호가 겹쳐 와도 한 번이다).
   func appBecameActive() {
     periodicTask?.cancel()
@@ -107,11 +109,11 @@ final class SyncScheduler {
       while true {
         do { try await timing.sleep(timing.period) } catch { return }
         guard let self else { return }
-        await self.runRequested()
+        await self.runRequested(manual: false)
       }
     }
     guard !isSyncing, !startPending else { return }
-    syncNow()
+    requestRun(manual: false)
   }
 
   /// 뒤로 갔다. 주기 동기화를 멈춘다(2초 창이 열려 있으면 그것은 그대로 끝낸다).
@@ -128,56 +130,56 @@ final class SyncScheduler {
       try? await timing.sleep(timing.debounce)
       guard let self else { return }
       self.debounceTask = nil
-      await self.runRequested()
+      await self.runRequested(manual: false)
     }
   }
 
-  /// 지금 동기화한다(설정 화면의 버튼, 앞으로 나올 때). 이미 실행 중이면 끝난 뒤 한 번 더 한다.
+  /// 지금 동기화한다(설정 화면의 버튼). 키가 거절된 상태에서도 한 번 보낸다. 이미 실행 중이면 끝난 뒤 한 번 더 한다.
   func syncNow() {
-    startPending = true
-    Task { [weak self] in
-      self?.startPending = false
-      await self?.runRequested()
-    }
+    requestRun(manual: true)
   }
 
-  /// 로그인에 성공했다. 새 세션이 시작되므로 이전 세션에서 돌던 실행의 401은 무시된다. 로그인 요청을 거두고 곧바로 동기화한다.
-  func didLogIn() {
+  /// 키나 서버 주소가 바뀌었다. 옛 연결에서 도는 실행의 401은 새 연결과 상관없으므로 세대를 올리고, 거절을 풀고, 동기화해 본다.
+  /// 환경이 연결을 바꾼 뒤에 부른다(`AppEnvironment`는 바꾸는 동안 `sync`를 비워 두므로 그 사이에는 새 실행이 시작되지 않는다).
+  func connectionDidChange() {
     sessionGeneration += 1
-    loginRequested = false
+    keyRejected = false
     syncNow()
   }
 
-  /// 사용자가 로그아웃한다. 토큰을 지우는 사이와 지운 뒤 모두 새 세대라서, 도는 실행이 401로 끝나도 로그인 화면을 요청하거나
-  /// 토큰을 또 지우지 않는다.
-  func logout() async {
-    sessionGeneration += 1
-    await connection.logout()
-    sessionGeneration += 1
+  /// "연결 확인"이 키를 확인했다(`.ok`). `generation`은 확인을 시작할 때의 `sessionGeneration`이다. 그 사이 연결이
+  /// 바뀌었다면 옛 키의 확인이므로 아무것도 하지 않는다. 아니면 거절을 풀고 동기화한다.
+  func connectionWasVerified(startedIn generation: Int) {
+    guard generation == sessionGeneration else { return }
+    keyRejected = false
+    syncNow()
   }
 
-  /// 서버 주소가 바뀌었다(또는 바뀌려 한다). 옛 서버에서 도는 실행의 401은 새 연결과 상관없다.
-  func serverDidChange() {
-    sessionGeneration += 1
-  }
-
-  func dismissLoginRequest() {
-    loginRequested = false
+  private func requestRun(manual: Bool) {
+    startPending = true
+    Task { [weak self] in
+      self?.startPending = false
+      await self?.runRequested(manual: manual)
+    }
   }
 
   // MARK: - 실행
 
-  private func runRequested() async {
+  /// `manual`은 사용자가 누른 것. 아니면 자동 신호이고, 키가 거절된 동안에는 요청을 보내지 않는다.
+  private func runRequested(manual: Bool) async {
+    if !manual && keyRejected { return }
     if isSyncing {
       needsAnotherRun = true
+      needsManualRun = needsManualRun || manual
       return
     }
     isSyncing = true
     repeat {
       needsAnotherRun = false
+      needsManualRun = false
       let generation = sessionGeneration
       let attempt = await connection.run()
-      await handle(attempt, startedIn: generation)
+      handle(attempt, startedIn: generation)
       if case .finished = attempt { onDataChanged() }
       finishedRuns += 1
       // 엔진은 쪽마다 저장소에 병합하므로 중간에 끊겨 offline이나 unauthorized로 끝나도 저장소는 바뀌어 있을 수 있다.
@@ -185,29 +187,36 @@ final class SyncScheduler {
       if case .finished = attempt {
         for listener in runListeners.values { listener.yield() }
       }
-    } while needsAnotherRun
+      // 실행 중에 쌓인 자동 요청은 거절된 키로 한 번 더 보내지 않는다. 사용자가 누른 것만 이어서 보낸다.
+    } while needsAnotherRun && (needsManualRun || !keyRejected)
+    needsAnotherRun = false
+    needsManualRun = false
     isSyncing = false
   }
 
-  private func handle(_ attempt: SyncAttempt, startedIn generation: Int) async {
+  private func handle(_ attempt: SyncAttempt, startedIn generation: Int) {
     guard case .finished(let outcome) = attempt else { return }
+    // 도는 사이 키나 서버 주소가 바뀌었다면 이 결과는 지난 연결의 것이다.
+    let isCurrent = generation == sessionGeneration
     switch outcome {
     case .synced:
       lastOutcome = outcome
       lastSyncedAt = timing.now()
       hasRejectedChanges = false
+      if isCurrent { keyRejected = false }
     case .pushRejected:
+      // push가 400이면 서버가 키는 받아들인 것이다(형식 오류는 다른 문제라 `hasRejectedChanges`가 따로 알린다).
       lastOutcome = outcome
       lastSyncedAt = timing.now()
       hasRejectedChanges = true
+      if isCurrent { keyRejected = false }
     case .offline:
+      // 서버에 닿지 못했다. 키가 맞는지는 모르므로 거절 상태를 바꾸지 않는다.
       lastOutcome = outcome
     case .unauthorized:
-      // 도는 사이 로그인, 로그아웃, 서버 주소 변경이 있었다면 이 401은 지난 세션의 것이다.
-      guard generation == sessionGeneration else { return }
+      guard isCurrent else { return }
       lastOutcome = outcome
-      await connection.logout()
-      loginRequested = true
+      keyRejected = true
     }
   }
 
@@ -223,7 +232,4 @@ final class SyncScheduler {
     defer { runListeners.removeValue(forKey: id) }
     for await _ in stream { await body() }
   }
-}
-
-extension SyncScheduler {
 }

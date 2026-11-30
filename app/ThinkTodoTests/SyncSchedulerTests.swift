@@ -1,6 +1,8 @@
 import Foundation
+import Observation
 import Testing
 import ThinkTodoCore
+import os
 
 @testable import ThinkTodo
 
@@ -12,7 +14,6 @@ final class FakeSyncConnection: SyncConnection {
   var attempts: [SyncAttempt] = []
   var holdsRuns = false
   private(set) var runCount = 0
-  private(set) var logoutCount = 0
   /// 시도마다 끝나기 전에 부른다(동기화가 도는 사이 저장소가 바뀌는 것을 흉내 낸다).
   var onRun: (@MainActor () async -> Void)?
   private var held: [CheckedContinuation<Void, Never>] = []
@@ -22,10 +23,6 @@ final class FakeSyncConnection: SyncConnection {
     await onRun?()
     if holdsRuns { await withCheckedContinuation { held.append($0) } }
     return attempts.isEmpty ? .finished(.synced) : attempts.removeFirst()
-  }
-
-  func logout() async {
-    logoutCount += 1
   }
 
   /// 붙들려 있던 실행 하나(가장 먼저 붙든 것)를 끝낸다.
@@ -185,20 +182,19 @@ func settle() async {
 
   // MARK: - 결과 처리
 
-  @Test func unauthorizedOutcomeRequestsLogin() async {
+  @Test func unauthorizedOutcomeMarksTheKeyRejected() async {
     let connection = FakeSyncConnection()
     connection.attempts = [.finished(.unauthorized)]
     let scheduler = makeScheduler(connection, clock: ManualClock())
+    #expect(!scheduler.keyRejected)
 
     scheduler.appBecameActive()
     await settle()
 
-    #expect(scheduler.loginRequested)
-    #expect(connection.logoutCount == 1, "토큰을 지운다")
+    #expect(scheduler.keyRejected)
+    #expect(scheduler.lastOutcome == .unauthorized)
     #expect(scheduler.lastSyncedAt == nil)
-
-    scheduler.dismissLoginRequest()
-    #expect(!scheduler.loginRequested)
+    #expect(!scheduler.isSyncing, "묻거나 막지 않는다: 동기화는 끝난 상태다")
   }
 
   @Test func offlineOutcomeIsSilent() async {
@@ -210,8 +206,7 @@ func settle() async {
     scheduler.appBecameActive()
     await settle()
 
-    #expect(!scheduler.loginRequested)
-    #expect(connection.logoutCount == 0)
+    #expect(!scheduler.keyRejected)
     #expect(scheduler.lastSyncedAt == nil)
     #expect(scheduler.lastOutcome == .offline)
 
@@ -235,12 +230,12 @@ func settle() async {
     scheduler.syncNow()
     await settle()
     #expect(scheduler.lastOutcome == .pushRejected)
-    #expect(!scheduler.loginRequested, "거절은 조용히 설정 화면의 숫자로만 보인다")
+    #expect(!scheduler.keyRejected, "형식 오류로 거절된 변경은 키가 거절된 것과 다르다")
     #expect(scheduler.lastSyncedAt == fixedNow)
     #expect(scheduler.finishedRuns == 2)
   }
 
-  @Test func skippedRunDoesNotRequestLoginOrRecordTime() async {
+  @Test func skippedRunDoesNotMarkTheKeyRejectedOrRecordTime() async {
     let connection = FakeSyncConnection()
     connection.attempts = [.skipped]
     let scheduler = makeScheduler(connection, clock: ManualClock())
@@ -249,115 +244,275 @@ func settle() async {
     await settle()
 
     #expect(connection.runCount == 1)
-    #expect(!scheduler.loginRequested)
-    #expect(connection.logoutCount == 0)
+    #expect(!scheduler.keyRejected, "키가 없어 건너뛴 것은 서버가 거절한 것이 아니다")
     #expect(scheduler.lastSyncedAt == nil)
     #expect(scheduler.lastOutcome == nil)
   }
 
-  @Test func unauthorizedFromAReplacedServerIsIgnored() async {
+  // MARK: - 거절된 키
+
+  @Test func rejectedKeyStopsAutomaticSync() async {
     let connection = FakeSyncConnection()
-    connection.holdsRuns = true
     connection.attempts = [.finished(.unauthorized)]
-    let scheduler = makeScheduler(connection, clock: ManualClock())
+    let clock = ManualClock()
+    let scheduler = makeScheduler(connection, clock: clock)
 
     scheduler.appBecameActive()
     await settle()
-    // 동기화가 도는 사이 서버 주소가 바뀌었다. 옛 서버의 401은 새 연결과 상관없다.
-    scheduler.serverDidChange()
-    connection.releaseHeldRun()
-    await settle()
-
-    #expect(!scheduler.loginRequested)
-    #expect(connection.logoutCount == 0)
-  }
-
-  @Test func loggingInClearsTheRequestAndSyncs() async {
-    let connection = FakeSyncConnection()
-    connection.attempts = [.finished(.unauthorized)]
-    let scheduler = makeScheduler(connection, clock: ManualClock())
-    scheduler.appBecameActive()
-    await settle()
-    #expect(scheduler.loginRequested)
+    #expect(scheduler.keyRejected)
     #expect(connection.runCount == 1)
 
-    scheduler.didLogIn()
+    // 60초 주기: 앞에 있는 동안 몇 번이 지나도 요청을 보내지 않는다.
+    await clock.advance(by: .seconds(180))
+    #expect(connection.runCount == 1)
+
+    // 로컬 변경: 2초 창이 끝나도 보내지 않는다.
+    scheduler.localChangeHappened()
+    await clock.advance(by: .seconds(2))
+    #expect(connection.runCount == 1)
+
+    // 앞으로 나옴(창을 다시 눌렀다): 보내지 않는다.
+    scheduler.appBecameActive()
+    await settle()
+    #expect(connection.runCount == 1)
+    #expect(scheduler.keyRejected)
+  }
+
+  @Test func rejectedKeyIsShownNotAsked() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    let seen = OSAllocatedUnfairLock(initialState: false)
+    // 화면은 이 값을 읽는 것으로 거절을 보인다. 바뀌면 관찰자에게 알려야 한다.
+    withObservationTracking {
+      _ = scheduler.keyRejected
+    } onChange: {
+      seen.withLock { $0 = true }
+    }
+
+    scheduler.appBecameActive()
     await settle()
 
-    #expect(!scheduler.loginRequested)
+    #expect(seen.withLock { $0 })
+    #expect(scheduler.keyRejected)
+    // 사용자가 무엇을 닫거나 답하지 않아도 다음 동기화는 그대로 할 수 있다.
+    scheduler.syncNow()
+    await settle()
     #expect(connection.runCount == 2)
+    #expect(!scheduler.keyRejected)
+  }
+
+  @Test func manualSyncRunsEvenWhenRejected() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized), .finished(.synced)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
+    #expect(scheduler.keyRejected)
+    #expect(connection.runCount == 1)
+
+    scheduler.syncNow()
+    await settle()
+
+    #expect(connection.runCount == 2, "사용자가 누른 동기화는 거절 상태에서도 한 번 보낸다")
+    #expect(!scheduler.keyRejected, "성공하면 거절이 풀린다")
     #expect(scheduler.lastOutcome == .synced)
   }
 
-  // MARK: - 세션 세대 (로그아웃, 다시 로그인, 서버 주소 변경과 겹친 401)
+  @Test func aManualSyncThatIsRejectedAgainSendsOnlyOneRequest() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized), .finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
 
-  @Test func logoutDuringASyncDoesNotRequestLogin() async {
+    scheduler.syncNow()
+    await settle()
+
+    #expect(connection.runCount == 2)
+    #expect(scheduler.keyRejected)
+    #expect(!scheduler.isSyncing)
+  }
+
+  @Test func automaticRequestsQueuedDuringARunAreDroppedWhenItIsRejected() async {
     let connection = FakeSyncConnection()
     connection.holdsRuns = true
     connection.attempts = [.finished(.unauthorized)]
+    let clock = ManualClock()
+    let scheduler = makeScheduler(connection, clock: clock)
+    scheduler.appBecameActive()
+    await settle()
+    #expect(scheduler.isSyncing)
+
+    // 도는 사이 로컬 변경이 있었다(자동 요청). 이 실행이 거절로 끝나면 같은 키로 한 번 더 보내지 않는다.
+    scheduler.localChangeHappened()
+    await clock.advance(by: .seconds(2))
+    connection.releaseHeldRun()
+    await settle()
+
+    #expect(connection.runCount == 1)
+    #expect(scheduler.keyRejected)
+    #expect(!scheduler.isSyncing)
+  }
+
+  @Test func aManualRequestQueuedDuringARunStillRunsAfterItIsRejected() async {
+    let connection = FakeSyncConnection()
+    connection.holdsRuns = true
+    connection.attempts = [.finished(.unauthorized), .finished(.synced)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
+
+    scheduler.syncNow()
+    await settle()
+    connection.holdsRuns = false
+    connection.releaseHeldRun()
+    await settle()
+
+    #expect(connection.runCount == 2)
+    #expect(!scheduler.keyRejected)
+    #expect(scheduler.lastOutcome == .synced)
+  }
+
+  @Test func offlineDoesNotClearTheRejectionButAnAcceptedPushDoes() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized), .finished(.offline), .finished(.pushRejected)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.syncNow()
+    await settle()
+    #expect(scheduler.keyRejected)
+
+    scheduler.syncNow()
+    await settle()
+    #expect(scheduler.lastOutcome == .offline)
+    #expect(scheduler.keyRejected, "서버에 닿지 못했으니 키가 맞는지는 모른다")
+
+    scheduler.syncNow()
+    await settle()
+    #expect(!scheduler.keyRejected, "서버가 push를 읽고 형식만 거절했다면 키는 받아들인 것이다")
+    #expect(scheduler.hasRejectedChanges)
+  }
+
+  // MARK: - 연결 변경 (키나 서버 주소가 바뀜)
+
+  @Test func changingTheConnectionClearsTheRejection() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
+    #expect(scheduler.keyRejected)
+    #expect(connection.runCount == 1)
+    let before = scheduler.sessionGeneration
+
+    scheduler.connectionDidChange()
+    #expect(!scheduler.keyRejected, "바로 풀린다")
+    #expect(scheduler.sessionGeneration != before)
+    await settle()
+
+    #expect(connection.runCount == 2, "새 연결로 동기화해 본다")
+    #expect(scheduler.lastOutcome == .synced)
+    #expect(!scheduler.keyRejected)
+  }
+
+  @Test func aRejectionFromBeforeTheKeyChangeIsIgnored() async {
+    let connection = FakeSyncConnection()
+    connection.holdsRuns = true
+    // 옛 키로 나간 요청의 401이 키를 바꾼 뒤에 도착한다. 이어지는 새 연결의 실행은 서버에 닿지 못했다.
+    connection.attempts = [.finished(.unauthorized), .finished(.offline)]
     let scheduler = makeScheduler(connection, clock: ManualClock())
     scheduler.appBecameActive()
     await settle()
     #expect(scheduler.isSyncing)
 
-    // 사용자가 동기화 중에 로그아웃했다. 그 때문에 끝나는 실행의 401은 서버 거절이 아니다.
-    await scheduler.logout()
+    scheduler.connectionDidChange()
+    await settle()
+    connection.holdsRuns = false
     connection.releaseHeldRun()
     await settle()
 
-    #expect(!scheduler.loginRequested)
-    #expect(connection.logoutCount == 1, "사용자의 로그아웃 한 번뿐이다")
-    #expect(scheduler.lastOutcome == nil)
+    #expect(connection.runCount == 2, "바뀐 연결로 한 번 더 돈다")
+    #expect(scheduler.lastOutcome == .offline, "옛 키의 거절은 결과로 남지 않는다")
+    #expect(!scheduler.keyRejected)
   }
 
-  @Test func aSessionLoggedInRightAfterLogoutIsNotWipedByTheStaleRun() async {
+  @Test func aRejectionOfTheCurrentKeyIsNotIgnored() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.connectionDidChange()
+    await settle()
+    // 위의 동기화는 바뀐 뒤에 시작했으므로 이번 401은 지금 키의 거절이다.
+    #expect(connection.runCount == 1)
+    #expect(scheduler.keyRejected)
+  }
+
+  @Test func aRunStartedAfterTheChangeIsJudgedByTheNewConnection() async {
     let connection = FakeSyncConnection()
     connection.holdsRuns = true
-    connection.attempts = [.finished(.unauthorized)]
+    connection.attempts = [.finished(.synced), .finished(.unauthorized)]
     let scheduler = makeScheduler(connection, clock: ManualClock())
     scheduler.appBecameActive()
     await settle()
 
-    await scheduler.logout()
-    connection.holdsRuns = false
-    scheduler.didLogIn()  // 곧바로 다시 로그인했다
-    connection.releaseHeldRun()  // 이제야 옛 세션의 401이 돌아온다
+    // 도는 실행이 끝나기 전에 연결이 바뀌었고, 그 뒤에 시작하는 실행은 새 세대로 시작한다.
+    scheduler.connectionDidChange()
+    await settle()
+    connection.releaseHeldRun()
+    await settle()
+    connection.releaseHeldRun()
     await settle()
 
-    #expect(connection.logoutCount == 1, "새 세션의 토큰을 지우지 않는다")
-    #expect(!scheduler.loginRequested)
-    #expect(scheduler.lastOutcome == .synced, "로그인 직후의 동기화는 정상으로 끝난다")
+    #expect(connection.runCount == 2)
+    #expect(scheduler.keyRejected, "새 연결의 실행이 받은 401은 새 키의 거절이다")
   }
 
-  @Test func loginLogoutAndServerChangeEachStartANewSession() async {
+  @Test func connectionWasVerifiedClearsTheRejectionAndSyncs() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
+    #expect(scheduler.keyRejected)
+
+    scheduler.connectionWasVerified(startedIn: scheduler.sessionGeneration)
+    #expect(!scheduler.keyRejected)
+    await settle()
+
+    #expect(connection.runCount == 2)
+    #expect(scheduler.lastOutcome == .synced)
+  }
+
+  @Test func aVerificationFromBeforeTheChangeIsIgnored() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.unauthorized), .finished(.unauthorized)]
+    let scheduler = makeScheduler(connection, clock: ManualClock())
+    scheduler.appBecameActive()
+    await settle()
+    let startedIn = scheduler.sessionGeneration
+
+    // 확인하는 사이 키가 바뀌고, 바뀐 키도 거절됐다. 옛 키의 `.ok`가 늦게 도착해도 바뀐 키의 거절을 풀지 않는다.
+    scheduler.connectionDidChange()
+    await settle()
+    #expect(scheduler.keyRejected)
+    let runs = connection.runCount
+    scheduler.connectionWasVerified(startedIn: startedIn)
+    await settle()
+
+    #expect(scheduler.keyRejected)
+    #expect(connection.runCount == runs)
+  }
+
+  @Test func eachConnectionChangeStartsANewSession() async {
     let scheduler = makeScheduler(FakeSyncConnection(), clock: ManualClock())
     let start = scheduler.sessionGeneration
 
-    scheduler.didLogIn()
-    let afterLogin = scheduler.sessionGeneration
-    #expect(afterLogin != start)
+    scheduler.connectionDidChange()
+    let afterFirst = scheduler.sessionGeneration
+    #expect(afterFirst != start)
 
-    await scheduler.logout()
-    let afterLogout = scheduler.sessionGeneration
-    #expect(afterLogout != afterLogin)
-
-    scheduler.serverDidChange()
-    #expect(scheduler.sessionGeneration != afterLogout)
-  }
-
-  @Test func aSessionExpiredWithoutUserActionStillRequestsLogin() async {
-    // 세대가 그대로인 401은 서버가 토큰을 거절한 것이다.
-    let connection = FakeSyncConnection()
-    connection.holdsRuns = true
-    connection.attempts = [.finished(.unauthorized)]
-    let scheduler = makeScheduler(connection, clock: ManualClock())
-    scheduler.appBecameActive()
-    await settle()
-    connection.releaseHeldRun()
-    await settle()
-
-    #expect(scheduler.loginRequested)
-    #expect(connection.logoutCount == 1)
+    scheduler.connectionDidChange()
+    #expect(scheduler.sessionGeneration != afterFirst)
   }
 
   // MARK: - 앞으로 나옴 신호
@@ -420,9 +575,8 @@ func settle() async {
 
     scheduler.syncNow()
     await settle()
-    #expect(scheduler.loginRequested)
+    #expect(scheduler.keyRejected)
     #expect(scheduler.hasRejectedChanges, "401도 알림을 지우지 않는다")
-    scheduler.dismissLoginRequest()
 
     scheduler.syncNow()
     await settle()
@@ -482,9 +636,8 @@ func settle() async {
       await settle()
     }
     // 엔진은 쪽마다 저장소에 병합하므로 중간에 끊겨 offline이나 unauthorized로 끝나도 저장소는 바뀌어 있을 수 있다.
-    // 엔진이 돌지 않은 skipped만 빼고 모두 알린다: synced, offline, unauthorized(로그인 요청), pushRejected.
+    // 엔진이 돌지 않은 skipped만 빼고 모두 알린다: synced, offline, unauthorized(키 거절), pushRejected.
     #expect(heard.value == 4)
-    scheduler.dismissLoginRequest()
 
     listener.cancel()
     await listener.value
@@ -515,7 +668,7 @@ func settle() async {
 
   // MARK: - 실제 환경 연결
 
-  @Test func environmentConnectionSkipsWithoutServerOrLogin() async throws {
+  @Test func environmentConnectionSkipsWithoutServerOrKey() async throws {
     let environment = try AppEnvironment(mode: .test)
     let connection = EnvironmentSyncConnection(environment)
 
@@ -526,12 +679,34 @@ func settle() async {
       return
     }
 
-    // 서버 주소는 있지만 로그인하지 않았다: 401과 다르다.
+    // 서버 주소는 있지만 키가 없다: 401과 다르다.
     #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080")))
     #expect(environment.serverURL == URL(string: "http://127.0.0.1:8080"))
     guard case .skipped = await connection.run() else {
-      Issue.record("로그인하지 않았으면 건너뛰어야 한다")
+      Issue.record("키가 없으면 건너뛰어야 한다")
       return
     }
+  }
+
+  @Test func aWrongKeyIsRejectedAndTheRightKeyClearsIt() async throws {
+    // 진짜 엔진과 가짜 서버: 서버는 `fakeAPIKey`만 받아들이고 앱에는 다른 키가 들어 있다.
+    let transport = ScriptedTransport(acceptedKey: fakeAPIKey)
+    let environment = try AppEnvironment(
+      mode: .test, transport: transport, keyStore: InMemoryAPIKeyStore(otherFakeAPIKey))
+    #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080")))
+    let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
+
+    scheduler.syncNow()
+    #expect(await waitUntil { scheduler.finishedRuns == 1 && !scheduler.isSyncing })
+    #expect(scheduler.keyRejected)
+    #expect(scheduler.lastOutcome == .unauthorized)
+
+    // 사용자가 맞는 키를 저장했다.
+    #expect(await environment.setAPIKey(fakeAPIKey))
+    scheduler.connectionDidChange()
+    #expect(await waitUntil { scheduler.finishedRuns == 2 && !scheduler.isSyncing })
+
+    #expect(!scheduler.keyRejected)
+    #expect(scheduler.lastOutcome == .synced)
   }
 }

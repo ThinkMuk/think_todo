@@ -14,13 +14,6 @@ struct RootView: View {
 
   var body: some View {
     root
-      // 서버가 토큰을 거절하면 로그인 화면을 띄운다. 서버 주소가 없거나 아직 로그인하지 않은 것은 여기로 오지 않는다.
-      .sheet(
-        isPresented: Binding(
-          get: { scheduler.loginRequested }, set: { if !$0 { scheduler.dismissLoginRequest() } })
-      ) {
-        NavigationStack { LoginView(model: screens.settings) }
-      }
       // `initial: true`: 처음 뜰 때의 `.active`도 같은 곳으로 온다(따로 `.task`를 두면 앞으로 나옴 신호가 두 번 간다).
       // 앞으로 나올 때마다 화면들이 저장소를 다시 읽는다(날짜가 바뀌었으면 오늘 탭도 옮긴다). 처음 뜰 때의 읽기도 이것이 한다.
       .onChange(of: scenePhase, initial: true) { _, phase in
@@ -42,7 +35,7 @@ struct RootView: View {
       }
   }
 
-  /// 플랫폼별 루트. iOS는 하단 탭, 맥은 사이드바와 오른쪽 상세 칸. 시트와 앞으로 나옴 처리는 창 전체에 걸려 있어 여기 밖에 둔다.
+  /// 플랫폼별 루트. iOS는 하단 탭, 맥은 사이드바와 오른쪽 상세 칸. 앞으로 나옴 처리는 창 전체에 걸려 있어 여기 밖에 둔다.
   @ViewBuilder
   private var root: some View {
     #if os(macOS)
