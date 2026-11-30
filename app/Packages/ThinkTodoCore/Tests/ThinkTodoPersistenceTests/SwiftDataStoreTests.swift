@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+import ThinkTodoPersistence
+
+@testable import ThinkTodoCore
+
+// 계약 테스트(LocalStoreContractTests)가 InMemoryStore와 같은 동작인지를 본다.
+// 여기서는 SwiftData에만 있는 것, 곧 파일에 저장했다가 다시 여는 경로와 메모리 저장소끼리의 독립을 본다.
+
+// 밀리초 단위로 어긋나지 않는 시각.
+private func at(_ millis: Int) -> Date {
+  Date(timeIntervalSince1970: Double(1_800_000_000_000 + millis) / 1000)
+}
+
+private let day = CalendarDate(year: 2026, month: 12, day: 1)
+
+private func uuid(_ n: Int) -> UUID {
+  UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", n))!
+}
+
+private func todo(
+  _ n: Int, title: String = "t", memo: String? = nil, updatedAt: Date, deletedAt: Date? = nil
+) -> Todo {
+  Todo(
+    id: uuid(100 + n), date: day, title: title, memo: memo, categoryId: nil, isDone: false, doneAt: nil,
+    sortOrder: n, routineId: nil, createdAt: at(0), updatedAt: updatedAt, deletedAt: deletedAt)
+}
+
+/// 테스트마다 따로 쓰는 임시 폴더. 저장소가 폴더를 만든다(파일 경로의 상위 폴더가 없어도 열린다).
+private struct TempStoreLocation {
+  let directory = FileManager.default.temporaryDirectory
+    .appendingPathComponent("ThinkTodoPersistenceTests-\(UUID().uuidString)", isDirectory: true)
+  var url: URL { directory.appendingPathComponent("nested", isDirectory: true).appendingPathComponent("store.sqlite") }
+  func remove() { try? FileManager.default.removeItem(at: directory) }
+}
+
+@Suite struct SwiftDataStoreTests {
+  @Test func dataSurvivesReopen() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+
+    // 밀리초가 0이 아닌 값, 선택 필드를 채운 것/비운 것, 삭제 표시, 미전송/전송 완료가 모두 섞이게 넣는다.
+    let category = ThinkTodoCore.Category(
+      id: uuid(1), name: "공부", color: "#F2C94C", sortOrder: 2, createdAt: at(11), updatedAt: at(349))
+    let pendingTodo = todo(1, title: "미전송 😀", memo: "메모", updatedAt: at(349))
+    let pushedTodo = todo(2, title: "전송 완료", updatedAt: at(7))
+    let remoteTodo = todo(3, title: "서버에서 받음", updatedAt: at(999))
+    let deletedTodo = todo(4, title: "삭제", updatedAt: at(5), deletedAt: at(5))
+    let routine = Routine(
+      id: uuid(201), title: "운동", memo: nil, categoryId: uuid(1), weekdays: [1, 3, 5, 7], startDate: day,
+      sortOrder: 0, isActive: false, createdAt: at(1), updatedAt: at(2))
+    let skip = RoutineSkip(id: uuid(301), routineId: uuid(201), date: day, createdAt: at(3), updatedAt: at(4))
+
+    do {
+      let store = try SwiftDataStore(url: location.url)
+      try await store.saveLocal(
+        ChangeSet(
+          categories: [category], todos: [pendingTodo, pushedTodo, deletedTodo], routines: [routine],
+          routineSkips: [skip]))
+      try await store.markPushed(ChangeSet(todos: [pushedTodo]))
+      try await store.mergeRemote(ChangeSet(todos: [remoteTodo]))
+      try await store.setLastPulledSeq(5_000_000_000)
+    }  // 저장소를 닫는다.
+
+    let reopened = try SwiftDataStore(url: location.url)
+    let all = try await reopened.fetchAll()
+    #expect(all.categories == [category])
+    #expect(Set(all.todos.map(\.id)) == Set([pendingTodo, pushedTodo, remoteTodo, deletedTodo].map(\.id)))
+    for expected in [pendingTodo, pushedTodo, remoteTodo, deletedTodo] {
+      #expect(all.todos.first { $0.id == expected.id } == expected, "\(expected.title)")
+    }
+    #expect(all.routines == [routine])
+    #expect(all.routineSkips == [skip])
+
+    // 미전송 표시도 그대로다: 전송 완료한 것과 서버에서 받은 것은 없고, 나머지는 남아 있다.
+    let pending = try await reopened.pending(limit: 100)
+    #expect(Set(pending.todos.map(\.id)) == Set([pendingTodo, deletedTodo].map(\.id)))
+    #expect(pending.categories == [category])
+    #expect(pending.routines == [routine])
+    #expect(pending.routineSkips == [skip])
+    #expect(try await reopened.lastPulledSeq() == 5_000_000_000)
+
+    // 다시 연 뒤에도 병합·갱신 규칙이 저장된 값을 기준으로 동작한다.
+    try await reopened.saveLocal(ChangeSet(todos: [todo(1, title: "다시 수정", updatedAt: at(349))]))
+    #expect(try await reopened.fetchAll().todos.first { $0.id == pendingTodo.id }?.updatedAt == at(350))
+    try await reopened.mergeRemote(ChangeSet(todos: [todo(4, title: "되살리기", updatedAt: at(9_999))]))
+    #expect(try await reopened.fetchAll().todos.first { $0.id == deletedTodo.id } == deletedTodo)
+  }
+
+  @Test func reopenedFileKeepsClearedPendingFlags() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let record = todo(1, updatedAt: at(1))
+
+    do {
+      let store = try SwiftDataStore(url: location.url)
+      try await store.saveLocal(ChangeSet(todos: [record]))
+      try await store.markPushed(ChangeSet(todos: [record]))
+      #expect(try await store.pending(limit: 10).isEmpty)
+    }
+
+    let reopened = try SwiftDataStore(url: location.url)
+    #expect(try await reopened.pending(limit: 10).isEmpty)
+    #expect(try await reopened.fetchAll().todos == [record])
+    #expect(try await reopened.lastPulledSeq() == 0)
+  }
+
+  @Test func memoryStoresDoNotShareData() async throws {
+    let first = try SwiftDataStore(url: nil)
+    let second = try SwiftDataStore(url: nil)
+    try await first.saveLocal(ChangeSet(todos: [todo(1, updatedAt: at(1))]))
+    try await first.setLastPulledSeq(7)
+
+    #expect(try await second.fetchAll().isEmpty)
+    #expect(try await second.pending(limit: 10).isEmpty)
+    #expect(try await second.lastPulledSeq() == 0)
+    #expect(try await first.fetchAll().todos.count == 1)
+  }
+
+  @Test func concurrentSavesAllLand() async throws {
+    let store = try SwiftDataStore(url: nil)
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for n in 1...60 {
+        group.addTask { try await store.saveLocal(ChangeSet(todos: [todo(n, updatedAt: at(n))])) }
+      }
+      try await group.waitForAll()
+    }
+    #expect(try await store.fetchAll().todos.count == 60)
+    #expect(try await store.pending(limit: 1_000).todos.count == 60)
+  }
+
+  @Test func largeBatchesRoundTrip() async throws {
+    // 한 번에 많이 넣고 읽어도(id 조회를 나누어 하는 경로 포함) 빠짐없이 처리한다.
+    let store = try SwiftDataStore(url: nil)
+    let records = (1...1_200).map { todo($0, title: "t\($0)", updatedAt: at($0)) }
+    try await store.saveLocal(ChangeSet(todos: records))
+    #expect(try await store.fetchAll().todos.count == 1_200)
+
+    let batch = try await store.pending(limit: 500)
+    #expect(batch.count == 500)
+    #expect(batch.todos.map(\.updatedAt) == records.prefix(500).map(\.updatedAt))  // 오래된 것부터
+
+    try await store.markPushed(ChangeSet(todos: records))
+    #expect(try await store.pending(limit: 5_000).isEmpty)
+
+    let newer = records.map { todo($0.sortOrder, title: "remote", updatedAt: at(10_000 + $0.sortOrder)) }
+    try await store.mergeRemote(ChangeSet(todos: newer))
+    let all = try await store.fetchAll().todos
+    #expect(all.count == 1_200)
+    #expect(all.allSatisfy { $0.title == "remote" })
+    #expect(try await store.pending(limit: 5_000).isEmpty)
+  }
+}

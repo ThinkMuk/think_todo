@@ -40,9 +40,34 @@
 
 ## 작업 상태
 
-| 작업 | 상태 | 메모                                            |
-| ---- | ---- | ----------------------------------------------- |
-| P0   | 완료 | 첫 커밋. `.xcodeproj`는 생성물이라 git에서 제외 |
-| S1   | 대기 |                                                 |
-| C1   | 대기 |                                                 |
-| M1   | 대기 |                                                 |
+| 작업 | 상태 | 메모                                                                                   |
+| ---- | ---- | -------------------------------------------------------------------------------------- |
+| P0   | 완료 | 첫 커밋. `.xcodeproj`는 생성물이라 git에서 제외                                        |
+| S1   | 완료 | `974b9f9`. 총괄 재실행 11개 통과(스킵 0)                                               |
+| S2   | 완료 | `ad742db`. 총괄 재실행 38개 통과(스킵 0)                                               |
+| S3   | 진행 |                                                                                        |
+| C1   | 완료 | `468c244`. 총괄 재실행 32개 통과. Persistence 타깃은 빈 타깃이 빌드를 깨서 C3에서 추가 |
+| C2   | 완료 | `c863e59`. 총괄 재실행 61개 통과                                                       |
+| C3 | 완료 | 총괄 재실행 129개 통과(10개 스위트, 경고 0) |
+| C4 | 진행 | |
+| M1   | 완료 | `ce3e958`. `docs/todomate-firestore.md`. 미확인 항목은 문서 9장                        |
+
+## 확인한 사실 (묶음 1)
+
+- C1: 디코드는 시각·달력 날짜 형식만 엄격히 보고(24자 `…SSSZ`만), weekdays·color·길이·isDone/doneAt 불변식은 거절하지 않는다(pull 한 건 실패가 동기화 전체를 멈추지 않게). 따라서 **레코드를 만드는 쪽(TodoService, 화면)에서 계약 제약을 지켜야 한다** — 어기면 서버가 push 묶음 전체를 400으로 거절해 계속 막힌다. 코어 리뷰에서 확인할 것.
+- C1: `mergeDecision`은 `updatedAt`을 밀리초로 잘라 비교한다. 선택 필드는 인코드 시 항상 `null` 키, 디코드 시 키 누락 허용.
+- M1: todo mate는 Firebase 프로젝트 `mate-914f3`, 최상위 컬렉션 `Goal`(`userID`)·`TodoItem`(`writerID`), Firestore REST `:runQuery`. 완료 필드 이름이 선례끼리 다르다(`isDone` 대 `completed`). `date`는 UTC 자정 epoch ms로 읽힘(틀리면 하루씩 밀림) — M2 첫 실행의 원본 덤프로 확인해야 한다. 사용자 계정이 이메일·비밀번호 로그인인지 M2 전에 사용자에게 물어야 한다.
+- C2: 정렬은 어디서나 `sortOrder` → `createdAt` → `id` 3단 키(기기끼리 순서가 같게). 그날 할 일이 없는 카테고리는 그룹을 만들지 않는다(A2에서 빈 그룹이 필요하면 바꾼다). 목록에 없는 `categoryId`도 미분류로 간다.
+- C2: **`Category`가 Foundation(ObjC)의 `Category`와 이름이 겹친다.** 패키지 밖(테스트, 앱)에서는 `ThinkTodoCore.Category`로 써야 한다. 모델 이름은 계획대로 두고, 앱(A1)에서 한 곳에 typealias를 두는 것으로 처리한다.
+- M1: 문서에 Firebase 웹 API 키 값은 옮기지 않았다(공개 설정값이지만 시크릿 스캐너에 걸릴 수 있어 출처 위치만 남김).
+- S1: 실제 좌표 — Spring Boot 4.2.0, 스타터 `spring-boot-starter-webmvc`/`-jdbc`/`-flyway`, Flyway 12.11.0(`flyway-database-postgresql`), Jackson 3(`tools.jackson`), Testcontainers 2.0.5, JUnit 6, 테스트 클라이언트 `RestTestClient`(`@AutoConfigureRestTestClient`).
+- S1: `./mvnw -q test`는 성공해도 `BUILD SUCCESS`를 찍지 않는다(계획 문구와 다름). 성공 신호는 종료 코드 0과 `target/surefire-reports`의 tests/skipped/failures.
+- S1: 이 Mac의 5432 포트는 로컬 PostgreSQL 16이 쓰고 있다. `compose.yaml`의 `db`는 호스트 포트를 열지 않는다. compose 프로젝트 이름은 `think-todo`(다른 프로젝트 `server`와 충돌 방지).
+- S1: `compose.yaml`은 `APP_USERNAME`, `APP_PASSWORD_HASH`, `JWT_SECRET`을 필수(`:?`)로 둔다. `up`뿐 아니라 `down`·`logs`도 값이 없으면 멈춘다. bcrypt 해시는 작은따옴표로 감싸야 `$`가 보간되지 않는다. 개발용 볼륨 `think-todo_db-data`가 남아 있다(DB 비밀번호를 바꾸면 볼륨을 지워야 함).
+- S1: `server_seq` 컬럼에 기본값이 없다(S3가 `nextval('server_seq')`를 직접 부른다). 테스트 정리는 TRUNCATE만 하고 시퀀스를 되돌리지 않으므로 테스트는 `serverSeq`가 1부터라고 가정하면 안 된다.
+- Ruling: 응답 Content-Type은 `application/json`이면 계약 5장을 만족한 것으로 본다(charset 파라미터를 강제하지 않음) — JSON은 UTF-8이 기본이고 Swift·Python 클라이언트 모두 UTF-8로 읽는다 — 틀리면 서버에 헤더 설정 한 줄을 추가한다.
+- S2: Spring Security 7.2(`spring-boot-starter-security-oauth2-resource-server`, nimbus)로 Bearer 검증. `Clock` 빈은 `common/ClockConfig`, 테스트는 `MutableClock`으로 시간을 옮긴다. 테스트용 액세스 토큰은 `IntegrationTestBase.accessToken()`.
+- S2: 계획 밖 판단(서버 리뷰에서 확인할 것) — 만료 허용 오차(skew) 0초, `/auth/**`는 Authorization 헤더를 보지 않음, ERROR 디스패치 permitAll, 만료된 리프레시 행 정리.
+- S2: 훅 때문에 서브에이전트가 `server/` 환경 변수 예시 파일을 읽지도 못했다. 예시 파일에 해시 작은따옴표 안내와 `JWT_SECRET` 32바이트 이상 안내가 있는지는 **미확인**(사용자 확인 필요).
+- C3: `ThinkTodoPersistence` 타깃 추가. `SwiftDataStore.init(url:) throws`(계획에는 throws 없음), `url == nil`이면 메모리 저장소, `ModelActor` 하나로 직렬화. 계약 테스트(`LocalStoreContractTests`)는 `InMemoryStore`와 `SwiftDataStore` 양쪽에 같은 케이스를 돌린다.
+- C3: 계획 밖 판단(코어 리뷰에서 확인할 것) — `saveLocal`이 삭제된 레코드를 되살리지 않고 `updatedAt`을 `max(들어온 값, 저장된 값+1ms)`로 올림, 제목 길이는 trim 후 `utf16.count`, `pending(limit:)` 순서는 `updatedAt`→종류→`id`, `TodoService` 쓰기는 `AsyncGate`로 직렬화, 읽기는 전부 `fetchAll()`.
