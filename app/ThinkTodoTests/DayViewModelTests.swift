@@ -256,6 +256,21 @@ private final class ChangeCounter {
     #expect(try await service.day(day).totalCount == 0, "되살리지 않는다")
   }
 
+  @Test func savingAVanishedTodoRaisesNoError() async throws {
+    let (model, service) = try makeModel()
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    try await service.delete(todo: opened.id)
+
+    var edited = opened
+    edited.memo = "거실부터"
+    #expect(await model.save(from: opened, to: edited))
+
+    #expect(model.errorMessage == nil)
+    #expect(model.todo(id: opened.id) == nil)
+  }
+
   @Test func memoIsSavedEvenWhenTheTitleIsRejected() async throws {
     let (model, service) = try makeModel()
     await model.load()
@@ -284,15 +299,14 @@ private final class ChangeCounter {
     let environment = try AppEnvironment(mode: .test)
     let service = environment.service
     let day = day
-    let model = DayViewModel(service: service, date: day, onLocalChange: {})
-    let month = MonthViewModel(service: service, today: day)
-    let manage = ManageViewModel(service: service)
     let connection = FakeSyncConnection()
     let scheduler = SyncScheduler(connection: connection)
-    await model.load()
-    #expect(model.snapshot.totalCount == 0)
+    let screens = AppScreens(environment: environment, scheduler: scheduler, now: { day })
+    await screens.reloadAll()
+    #expect(screens.today.snapshot.totalCount == 0)
 
-    let listener = Task { await scheduler.reloadScreensOnFinishedRuns(day: model, month: month, manage: manage) }
+    // `RootView`가 거는 것과 같다.
+    let listener = Task { await scheduler.forEachFinishedRun { await screens.reloadAll() } }
     await settle()
 
     // 동기화가 도는 사이 다른 기기의 변경이 저장소에 들어왔다. 화면은 `load()`를 따로 부르지 않는다.
@@ -305,12 +319,14 @@ private final class ChangeCounter {
     // 저장소 읽기는 다른 액터에서 돌아 `settle()`만으로는 끝나는 때를 알 수 없다.
     #expect(
       await waitUntil {
-        model.snapshot.totalCount == 1 && month.summary[day]?.total == 1 && manage.categories.count == 1
+        screens.today.snapshot.totalCount == 1 && screens.picked.snapshot.totalCount == 1
+          && screens.month.progress(on: day)?.total == 1 && screens.manage.categories.count == 1
       })
 
-    #expect(model.snapshot.groups.flatMap(\.todos).map(\.title) == ["다른 기기에서"])
-    #expect(month.summary[day]?.total == 1)
-    #expect(manage.categories.map(\.name) == ["다른 기기의 카테고리"])
+    #expect(screens.today.snapshot.groups.flatMap(\.todos).map(\.title) == ["다른 기기에서"])
+    #expect(screens.picked.snapshot.groups.flatMap(\.todos).map(\.title) == ["다른 기기에서"])
+    #expect(screens.month.progress(on: day)?.total == 1)
+    #expect(screens.manage.categories.map(\.name) == ["다른 기기의 카테고리"])
     listener.cancel()
   }
 

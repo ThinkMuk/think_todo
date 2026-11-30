@@ -226,13 +226,4 @@ final class SyncScheduler {
 }
 
 extension SyncScheduler {
-  /// 동기화 실행이 끝나면 하루, 달력, 관리 화면이 저장소를 다시 읽게 한다. 뷰가 `.task`로 건다(뷰가 사라지면 취소된다).
-  /// 화면마다 저장소를 한 번 읽은 값을 들고 있어서, 다른 기기의 변경이 들어와도 이렇게 다시 읽기 전에는 낡은 채로 남는다.
-  func reloadScreensOnFinishedRuns(day: DayViewModel, month: MonthViewModel, manage: ManageViewModel) async {
-    await forEachFinishedRun {
-      await day.load()
-      await month.load()
-      await manage.load()
-    }
-  }
 }

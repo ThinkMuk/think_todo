@@ -365,19 +365,6 @@ public struct TodoService: Sendable {
       .sorted { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
   }
 
-  /// 그 달에 할 일이 하나라도 있는 날짜별 (완료 수, 전체 수). 루틴 후보와 삭제된 할 일은 세지 않는다.
-  public func monthSummary(year: Int, month: Int) async throws -> [CalendarDate: (done: Int, total: Int)] {
-    var summary: [CalendarDate: (done: Int, total: Int)] = [:]
-    for todo in try await store.fetchAll().todos
-    where todo.deletedAt == nil && todo.date.year == year && todo.date.month == month {
-      var entry = summary[todo.date] ?? (done: 0, total: 0)
-      entry.total += 1
-      if todo.isDone { entry.done += 1 }
-      summary[todo.date] = entry
-    }
-    return summary
-  }
-
   /// 그 달에 할 일이 하나라도 있는 날짜별 진행. 루틴 후보와 삭제된 할 일은 세지 않는다.
   /// 삭제된 카테고리와 아직 안 올라와 모르는 카테고리의 완료는 미분류(`colorHex == nil`)로 합친다(`DaySnapshot.make`와 같다).
   public func monthProgress(year: Int, month: Int) async throws -> [CalendarDate: DayProgress] {

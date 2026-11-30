@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import ThinkTodoCore
 
-/// 월 달력의 상태. 날짜별 (완료, 전체) 개수는 코어 `monthSummary`가 세고, 앱은 칸 배치만 만든다.
+/// 월 달력의 상태. 날짜별 진행(전체 수, 카테고리 색별 완료 수)은 코어 `monthProgress`가 세고, 앱은 칸 배치만 만든다.
 /// 읽기만 하므로 로컬 변경 신호는 보내지 않는다.
 @MainActor @Observable
 final class MonthViewModel {
@@ -10,8 +10,8 @@ final class MonthViewModel {
 
   private(set) var year: Int
   private(set) var month: Int
-  /// 그 달에 할 일이 하나라도 있는 날의 (완료, 전체). 루틴 후보는 들어 있지 않다.
-  private(set) var summary: [CalendarDate: (done: Int, total: Int)] = [:]
+  /// 그 달에 할 일이 하나라도 있는 날의 진행. 루틴 후보와 삭제된 할 일은 들어 있지 않다.
+  private(set) var progress: [CalendarDate: DayProgress] = [:]
   /// 화면이 알림으로 보이는 오류 문구. 없으면 nil.
   private(set) var errorMessage: String?
 
@@ -41,8 +41,9 @@ final class MonthViewModel {
     return Array(repeating: nil, count: first.isoWeekday % 7) + days
   }
 
-  func counts(on date: CalendarDate) -> (done: Int, total: Int)? {
-    summary[date]
+  /// 그 날의 진행. 할 일이 없는 날, 보이는 달이 아닌 날은 nil.
+  func progress(on date: CalendarDate) -> DayProgress? {
+    progress[date]
   }
 
   /// 달력에 보일 달을 `date`가 속한 달로 맞춘다(다시 읽는 것은 `load`가 한다).
@@ -56,9 +57,9 @@ final class MonthViewModel {
     let generation = loadGeneration
     let (year, month) = (self.year, self.month)
     do {
-      let next = try await service.monthSummary(year: year, month: month)
+      let next = try await service.monthProgress(year: year, month: month)
       guard generation == loadGeneration else { return }
-      summary = next
+      progress = next
     } catch {
       guard generation == loadGeneration else { return }
       errorMessage = "저장소를 읽지 못했습니다. \(error.localizedDescription)"
@@ -72,7 +73,7 @@ final class MonthViewModel {
     guard (1...9999).contains(nextYear) else { return }
     year = nextYear
     month = index % 12 + 1
-    summary = [:]
+    progress = [:]
     await load()
   }
 

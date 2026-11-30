@@ -32,14 +32,14 @@ import ThinkTodoCore
 
     await model.load()
 
-    let firstDay = try #require(model.counts(on: day))
+    let firstDay = try #require(model.progress(on: day))
     #expect(firstDay.done == 1)
     #expect(firstDay.total == 2)
-    let thirdDay = try #require(model.counts(on: day.adding(days: 2)))
+    let thirdDay = try #require(model.progress(on: day.adding(days: 2)))
     #expect(thirdDay.done == 0)
     #expect(thirdDay.total == 1)
-    #expect(model.counts(on: day.adding(days: 1)) == nil)  // 할 일이 없는 날
-    #expect(model.counts(on: CalendarDate(year: 2027, month: 1, day: 1)) == nil)  // 다른 달
+    #expect(model.progress(on: day.adding(days: 1)) == nil)  // 할 일이 없는 날
+    #expect(model.progress(on: CalendarDate(year: 2027, month: 1, day: 1)) == nil)  // 다른 달
     #expect(model.errorMessage == nil)
   }
 
@@ -49,13 +49,13 @@ import ThinkTodoCore
     try await service.save(routine: routine)
 
     await model.load()
-    #expect(model.summary.isEmpty)  // 매일 후보가 떠도 달력에는 세지 않는다
+    #expect(model.progress.isEmpty)  // 매일 후보가 떠도 달력에는 세지 않는다
 
     // 받아들인 날만 할 일이 되어 센다.
     try await service.accept(routine: routine, on: day)
     await model.load()
-    #expect(model.summary.keys.sorted() == [day])
-    #expect(model.counts(on: day)?.total == 1)
+    #expect(model.progress.keys.sorted() == [day])
+    #expect(model.progress(on: day)?.total == 1)
   }
 
   @Test func cellsPadTheFirstWeekToItsWeekday() throws {
@@ -75,7 +75,7 @@ import ThinkTodoCore
     await model.moveMonth(by: 1)
     #expect(model.year == 2027)
     #expect(model.month == 1)
-    #expect(model.counts(on: CalendarDate(year: 2027, month: 1, day: 5))?.total == 1)
+    #expect(model.progress(on: CalendarDate(year: 2027, month: 1, day: 5))?.total == 1)
 
     await model.moveMonth(by: -2)
     #expect(model.year == 2026)

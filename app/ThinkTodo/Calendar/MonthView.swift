@@ -74,7 +74,8 @@ struct MonthView: View {
   }
 
   private func dayCell(_ date: CalendarDate) -> some View {
-    let counts = model.counts(on: date)
+    // 이 작업에서는 숫자 표시를 그대로 둔다(링은 뒤 작업이 그린다).
+    let counts = model.progress(on: date).map { (done: $0.done, total: $0.total) }
     let isToday = date == .today()
     let allDone = counts.map { $0.total > 0 && $0.done == $0.total } ?? false
     return Button {

@@ -1297,34 +1297,6 @@ private func newRoutine(
     #expect(listed.first { $0.id == uuid(202) }?.isActive == false)
   }
 
-  @Test func monthSummaryExcludesCandidatesAndDeleted() async throws {
-    let f = Fixture()
-    let dec = { (d: Int) in CalendarDate(year: 2026, month: 12, day: d) }
-    try await f.service.save(routine: newRoutine())  // 매일 후보가 된다
-
-    let a = try await f.service.addTodo(title: "a", date: dec(1), categoryId: nil)
-    _ = try await f.service.addTodo(title: "b", date: dec(1), categoryId: nil)
-    try await f.service.toggleDone(a.id)
-    let gone = try await f.service.addTodo(title: "gone", date: dec(2), categoryId: nil)
-    try await f.service.delete(todo: gone.id)  // 삭제된 것만 있는 날은 나오지 않는다
-    _ = try await f.service.addTodo(title: "c", date: dec(3), categoryId: nil)
-    let accepted = try await f.service.accept(routine: newRoutine(), on: dec(5))  // 받아들인 후보는 할 일이다
-    try await f.service.toggleDone(accepted.id)
-    _ = try await f.service.addTodo(title: "nov", date: CalendarDate(year: 2026, month: 11, day: 30), categoryId: nil)
-    _ = try await f.service.addTodo(title: "jan", date: CalendarDate(year: 2027, month: 1, day: 1), categoryId: nil)
-
-    let summary = try await f.service.monthSummary(year: 2026, month: 12)
-
-    #expect(Set(summary.keys) == [dec(1), dec(3), dec(5)])
-    #expect(summary[dec(1)]?.done == 1)
-    #expect(summary[dec(1)]?.total == 2)
-    #expect(summary[dec(3)]?.done == 0)
-    #expect(summary[dec(3)]?.total == 1)
-    #expect(summary[dec(5)]?.done == 1)
-    #expect(summary[dec(5)]?.total == 1)
-    #expect(try await f.service.monthSummary(year: 2026, month: 2).isEmpty)
-  }
-
   @Test func monthProgressExcludesCandidatesAndDeleted() async throws {
     let f = Fixture()
     let dec = { (d: Int) in CalendarDate(year: 2026, month: 12, day: d) }
