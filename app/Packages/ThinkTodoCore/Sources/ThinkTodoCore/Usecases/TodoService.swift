@@ -82,6 +82,32 @@ public struct TodoService: Sendable {
     }
   }
 
+  /// 상세 화면의 저장: `original`(화면을 열 때의 값)에서 `edited`로 바뀐 제목, 메모, 카테고리만 방금 읽은 저장된 레코드에 반영한다.
+  /// 완료, 날짜, 순서처럼 건드리지 않은 필드는 저장된 값을 지킨다(그 사이 다른 기기의 변경이 동기화로 들어왔을 수 있다).
+  /// 바뀐 필드만 검사한다. 세 필드 모두 `original`과 같거나 저장된 레코드가 이미 그 값이면 아무것도 쓰지 않는다.
+  /// 쓰면 `true`. 삭제되었거나 없는 id면 `notFound`다(삭제된 것을 되살리지 않는다). `edited.id`는 보지 않고 `original.id`를 쓴다.
+  @discardableResult
+  public func update(from original: Todo, to edited: Todo) async throws -> Bool {
+    let titleChanged = edited.title != original.title
+    let memoChanged = edited.memo != original.memo
+    let categoryChanged = edited.categoryId != original.categoryId
+    // 앞뒤 공백만 달라진 것은 바뀐 것으로 치지 않는다(그 사이 들어온 다른 기기의 제목을 원래 제목으로 덮지 않게).
+    let title = titleChanged ? try Validation.title(edited.title) : nil
+    let appliedTitle = title == original.title ? nil : title
+    if memoChanged { try Validation.memo(edited.memo) }
+    return try await serialized {
+      var todo = try Self.liveTodo(original.id, in: try await store.fetchAll())
+      let stored = todo
+      if let appliedTitle { todo.title = appliedTitle }
+      if memoChanged { todo.memo = edited.memo }
+      if categoryChanged { todo.categoryId = edited.categoryId }
+      guard todo != stored else { return false }
+      todo.updatedAt = LocalClock.bumped(now: now(), after: stored.updatedAt)
+      try await store.saveLocal(ChangeSet(todos: [todo]))
+      return true
+    }
+  }
+
   public func toggleDone(_ id: UUID) async throws {
     try await serialized {
       var todo = try Self.liveTodo(id, in: try await store.fetchAll())

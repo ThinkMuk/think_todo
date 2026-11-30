@@ -16,7 +16,7 @@ struct SettingsView: View {
           #endif
           .onSubmit { Task { await model.saveServer() } }
         Button("저장") { Task { await model.saveServer() } }
-          .disabled(!model.serverTextIsEdited)
+          .disabled(!model.serverTextIsEdited || model.isSavingServer)
       } header: {
         Text("서버")
       } footer: {

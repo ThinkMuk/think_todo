@@ -224,6 +224,174 @@ private func newRoutine(
     #expect(try await f.todo(todo.id)?.doneAt == at(10))
   }
 
+  // MARK: - 바꾼 필드만 반영하는 수정 (`update(from:to:)`)
+
+  @Test func fieldUpdateAppliesOnlyChangedFieldsToTheFreshRecord() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+
+    // 상세 화면을 연 뒤 다른 기기의 변경이 동기화로 들어왔다: 완료, 다른 날짜, 다른 카테고리.
+    f.clock.set(at(100))
+    try await f.service.toggleDone(opened.id)
+    try await f.service.postpone(opened.id, to: nextDay)
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.memo = "메모"
+    let wrote = try await f.service.update(from: opened, to: edited)
+
+    #expect(wrote)
+    let stored = try #require(try await f.todo(opened.id))
+    #expect(stored.memo == "메모")
+    #expect(stored.title == "a")
+    #expect(stored.isDone, "열 때의 사본(미완료)으로 덮어쓰지 않는다")
+    #expect(stored.doneAt == at(100))
+    #expect(stored.date == nextDay)
+    #expect(stored.createdAt == opened.createdAt)
+    #expect(stored.updatedAt == at(500))
+  }
+
+  @Test func fieldUpdateKeepsAnotherDevicesEditsToFieldsTheUserDidNotTouch() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+
+    // 상세 화면을 연 뒤 다른 기기가 제목과 카테고리를 바꿨다(편집 화면에서 고르는 바로 그 필드들).
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.title = "다른 기기"
+    otherDevice.categoryId = uuid(7)
+    try await f.service.update(otherDevice)
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.memo = "메모"
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.todo(opened.id))
+    #expect(stored.memo == "메모")
+    #expect(stored.title == "다른 기기", "손대지 않은 제목은 열 때의 값으로 되돌리지 않는다")
+    #expect(stored.categoryId == uuid(7), "손대지 않은 카테고리도 마찬가지다")
+  }
+
+  @Test func fieldUpdateTrimsTitleAndCanChangeCategory() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(500))
+
+    var edited = opened
+    edited.title = "  b  "
+    edited.categoryId = uuid(7)
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.todo(opened.id))
+    #expect(stored.title == "b")
+    #expect(stored.categoryId == uuid(7))
+    #expect(stored.memo == nil)
+  }
+
+  @Test func fieldUpdateTreatsWhitespaceOnlyTitleEditAsUnchanged() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.title = "다른 기기"
+    try await f.service.update(otherDevice)
+    let before = try #require(try await f.todo(opened.id))
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.title = "a  "
+    #expect(try await f.service.update(from: opened, to: edited) == false)
+    #expect(try await f.todo(opened.id) == before, "공백만 덧붙인 제목으로 다른 기기의 제목을 덮지 않는다")
+  }
+
+  @Test func fieldUpdateWithNothingChangedWritesNothing() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(500))
+
+    #expect(try await f.service.update(from: opened, to: opened) == false)
+    #expect(try await f.todo(opened.id) == opened, "updatedAt도 그대로다")
+
+    // 다른 필드(완료)만 다르게 들어와도 세 필드가 같으면 쓰지 않는다.
+    var toggledOnly = opened
+    toggledOnly.isDone = true
+    toggledOnly.doneAt = at(1)
+    #expect(try await f.service.update(from: opened, to: toggledOnly) == false)
+    #expect(try await f.todo(opened.id) == opened)
+  }
+
+  @Test func fieldUpdateWritesNothingWhenTheStoredRecordAlreadyHasTheValue() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    // 다른 기기가 같은 메모를 먼저 달았다.
+    f.clock.set(at(100))
+    var other = opened
+    other.memo = "메모"
+    _ = try await f.service.update(from: opened, to: other)
+
+    f.clock.set(at(500))
+    #expect(try await f.service.update(from: opened, to: other) == false)
+    #expect(try await f.todo(opened.id)?.updatedAt == at(100), "다시 쓰지 않는다")
+  }
+
+  @Test func fieldUpdateOnADeletedOrUnknownTodoThrowsNotFound() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(100))
+    try await f.service.delete(todo: opened.id)
+    let tombstone = try #require(try await f.todo(opened.id))
+
+    var edited = opened
+    edited.memo = "메모"
+    await #expect(throws: TodoServiceError.notFound) { try await f.service.update(from: opened, to: edited) }
+    #expect(try await f.todo(opened.id) == tombstone, "되살리지 않는다")
+
+    var unknown = todoNamed(uuid(99))
+    unknown.memo = "x"
+    await #expect(throws: TodoServiceError.notFound) {
+      try await f.service.update(from: todoNamed(uuid(99)), to: unknown)
+    }
+  }
+
+  @Test func fieldUpdateValidatesOnlyChangedFieldsAndLeavesStoreUntouched() async throws {
+    let f = Fixture()
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(500))
+
+    var emptyTitle = opened
+    emptyTitle.title = "  "
+    await #expect(throws: TodoServiceError.invalidTitle) { try await f.service.update(from: opened, to: emptyTitle) }
+
+    var tooLong = opened
+    tooLong.title = String(repeating: "a", count: 201)
+    await #expect(throws: TodoServiceError.invalidTitle) { try await f.service.update(from: opened, to: tooLong) }
+
+    var nulMemo = opened
+    nulMemo.memo = "a\u{0}b"
+    await #expect(throws: TodoServiceError.invalidMemo) { try await f.service.update(from: opened, to: nulMemo) }
+
+    #expect(try await f.todo(opened.id) == opened)
+
+    // 제목을 건드리지 않았으면 제목 검사는 없다(열 때 이미 있던 값이 검사에 걸려도 메모는 저장된다).
+    var memoOnly = emptyTitle
+    memoOnly.title = opened.title
+    memoOnly.memo = "메모"
+    #expect(try await f.service.update(from: opened, to: memoOnly))
+    #expect(try await f.todo(opened.id)?.memo == "메모")
+  }
+
+  @Test func fieldUpdateRaisesUpdatedAtByAtLeastOneMillisecond() async throws {
+    let f = Fixture(start: at(1000))
+    let opened = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    f.clock.set(at(0))  // 시계가 뒤로 갔다
+
+    var edited = opened
+    edited.memo = "메모"
+    #expect(try await f.service.update(from: opened, to: edited))
+    #expect(try await f.todo(opened.id)?.updatedAt == at(1001))
+  }
+
   @Test func toggleDoneSetsAndClearsDoneAt() async throws {
     let f = Fixture()
     let todo = try await f.service.addTodo(title: "a", date: day, categoryId: nil)

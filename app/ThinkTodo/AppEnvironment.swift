@@ -55,23 +55,27 @@ final class AppEnvironment {
   private let transport: any HTTPTransport
 
   /// 저장소를 열 수 없으면 던진다(앱은 오류 화면을 보인다).
-  init(mode: Mode = .detected(), defaults: UserDefaults? = nil) throws {
+  /// `transport`와 `tokenStore`는 테스트가 응답과 토큰 저장을 정해 끼우는 자리다. 비우면 모드가 정한 것을 쓴다.
+  init(
+    mode: Mode = .detected(), defaults: UserDefaults? = nil,
+    transport: (any HTTPTransport)? = nil, tokenStore: (any TokenStore)? = nil
+  ) throws {
     self.mode = mode
     switch mode {
     case .persistent:
       storeURL = SharedStoreLocation.url
-      tokenStore = KeychainTokenStore()
-      transport = URLSessionTransport()
+      self.tokenStore = tokenStore ?? KeychainTokenStore()
+      self.transport = transport ?? URLSessionTransport()
       self.defaults = defaults ?? SharedStoreLocation.userDefaults
     case .inMemory:
       storeURL = nil
-      tokenStore = InMemoryTokenStore()
-      transport = URLSessionTransport()
+      self.tokenStore = tokenStore ?? InMemoryTokenStore()
+      self.transport = transport ?? URLSessionTransport()
       self.defaults = defaults ?? SharedStoreLocation.userDefaults
     case .test:
       storeURL = nil
-      tokenStore = InMemoryTokenStore()
-      transport = UnreachableTransport()
+      self.tokenStore = tokenStore ?? InMemoryTokenStore()
+      self.transport = transport ?? UnreachableTransport()
       self.defaults = defaults ?? UserDefaults(suiteName: "ThinkTodoTests-\(UUID().uuidString)") ?? .standard
     }
     store = try SwiftDataStore(url: storeURL)
@@ -90,6 +94,7 @@ final class AppEnvironment {
   /// 쓸 수 없는 주소(http·https가 아니거나 호스트가 없음)는 아무것도 바꾸지 않고 `false`를 돌려준다.
   ///
   /// 주소가 실제로 바뀌면 저장된 토큰을 지운다. 토큰은 이전 서버가 발급한 것이라, 두면 리프레시 토큰이 새 호스트로 나간다.
+  /// 옛 `AuthClient`를 먼저 로그아웃시킨다: 옛 서버로 가던 리프레시가 늦게 끝나도 새 연결의 토큰 보관소에 쓰지 못한다.
   @discardableResult
   func setServerURL(_ url: URL?) async -> Bool {
     let origin: URL?
@@ -101,6 +106,7 @@ final class AppEnvironment {
     }
     guard origin != serverURL else { return true }
 
+    await auth?.logout()
     await tokenStore.save(nil)
     if let origin {
       defaults.set(origin.absoluteString, forKey: Self.serverURLKey)

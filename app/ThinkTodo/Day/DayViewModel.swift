@@ -94,13 +94,27 @@ final class DayViewModel {
     await perform { try await self.service.reorder(ids: ids) }
   }
 
-  /// 제목, 메모, 카테고리를 저장한다. 비운 메모는 빈 문자열이 아니라 메모 없음(nil)으로 저장한다.
-  /// 저장된 것과 같으면 쓰지 않는다(변경 신호도 보내지 않는다).
-  func save(_ todo: Todo) async -> Bool {
-    var next = todo
-    if next.memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { next.memo = nil }
-    if self.todo(id: next.id) == next { return true }
-    return await perform { try await self.service.update(next) }
+  /// 상세 화면에서 사용자가 바꾼 제목, 메모, 카테고리만 저장한다. `original`은 화면이 열렸을 때(또는 마지막으로 저장했을 때)의
+  /// 값이고, `edited`는 지금 입력한 값이다. 둘이 다른 필드만 저장소의 *현재* 기록에 반영하므로, 화면을 열어 둔 사이 동기화로 들어온
+  /// 다른 기기의 완료·날짜 변경을 되돌리지 않는다. 비운 메모는 빈 문자열이 아니라 메모 없음(nil)으로 본다.
+  /// 바뀐 것이 없으면 쓰지 않는다(변경 신호도 보내지 않는다). 그사이 지워진 할 일이면 아무것도 하지 않고 알리지도 않는다.
+  func save(from original: Todo, to edited: Todo) async -> Bool {
+    var before = original
+    var after = edited
+    before.memo = Self.normalizedMemo(before.memo)
+    after.memo = Self.normalizedMemo(after.memo)
+    do {
+      if try await service.update(from: before, to: after) { onLocalChange() }
+      await load()
+      return true
+    } catch TodoServiceError.notFound {
+      await load()
+      return true
+    } catch {
+      errorMessage = Self.message(for: error)
+      await load()
+      return false
+    }
   }
 
   /// 할 일을 `target` 날짜로 옮긴다(복사가 아니다). 코어가 도착한 날의 맨 뒤에 놓는다.
@@ -134,6 +148,11 @@ final class DayViewModel {
       await load()
       return false
     }
+  }
+
+  /// 공백뿐인 메모는 메모 없음으로 본다.
+  private static func normalizedMemo(_ memo: String?) -> String? {
+    memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : memo
   }
 
   private static func message(for error: any Error) -> String {

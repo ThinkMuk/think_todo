@@ -16,6 +16,8 @@ final class SettingsViewModel {
   /// 로컬에는 있는데 서버에 올리지 못한 레코드 수(미전송 + 읽을 수 없어 올릴 수 없는 것). 읽기 전이나 읽기 실패면 nil.
   private(set) var unsyncedCount: Int?
   private(set) var errorMessage: String?
+  /// 서버 주소를 저장하는 중이다. 엔터와 버튼이 겹쳐 눌려도 한 번만 돈다.
+  private(set) var isSavingServer = false
 
   init(environment: AppEnvironment, scheduler: SyncScheduler) {
     self.environment = environment
@@ -30,7 +32,7 @@ final class SettingsViewModel {
   var isSyncing: Bool { scheduler.isSyncing }
   var lastSyncedText: String { Self.lastSyncedText(scheduler.lastSyncedAt) }
   /// 마지막 동기화에서 서버가 형식 오류로 거절한 변경이 있었다. 다시 해도 같은 결과라 숫자와 함께 알린다.
-  var hasRejectedChanges: Bool { scheduler.lastOutcome == .pushRejected }
+  var hasRejectedChanges: Bool { scheduler.hasRejectedChanges }
 
   /// "11월 30일 오후 3:05"처럼 한국어로 보인다. 아직 없으면 그렇게 알린다.
   nonisolated static func lastSyncedText(_ date: Date?) -> String {
@@ -60,6 +62,12 @@ final class SettingsViewModel {
 
   /// 입력한 주소를 저장한다. 비어 있으면 서버 연결을 끊는다(앱은 로컬로만 쓴다). 서버가 바뀌면 토큰은 지워진다.
   func saveServer() async {
+    guard !isSavingServer else { return }
+    isSavingServer = true
+    defer { isSavingServer = false }
+    let before = environment.serverURL
+    // 바꾸는 사이 끝나는 옛 서버의 401이 새 연결을 건드리지 않게 먼저 알리고, 바뀐 뒤 한 번 더 알린다.
+    scheduler.serverDidChange()
     let text = Self.trimmed(serverText)
     if text.isEmpty {
       await environment.setServerURL(nil)
@@ -69,6 +77,7 @@ final class SettingsViewModel {
         return
       }
     }
+    if environment.serverURL != before { scheduler.serverDidChange() }
     serverText = environment.serverURL?.absoluteString ?? ""
     await refresh()
   }
@@ -90,14 +99,16 @@ final class SettingsViewModel {
       errorMessage = "로그인하지 못했습니다."
       return false
     }
-    await refresh()
+    // 새 세션이 시작됐다: 로그인 전에 시작한 실행의 401이 방금 받은 토큰을 지우지 않도록 먼저 알린다.
     scheduler.didLogIn()
+    await refresh()
     return true
   }
 
   /// 토큰만 지운다. 로컬 데이터는 그대로 두고, 다시 로그인하면 이어서 동기화한다.
+  /// 스케줄러를 거쳐서, 도는 동기화가 그 때문에 401로 끝나도 로그인 화면을 요청하지 않게 한다.
   func logout() async {
-    await environment.auth?.logout()
+    await scheduler.logout()
     await refresh()
   }
 

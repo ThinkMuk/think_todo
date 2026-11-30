@@ -2,10 +2,15 @@ import SwiftUI
 import ThinkTodoCore
 
 /// 할 일 상세: 제목, 카테고리, 아래쪽 메모. 따로 저장 버튼을 두지 않고 화면을 떠나거나 앱이 비활성이 될 때 저장한다.
+///
+/// 저장은 사용자가 바꾼 필드(`baseline`과 다른 것)만 저장소의 현재 기록에 반영한다. 화면을 여는 사이 낡아 버린 사본으로
+/// 기록 전체를 덮어쓰면 다른 기기의 변경(완료, 날짜)을 되돌리기 때문이다.
 struct TodoDetailView: View {
   let model: DayViewModel
   let todo: Todo
 
+  /// 화면이 열렸을 때(또는 마지막으로 저장했을 때) 사용자가 본 값. 이것과 입력값의 차이가 사용자가 바꾼 것이다.
+  @State private var baseline: Todo
   @State private var title: String
   @State private var memo: String
   @State private var categoryId: UUID?
@@ -15,6 +20,7 @@ struct TodoDetailView: View {
   init(model: DayViewModel, todo: Todo) {
     self.model = model
     self.todo = todo
+    _baseline = State(initialValue: todo)
     _title = State(initialValue: todo.title)
     _memo = State(initialValue: todo.memo ?? "")
     _categoryId = State(initialValue: todo.categoryId)
@@ -74,14 +80,18 @@ struct TodoDetailView: View {
   }
 
   private func save() async {
-    // 이 날에서 사라진 할 일(미뤘거나 지워졌다)은 저장하지 않는다. 낡은 사본을 쓰면 옮긴 날짜가 되돌아간다.
-    guard var edited = model.todo(id: todo.id) else { return }
+    let base = baseline
+    var edited = base
     edited.title = title
     edited.memo = memo
     edited.categoryId = categoryId
-    guard await model.save(edited) == false, edited.title != todo.title else { return }
+    if await model.save(from: base, to: edited) {
+      baseline = edited
+      return
+    }
+    guard edited.title != base.title else { return }
     // 제목이 거절돼도(알림은 이미 떴다) 메모와 카테고리는 잃지 않게 원래 제목으로 다시 저장한다.
-    edited.title = todo.title
-    _ = await model.save(edited)
+    edited.title = base.title
+    if await model.save(from: base, to: edited) { baseline = edited }
   }
 }

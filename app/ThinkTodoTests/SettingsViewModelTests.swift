@@ -9,9 +9,10 @@ import ThinkTodoCore
   private let day = CalendarDate(year: 2026, month: 12, day: 1)
 
   private func makeModel(
-    connection: FakeSyncConnection = FakeSyncConnection(), clock: ManualClock = ManualClock()
+    connection: FakeSyncConnection = FakeSyncConnection(), clock: ManualClock = ManualClock(),
+    environment: AppEnvironment? = nil
   ) throws -> (model: SettingsViewModel, environment: AppEnvironment, scheduler: SyncScheduler) {
-    let environment = try AppEnvironment(mode: .test)
+    let environment = try environment ?? AppEnvironment(mode: .test)
     let scheduler = SyncScheduler(connection: connection, timing: .init(sleep: { try await clock.sleep(for: $0) }))
     return (SettingsViewModel(environment: environment, scheduler: scheduler), environment, scheduler)
   }
@@ -105,7 +106,60 @@ import ThinkTodoCore
     #expect(model.errorMessage == nil)
   }
 
+  @Test func savingAChangedServerStartsANewSession() async throws {
+    let (model, _, scheduler) = try makeModel()
+    let before = scheduler.sessionGeneration
+
+    model.serverText = "http://127.0.0.1:8080"
+    await model.saveServer()
+
+    #expect(scheduler.sessionGeneration != before, "주소를 바꾸는 사이 끝난 옛 서버의 401이 새 연결을 건드리지 않는다")
+  }
+
+  @Test func twoSavesAtOnceRunOnlyOnce() async throws {
+    // 엔터와 저장 버튼이 거의 동시에 눌려도 주소 바꾸기는 한 번만 돈다.
+    let tokenStore = CountingTokenStore()
+    let environment = try AppEnvironment(mode: .test, tokenStore: tokenStore)
+    let (model, _, _) = try makeModel(environment: environment)
+    model.serverText = "http://127.0.0.1:8080"
+
+    async let first: Void = model.saveServer()
+    async let second: Void = model.saveServer()
+    _ = await (first, second)
+
+    #expect(await tokenStore.saveCount == 1)
+    #expect(!model.isSavingServer)
+    #expect(environment.serverURL == URL(string: "http://127.0.0.1:8080"))
+  }
+
   // MARK: - 로그인
+
+  @Test func successfulLoginStartsANewSessionAndSyncs() async throws {
+    let connection = FakeSyncConnection()
+    let environment = try AppEnvironment(mode: .test, transport: ScriptedTransport())
+    let (model, _, scheduler) = try makeModel(connection: connection, environment: environment)
+    model.serverText = "http://127.0.0.1:8080"
+    await model.saveServer()
+    let before = scheduler.sessionGeneration
+
+    #expect(await model.login(username: "me", password: "secret"))
+    await settle()
+
+    #expect(model.isLoggedIn)
+    #expect(scheduler.sessionGeneration != before, "로그인 전에 시작한 실행의 401이 새 세션을 지우지 않는다")
+    #expect(connection.runCount == 1)
+  }
+
+  @Test func logoutGoesThroughTheScheduler() async throws {
+    let connection = FakeSyncConnection()
+    let (model, _, scheduler) = try makeModel(connection: connection)
+    let before = scheduler.sessionGeneration
+
+    await model.logout()
+
+    #expect(connection.logoutCount == 1)
+    #expect(scheduler.sessionGeneration != before)
+  }
 
   @Test func loginWithoutServerExplainsWhy() async throws {
     let (model, _, _) = try makeModel()

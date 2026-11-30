@@ -12,8 +12,6 @@ enum SyncAttempt {
 /// 스케줄러가 서버에 대해 아는 것. 엔진은 서버 주소가 바뀔 때마다 새로 만들어지므로 구현은 시도마다 현재 것을 읽는다.
 @MainActor
 protocol SyncConnection {
-  /// 지금 연결된 서버. 없으면 nil.
-  var serverURL: URL? { get }
   /// 서버 주소가 없거나 로그인하지 않았으면 `.skipped`.
   func run() async -> SyncAttempt
   /// 저장된 토큰을 지운다. 로컬 데이터는 건드리지 않는다.
@@ -28,8 +26,6 @@ struct EnvironmentSyncConnection: SyncConnection {
   init(_ environment: AppEnvironment) {
     self.environment = environment
   }
-
-  var serverURL: URL? { environment.serverURL }
 
   func run() async -> SyncAttempt {
     guard let sync = environment.sync, let auth = environment.auth, await auth.isLoggedIn else { return .skipped }
@@ -48,14 +44,17 @@ struct EnvironmentSyncConnection: SyncConnection {
 /// - 실행 중에 요청이 오면 겹쳐 시작하지 않고, 끝난 뒤 한 번 더 한다. 실행 중이던 것이 요청 직전의 변경을 못 실었을 수 있다.
 ///
 /// 결과 처리: `.unauthorized`는 토큰을 지우고 로그인 화면을 요청한다(`loginRequested`). 오프라인은 조용히 넘기고 다음 기회에
-/// 다시 한다. `.pushRejected`는 조용하지만 설정 화면에서 보이게 `lastOutcome`에 남는다.
+/// 다시 한다. `.pushRejected`는 조용하지만 설정 화면에서 보이게 `hasRejectedChanges`에 남는다(서버와 맞을 때까지).
+///
+/// 세션 세대(`sessionGeneration`): 로그인, 로그아웃, 서버 주소 변경마다 올라간다. 실행은 시작할 때의 세대를 들고 있다가 끝났을 때
+/// 달라져 있으면 그 `.unauthorized`를 무시한다(사용자의 로그아웃이나 옛 서버의 거절이 새 세션의 토큰을 지우지 않게).
 @MainActor @Observable
 final class SyncScheduler {
   /// 시간에 대한 모든 것. 테스트가 시계를 바꿔 끼운다.
   struct Timing: Sendable {
     var debounce: Duration = .seconds(2)
     var period: Duration = .seconds(60)
-    var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var sleep: @MainActor @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     var now: @Sendable () -> Date = { Date() }
   }
 
@@ -68,13 +67,22 @@ final class SyncScheduler {
   private(set) var lastSyncedAt: Date?
   /// 마지막으로 시도한 결과. 건너뛴 시도는 남기지 않는다.
   private(set) var lastOutcome: SyncEngine.Outcome?
+  /// 서버가 형식 오류로 거절한 변경이 있다. `.pushRejected`가 켜고, 서버와 다시 맞은 `.synced`가 끈다(오프라인이나 401로는 안 꺼진다).
+  private(set) var hasRejectedChanges = false
   private(set) var isSyncing = false
   /// 끝난 실행 수(건너뛴 것 포함). 화면이 숫자를 다시 읽는 신호로 쓴다.
   private(set) var finishedRuns = 0
 
+  /// 로그인, 로그아웃, 서버 주소 변경마다 올라가는 번호. 값 자체에는 뜻이 없고 같은지만 본다.
+  @ObservationIgnored private(set) var sessionGeneration = 0
+
   @ObservationIgnored private var needsAnotherRun = false
+  /// `syncNow()`가 예약한 시작이 아직 돌지 않았다. 앞으로 나옴 신호가 겹쳐 올 때 한 번만 시작하려고 본다.
+  @ObservationIgnored private var startPending = false
   @ObservationIgnored private var debounceTask: Task<Void, Never>?
   @ObservationIgnored private var periodicTask: Task<Void, Never>?
+  @ObservationIgnored private var runListeners: [Int: AsyncStream<Void>.Continuation] = [:]
+  @ObservationIgnored private var nextListenerID = 0
 
   init(connection: any SyncConnection, timing: Timing = Timing()) {
     self.connection = connection
@@ -84,18 +92,18 @@ final class SyncScheduler {
   // MARK: - 신호
 
   /// 앞으로 나왔다. 곧바로 한 번 하고 앞에 있는 동안 주기적으로 한다.
+  /// 시작이 이미 예약됐거나 실행 중이면 또 시작하지 않는다(앱을 켠 직후 신호가 겹쳐 와도 한 번이다).
   func appBecameActive() {
     periodicTask?.cancel()
-    periodicTask = Task { [weak self] in
+    // 자는 동안 `self`를 붙들지 않는다: 창이 닫혀 스케줄러가 사라지면 다음 깨어남에서 끝난다.
+    periodicTask = Task { [weak self, timing] in
       while true {
+        do { try await timing.sleep(timing.period) } catch { return }
         guard let self else { return }
-        let period = self.timing.period
-        let sleep = self.timing.sleep
-        do { try await sleep(period) } catch { return }
-        if Task.isCancelled { return }
         await self.runRequested()
       }
     }
+    guard !isSyncing, !startPending else { return }
     syncNow()
   }
 
@@ -108,11 +116,9 @@ final class SyncScheduler {
   /// 로컬 저장소가 바뀌었다. 창이 열려 있지 않으면 2초짜리 창을 연다.
   func localChangeHappened() {
     guard debounceTask == nil else { return }
-    debounceTask = Task { [weak self] in
+    debounceTask = Task { [weak self, timing] in
+      try? await timing.sleep(timing.debounce)
       guard let self else { return }
-      let debounce = self.timing.debounce
-      let sleep = self.timing.sleep
-      try? await sleep(debounce)
       self.debounceTask = nil
       await self.runRequested()
     }
@@ -120,13 +126,31 @@ final class SyncScheduler {
 
   /// 지금 동기화한다(설정 화면의 버튼, 앞으로 나올 때). 이미 실행 중이면 끝난 뒤 한 번 더 한다.
   func syncNow() {
-    Task { [weak self] in await self?.runRequested() }
+    startPending = true
+    Task { [weak self] in
+      self?.startPending = false
+      await self?.runRequested()
+    }
   }
 
-  /// 로그인에 성공했다. 로그인 요청을 거두고 곧바로 동기화한다.
+  /// 로그인에 성공했다. 새 세션이 시작되므로 이전 세션에서 돌던 실행의 401은 무시된다. 로그인 요청을 거두고 곧바로 동기화한다.
   func didLogIn() {
+    sessionGeneration += 1
     loginRequested = false
     syncNow()
+  }
+
+  /// 사용자가 로그아웃한다. 토큰을 지우는 사이와 지운 뒤 모두 새 세대라서, 도는 실행이 401로 끝나도 로그인 화면을 요청하거나
+  /// 토큰을 또 지우지 않는다.
+  func logout() async {
+    sessionGeneration += 1
+    await connection.logout()
+    sessionGeneration += 1
+  }
+
+  /// 서버 주소가 바뀌었다(또는 바뀌려 한다). 옛 서버에서 도는 실행의 401은 새 연결과 상관없다.
+  func serverDidChange() {
+    sessionGeneration += 1
   }
 
   func dismissLoginRequest() {
@@ -143,28 +167,63 @@ final class SyncScheduler {
     isSyncing = true
     repeat {
       needsAnotherRun = false
-      let serverBefore = connection.serverURL
+      let generation = sessionGeneration
       let attempt = await connection.run()
-      await handle(attempt, serverBefore: serverBefore)
+      await handle(attempt, startedIn: generation)
       finishedRuns += 1
+      // 엔진은 쪽마다 저장소에 병합하므로 중간에 끊겨 offline이나 unauthorized로 끝나도 저장소는 바뀌어 있을 수 있다.
+      // 엔진이 돌지 않은 skipped만 알리지 않는다.
+      if case .finished = attempt {
+        for listener in runListeners.values { listener.yield() }
+      }
     } while needsAnotherRun
     isSyncing = false
   }
 
-  private func handle(_ attempt: SyncAttempt, serverBefore: URL?) async {
+  private func handle(_ attempt: SyncAttempt, startedIn generation: Int) async {
     guard case .finished(let outcome) = attempt else { return }
     switch outcome {
-    case .synced, .pushRejected:
+    case .synced:
       lastOutcome = outcome
       lastSyncedAt = timing.now()
+      hasRejectedChanges = false
+    case .pushRejected:
+      lastOutcome = outcome
+      lastSyncedAt = timing.now()
+      hasRejectedChanges = true
     case .offline:
       lastOutcome = outcome
     case .unauthorized:
-      // 도는 사이 서버 주소가 바뀌었다면 이 401은 옛 서버의 것이다(주소를 바꿀 때 토큰은 이미 지워졌다).
-      guard connection.serverURL == serverBefore else { return }
+      // 도는 사이 로그인, 로그아웃, 서버 주소 변경이 있었다면 이 401은 지난 세션의 것이다.
+      guard generation == sessionGeneration else { return }
       lastOutcome = outcome
       await connection.logout()
       loginRequested = true
+    }
+  }
+
+  // MARK: - 끝난 실행 알림
+
+  /// 엔진이 돈 실행(skipped가 아닌 모든 결과)이 끝날 때마다 `body`를 부른다. 부르는 작업이 취소되면 끝난다.
+  /// `body`가 도는 사이 끝난 실행은 하나로 합쳐 한 번만 알린다(`body`가 끝나면 그 뒤의 저장소를 읽으므로 빠지는 것은 없다).
+  func forEachFinishedRun(_ body: @MainActor () async -> Void) async {
+    let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    let id = nextListenerID
+    nextListenerID += 1
+    runListeners[id] = continuation
+    defer { runListeners.removeValue(forKey: id) }
+    for await _ in stream { await body() }
+  }
+}
+
+extension SyncScheduler {
+  /// 동기화 실행이 끝나면 하루, 달력, 관리 화면이 저장소를 다시 읽게 한다. 뷰가 `.task`로 건다(뷰가 사라지면 취소된다).
+  /// 화면마다 저장소를 한 번 읽은 값을 들고 있어서, 다른 기기의 변경이 들어와도 이렇게 다시 읽기 전에는 낡은 채로 남는다.
+  func reloadScreensOnFinishedRuns(day: DayViewModel, month: MonthViewModel, manage: ManageViewModel) async {
+    await forEachFinishedRun {
+      await day.load()
+      await month.load()
+      await manage.load()
     }
   }
 }

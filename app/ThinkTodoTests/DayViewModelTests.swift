@@ -162,21 +162,156 @@ private final class ChangeCounter {
     try await service.save(category: home)
     await model.load()
     _ = await model.addTodo(title: "청소", categoryId: nil)
-    var edited = try #require(model.snapshot.groups.first?.todos.first)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    var edited = opened
     edited.memo = "거실부터"
     edited.categoryId = home.id
 
-    #expect(await model.save(edited))
+    #expect(await model.save(from: opened, to: edited))
 
     let group = try #require(model.snapshot.groups.first)
     #expect(group.category?.id == home.id)
     #expect(group.todos.first?.memo == "거실부터")
 
     // 비운 메모는 빈 문자열이 아니라 메모 없음으로 저장한다.
-    var cleared = try #require(group.todos.first)
+    let reopened = try #require(group.todos.first)
+    var cleared = reopened
     cleared.memo = ""
-    #expect(await model.save(cleared))
+    #expect(await model.save(from: reopened, to: cleared))
     #expect(model.snapshot.groups.first?.todos.first?.memo == nil)
+  }
+
+  @Test func saveAppliesOnlyTheChangedFieldsToTheCurrentRecord() async throws {
+    let (model, service) = try makeModel()
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    let tomorrow = day.adding(days: 1)
+
+    // 상세 화면을 연 뒤 다른 기기의 완료와 날짜 변경이 동기화로 들어왔다(화면의 사본은 낡았다).
+    try await service.toggleDone(opened.id)
+    try await service.postpone(opened.id, to: tomorrow)
+
+    var edited = opened
+    edited.memo = "거실부터"
+    #expect(await model.save(from: opened, to: edited))
+
+    let stored = try #require(try await service.day(tomorrow).groups.first?.todos.first)
+    #expect(stored.memo == "거실부터")
+    #expect(stored.isDone, "다른 기기의 완료를 되돌리지 않는다")
+    #expect(stored.date == tomorrow, "다른 기기의 날짜 변경을 되돌리지 않는다")
+    #expect(model.errorMessage == nil)
+  }
+
+  @Test func saveWithNothingChangedWritesNothingAndSignalsNothing() async throws {
+    let counter = ChangeCounter()
+    let (model, service) = try makeModel(counter: counter)
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    #expect(counter.count == 1)
+
+    #expect(await model.save(from: opened, to: opened))
+
+    #expect(counter.count == 1, "변경 신호도 보내지 않는다")
+    #expect(try await service.day(day).groups.first?.todos.first == opened, "updatedAt도 그대로다")
+
+    // 메모를 공백으로 바꿨다 비운 것도 바뀐 것이 아니다(메모 없음으로 저장하는 값과 같다).
+    var blank = opened
+    blank.memo = "  "
+    #expect(await model.save(from: opened, to: blank))
+    #expect(counter.count == 1)
+  }
+
+  @Test func saveWhenAnotherDeviceAlreadyStoredTheSameValueSignalsNothing() async throws {
+    let counter = ChangeCounter()
+    let (model, service) = try makeModel(counter: counter)
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    var other = opened
+    other.memo = "거실부터"
+    try await service.update(from: opened, to: other)
+
+    #expect(await model.save(from: opened, to: other))
+
+    #expect(counter.count == 1, "저장된 것이 이미 그 값이라 쓰지 않는다")
+  }
+
+  @Test func saveOfATodoDeletedMeanwhileDoesNothingQuietly() async throws {
+    let counter = ChangeCounter()
+    let (model, service) = try makeModel(counter: counter)
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+    try await service.delete(todo: opened.id)
+
+    var edited = opened
+    edited.memo = "거실부터"
+    _ = await model.save(from: opened, to: edited)
+
+    #expect(model.errorMessage == nil, "다른 기기에서 지운 것은 알리지 않는다")
+    #expect(counter.count == 1)
+    #expect(model.snapshot.totalCount == 0, "목록은 저장소와 맞춘다")
+    #expect(try await service.day(day).totalCount == 0, "되살리지 않는다")
+  }
+
+  @Test func memoIsSavedEvenWhenTheTitleIsRejected() async throws {
+    let (model, service) = try makeModel()
+    await model.load()
+    _ = await model.addTodo(title: "청소", categoryId: nil)
+    let opened = try #require(model.snapshot.groups.first?.todos.first)
+
+    var badTitle = opened
+    badTitle.title = "   "
+    badTitle.memo = "거실부터"
+    #expect(await model.save(from: opened, to: badTitle) == false)
+    #expect(model.errorMessage != nil)
+
+    // 화면은 제목을 되돌려 다시 저장한다.
+    model.dismissError()
+    var retry = badTitle
+    retry.title = opened.title
+    #expect(await model.save(from: opened, to: retry))
+    let stored = try #require(try await service.day(day).groups.first?.todos.first)
+    #expect(stored.title == "청소")
+    #expect(stored.memo == "거실부터")
+  }
+
+  // MARK: - 동기화가 끝나면 화면을 다시 읽는다
+
+  @Test func screensReloadAfterASyncThatPulled() async throws {
+    let environment = try AppEnvironment(mode: .test)
+    let service = environment.service
+    let day = day
+    let model = DayViewModel(service: service, date: day, onLocalChange: {})
+    let month = MonthViewModel(service: service, today: day)
+    let manage = ManageViewModel(service: service)
+    let connection = FakeSyncConnection()
+    let scheduler = SyncScheduler(connection: connection)
+    await model.load()
+    #expect(model.snapshot.totalCount == 0)
+
+    let listener = Task { await scheduler.reloadScreensOnFinishedRuns(day: model, month: month, manage: manage) }
+    await settle()
+
+    // 동기화가 도는 사이 다른 기기의 변경이 저장소에 들어왔다. 화면은 `load()`를 따로 부르지 않는다.
+    let category = makeCategory("다른 기기의 카테고리")
+    connection.onRun = {
+      _ = try? await service.addTodo(title: "다른 기기에서", date: day, categoryId: nil)
+      _ = try? await service.save(category: category)
+    }
+    scheduler.syncNow()
+    // 저장소 읽기는 다른 액터에서 돌아 `settle()`만으로는 끝나는 때를 알 수 없다.
+    #expect(
+      await waitUntil {
+        model.snapshot.totalCount == 1 && month.summary[day]?.total == 1 && manage.categories.count == 1
+      })
+
+    #expect(model.snapshot.groups.flatMap(\.todos).map(\.title) == ["다른 기기에서"])
+    #expect(month.summary[day]?.total == 1)
+    #expect(manage.categories.map(\.name) == ["다른 기기의 카테고리"])
+    listener.cancel()
   }
 
   @Test func coreRejectionOfBlankTitleIsShownNotStored() async throws {
@@ -207,10 +342,11 @@ private final class ChangeCounter {
     let (model, _) = try makeModel()
     await model.load()
     _ = await model.addTodo(title: "원래 제목", categoryId: nil)
-    var edited = try #require(model.snapshot.groups.first?.todos.first)
+    let original = try #require(model.snapshot.groups.first?.todos.first)
+    var edited = original
     edited.title = "   "
 
-    #expect(await model.save(edited) == false)
+    #expect(await model.save(from: original, to: edited) == false)
 
     #expect(model.errorMessage != nil)
     #expect(model.snapshot.groups.first?.todos.first?.title == "원래 제목")
