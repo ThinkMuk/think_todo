@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import ThinkTodoCore
+import os
 
 /// SwiftData로 저장하는 `LocalStore`. 규칙(저장 보호, 병합, 미전송 해제)은 `InMemoryStore`와 같은
 /// `StoreRules`/`mergeDecision`을 쓴다.
@@ -10,6 +11,11 @@ import ThinkTodoCore
 /// 읽고, 비교하고, 쓰는 사이에 다른 호출이 끼어들지 않는다(`markPushed`, `mergeRemote`의 원자성).
 /// 이 원자성은 한 `SwiftDataStore` 인스턴스 안에서만 보장된다. 같은 파일을 여러 인스턴스나 프로세스가
 /// 열면 서로의 쓰기를 가로막지 못한다(앱은 인스턴스를 하나만 만든다는 전제다).
+///
+/// 읽을 수 없는 레코드(`SwiftDataStoreError.corruptRecord`: 손상된 값, 계약 범위 밖의 날짜)가 하나 있어도
+/// `fetchAll`/`pending`은 실패하지 않는다. 그 레코드만 빼고 돌려주고 로그를 남기며, 어떤 레코드인지는
+/// `unreadableRecordIDs()`로 볼 수 있다. 읽을 수 없는 레코드와 같은 id를 쓰는 쓰기(`saveLocal`, `markPushed`,
+/// `mergeRemote`)는 여전히 `corruptRecord`로 실패한다.
 public final class SwiftDataStore: LocalStore {
   private let backend: Backend
 
@@ -39,12 +45,19 @@ public final class SwiftDataStore: LocalStore {
   public func mergeRemote(_ changes: ChangeSet) async throws { try await backend.mergeRemote(changes) }
   public func lastPulledSeq() async throws -> Int64 { try await backend.lastPulledSeq() }
   public func setLastPulledSeq(_ seq: Int64) async throws { try await backend.setLastPulledSeq(seq) }
+
+  /// 저장돼 있지만 읽을 수 없어 `fetchAll`/`pending`에서 빠지는 레코드의 id(`uuidString` 순서).
+  public func unreadableRecordIDs() async throws -> [UUID] { try await backend.unreadableRecordIDs() }
 }
 
 /// `ModelActor`로 만들어 `ModelContext`를 만든 실행자(executor) 위에서만 쓴다(SwiftData가 정한 방식).
 private actor Backend: ModelActor {
   /// SQLite의 변수 개수 제한(오래된 버전은 999)을 넘지 않게 id 조회를 이 크기로 나눈다.
   private static let idBatchSize = 400
+  private static let logger = Logger(subsystem: "ThinkTodoPersistence", category: "SwiftDataStore")
+
+  /// 이미 로그를 남긴 읽을 수 없는 레코드. 읽을 때마다 같은 줄이 쌓이지 않게 한다.
+  private var reportedUnreadableIDs: Set<UUID> = []
 
   nonisolated let modelContainer: ModelContainer
   nonisolated let modelExecutor: any ModelExecutor
@@ -101,6 +114,15 @@ private actor Backend: ModelActor {
       try applyRemote(changes.routines, as: StoredRoutine.self)
       try applyRemote(changes.routineSkips, as: StoredRoutineSkip.self)
     }
+  }
+
+  func unreadableRecordIDs() throws -> [UUID] {
+    var ids: [UUID] = []
+    ids += try unreadable(StoredCategory.self)
+    ids += try unreadable(StoredTodo.self)
+    ids += try unreadable(StoredRoutine.self)
+    ids += try unreadable(StoredRoutineSkip.self)
+    return ids.sorted { $0.uuidString < $1.uuidString }
   }
 
   func lastPulledSeq() throws -> Int64 {
@@ -164,8 +186,36 @@ private actor Backend: ModelActor {
 
   // MARK: - 읽기, 쓰기
 
+  /// 읽을 수 없는 레코드는 건너뛴다. 레코드 하나 때문에 읽기 전체가 실패하면 화면도 동기화도 그 뒤로 멈춘다.
   private func records<S: StoredRecord>(_ type: S.Type, matching descriptor: FetchDescriptor<S>) throws -> [S.Record] {
-    try modelContext.fetch(descriptor).map { try $0.makeRecord() }
+    var result: [S.Record] = []
+    for model in try modelContext.fetch(descriptor) {
+      do {
+        result.append(try model.makeRecord())
+      } catch SwiftDataStoreError.corruptRecord {
+        reportUnreadable(model)
+      }
+    }
+    return result
+  }
+
+  private func unreadable<S: StoredRecord>(_ type: S.Type) throws -> [UUID] {
+    var ids: [UUID] = []
+    for model in try modelContext.fetch(FetchDescriptor<S>()) {
+      do {
+        _ = try model.makeRecord()
+      } catch SwiftDataStoreError.corruptRecord {
+        ids.append(model.recordID)
+      }
+    }
+    return ids
+  }
+
+  /// 종류와 id만 남긴다(제목 같은 사용자 내용은 로그에 쓰지 않는다).
+  private func reportUnreadable<S: StoredRecord>(_ model: S) {
+    guard reportedUnreadableIDs.insert(model.recordID).inserted else { return }
+    let kind = String(describing: S.self)
+    Self.logger.error("읽을 수 없는 레코드를 건너뛴다: \(kind, privacy: .public) \(model.recordID.uuidString, privacy: .public)")
   }
 
   private func load<S: StoredRecord>(_ type: S.Type, ids: [UUID]) throws -> [UUID: S] {

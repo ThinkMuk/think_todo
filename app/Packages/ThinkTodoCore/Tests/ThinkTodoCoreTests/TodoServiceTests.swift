@@ -789,6 +789,223 @@ private func newRoutine(
     }
     #expect(try ContractCoding.decoder().decode(ChangeSet.self, from: ContractCoding.encoder().encode(all)) == all)
   }
+
+  // MARK: - 서버와 같은 형식 검사 (계약 1장, 6장 7번)
+
+  @Test func nulInTitleNameAndMemoIsRejected() async throws {
+    let f = Fixture()
+    // NUL 뒤에 결합 문자가 붙거나 맨 앞·맨 뒤에 있어도 놓치지 않는다(Character 단위 비교면 놓친다).
+    for title in ["a\u{0}b", "a\u{0}", "\u{0}a", "\u{0}\u{301}"] {
+      await #expect(throws: TodoServiceError.invalidTitle) {
+        try await f.service.addTodo(title: title, date: day, categoryId: nil)
+      }
+    }
+    let todo = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+
+    var nulTitle = todo
+    nulTitle.title = "a\u{0}"
+    await #expect(throws: TodoServiceError.invalidTitle) { try await f.service.update(nulTitle) }
+
+    // 메모도 같다. NUL이 아닌 제어 문자(줄바꿈, 탭)는 받는다.
+    var nulMemo = todo
+    nulMemo.memo = "x\u{0}y"
+    await #expect(throws: TodoServiceError.invalidMemo) { try await f.service.update(nulMemo) }
+    var multiline = todo
+    multiline.memo = "줄1\n줄2\t"
+    try await f.service.update(multiline)
+    #expect(try await f.todo(todo.id)?.memo == "줄1\n줄2\t")
+
+    await #expect(throws: TodoServiceError.invalidCategoryName) {
+      try await f.service.save(category: newCategory(2, name: "a\u{0}"))
+    }
+    await #expect(throws: TodoServiceError.invalidTitle) {
+      try await f.service.save(routine: newRoutine(title: "a\u{0}"))
+    }
+    var nulRoutineMemo = newRoutine()
+    nulRoutineMemo.memo = "\u{0}"
+    await #expect(throws: TodoServiceError.invalidMemo) { try await f.service.save(routine: nulRoutineMemo) }
+    // 후보를 받아들이면 루틴의 메모가 할 일로 복사되므로 여기서도 막는다.
+    await #expect(throws: TodoServiceError.invalidMemo) {
+      try await f.service.accept(routine: nulRoutineMemo, on: day)
+    }
+
+    let all = await f.store.fetchAll()
+    #expect(all.todos.map(\.id) == [todo.id])
+    #expect(all.categories.isEmpty)
+    #expect(all.routines.isEmpty)
+  }
+
+  @Test func sortOrderMustFitInInt32() async throws {
+    let f = Fixture()
+    let tooBig = Int(Int32.max) + 1
+    let tooSmall = Int(Int32.min) - 1
+
+    let todo = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    for bad in [tooBig, tooSmall, Int.max, Int.min] {
+      var edited = todo
+      edited.sortOrder = bad
+      await #expect(throws: TodoServiceError.invalidSortOrder) { try await f.service.update(edited) }
+
+      var category = newCategory()
+      category.sortOrder = bad
+      await #expect(throws: TodoServiceError.invalidSortOrder) { try await f.service.save(category: category) }
+
+      var routine = newRoutine()
+      routine.sortOrder = bad
+      await #expect(throws: TodoServiceError.invalidSortOrder) { try await f.service.save(routine: routine) }
+    }
+    #expect(try await f.todo(todo.id) == todo)
+    #expect(await f.store.fetchAll().categories.isEmpty)
+    #expect(await f.store.fetchAll().routines.isEmpty)
+
+    // 경계와 음수는 받는다.
+    for good in [Int(Int32.max), Int(Int32.min), -3, 0] {
+      var edited = todo
+      edited.sortOrder = good
+      try await f.service.update(edited)
+      #expect(try await f.todo(todo.id)?.sortOrder == good)
+
+      var category = newCategory()
+      category.sortOrder = good
+      try await f.service.save(category: category)
+      #expect(try await f.category(category.id)?.sortOrder == good)
+
+      var routine = newRoutine()
+      routine.sortOrder = good
+      try await f.service.save(routine: routine)
+      #expect(try await f.routine(routine.id)?.sortOrder == good)
+    }
+  }
+
+  @Test func weekdaysBeyondInt32AreRejected() async throws {
+    let f = Fixture()
+    // 1...7 규칙이 이미 32비트 범위를 포함한다. 그래도 서버와 어긋나지 않는지 경계를 고정해 둔다.
+    for weekdays in [[Int(Int32.max)], [Int(Int32.max) + 1], [1, Int(Int32.max) + 1], [Int.max], [Int.min]] {
+      await #expect(throws: TodoServiceError.invalidWeekdays) {
+        try await f.service.save(routine: newRoutine(weekdays: weekdays))
+      }
+    }
+    #expect(await f.store.fetchAll().routines.isEmpty)
+  }
+
+  @Test func nextSortOrderNeverExceedsInt32() async throws {
+    let f = Fixture()
+    var nearLimit = todoNamed(uuid(50))
+    nearLimit.sortOrder = Int(Int32.max) - 1
+    await f.store.saveLocal(ChangeSet(todos: [nearLimit]))
+
+    // 최댓값까지는 하나씩 오르고, 그 뒤로는 넘지 않고 그대로다.
+    let first = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    #expect(first.sortOrder == Int(Int32.max))
+    let second = try await f.service.addTodo(title: "b", date: day, categoryId: nil)
+    #expect(second.sortOrder == Int(Int32.max))
+
+    // 32비트를 넘는 값이 이미 저장돼 있어도(서버가 보낸 값은 아니다) 넘는 값을 새로 내지 않는다.
+    var beyond = todoNamed(uuid(51))
+    beyond.date = nextDay
+    beyond.sortOrder = Int.max
+    await f.store.saveLocal(ChangeSet(todos: [beyond]))
+    #expect(try await f.service.addTodo(title: "c", date: nextDay, categoryId: nil).sortOrder == Int(Int32.max))
+
+    // 미루기로 도착한 날의 맨 뒤에 놓을 때도 같다.
+    let moving = try await f.service.addTodo(title: "d", date: day.adding(days: 5), categoryId: nil)
+    try await f.service.postpone(moving.id, to: nextDay)
+    #expect(try await f.todo(moving.id)?.sortOrder == Int(Int32.max))
+  }
+
+  @Test func callerSuppliedTimesMustBeInContractRange() async throws {
+    let f = Fixture()
+    let afterYear9999 = Date(timeIntervalSince1970: 253_402_300_800)  // 10000-01-01T00:00:00Z
+    let beforeYear1 = Date(timeIntervalSince1970: -62_135_596_801)  // 0000-12-31T23:59:59Z
+    let bad = [afterYear9999, beforeYear1, Date(timeIntervalSince1970: .nan), Date(timeIntervalSince1970: .infinity)]
+
+    // doneAt
+    let todo = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    for doneAt in bad {
+      var edited = todo
+      edited.isDone = true
+      edited.doneAt = doneAt
+      await #expect(throws: TodoServiceError.invalidTimestamp) { try await f.service.update(edited) }
+    }
+    #expect(try await f.todo(todo.id) == todo)
+
+    // 새로 만드는 카테고리와 루틴의 createdAt
+    for createdAt in bad {
+      await #expect(throws: TodoServiceError.invalidTimestamp) {
+        try await f.service.save(
+          category: ThinkTodoCore.Category(
+            id: uuid(1), name: "공부", color: "#F2C94C", sortOrder: 1, createdAt: createdAt, updatedAt: at(0)))
+      }
+      await #expect(throws: TodoServiceError.invalidTimestamp) {
+        try await f.service.save(
+          routine: Routine(
+            id: uuid(201), title: "운동", memo: nil, categoryId: nil, weekdays: [1], startDate: day,
+            sortOrder: 1, isActive: true, createdAt: createdAt, updatedAt: at(0)))
+      }
+    }
+    #expect(await f.store.fetchAll().categories.isEmpty)
+    #expect(await f.store.fetchAll().routines.isEmpty)
+
+    // 경계(0001-01-01T00:00:00Z, 9999-12-31T23:59:59Z)는 받는다.
+    // 초 단위로 고른 이유: Double 시각은 9999년 근처에서 해상도가 수십 µs라 밀리초 값이 한 칸 어긋날 수 있다.
+    let first = Date(timeIntervalSince1970: -62_135_596_800)
+    let last = Date(timeIntervalSince1970: 253_402_300_799)
+    for edge in [first, last] {
+      var edited = todo
+      edited.isDone = true
+      edited.doneAt = edge
+      try await f.service.update(edited)
+      #expect(try await f.todo(todo.id)?.doneAt == edge)
+    }
+    try await f.service.save(
+      category: ThinkTodoCore.Category(
+        id: uuid(1), name: "공부", color: "#F2C94C", sortOrder: 1, createdAt: last, updatedAt: at(0)))
+    #expect(try await f.category(uuid(1))?.createdAt == last)
+
+    // 이미 있는 레코드는 저장된 createdAt을 지키므로 넘긴 값은 쓰이지 않는다. 그래서 검사하지도 않는다.
+    try await f.service.save(
+      category: ThinkTodoCore.Category(
+        id: uuid(1), name: "운동", color: "#F2C94C", sortOrder: 1, createdAt: afterYear9999, updatedAt: at(0)))
+    #expect(try await f.category(uuid(1))?.createdAt == last)
+    #expect(try await f.category(uuid(1))?.name == "운동")
+  }
+
+  @Test func datesOutsideContractRangeAreRejectedAtEveryEntrance() async throws {
+    let f = Fixture()
+    let year10240 = CalendarDate(year: 10_240, month: 5, day: 1)
+    let year0 = CalendarDate(year: 0, month: 12, day: 31)
+    // 9999-12-31에서 하루만 넘어가도 범위 밖이다. `adding(days:)`는 막지 않으므로 입구에서 거른다.
+    let afterLastDay = try #require(CalendarDate("9999-12-31")).adding(days: 1)
+    let lastDay = try #require(CalendarDate("9999-12-31"))
+
+    let todo = try await f.service.addTodo(title: "a", date: day, categoryId: nil)
+    let routine = newRoutine()
+    try await f.service.save(routine: routine)
+    let before = await f.store.fetchAll()
+
+    for bad in [year10240, year0, afterLastDay] {
+      await #expect(throws: TodoServiceError.invalidDate) {
+        try await f.service.addTodo(title: "b", date: bad, categoryId: nil)
+      }
+      var moved = todo
+      moved.date = bad
+      await #expect(throws: TodoServiceError.invalidDate) { try await f.service.update(moved) }
+      await #expect(throws: TodoServiceError.invalidDate) { try await f.service.postpone(todo.id, to: bad) }
+      await #expect(throws: TodoServiceError.invalidDate) { try await f.service.accept(routine: routine, on: bad) }
+      await #expect(throws: TodoServiceError.invalidDate) { try await f.service.skip(routine: routine, on: bad) }
+
+      var badStart = newRoutine(2)
+      badStart.startDate = bad
+      await #expect(throws: TodoServiceError.invalidDate) { try await f.service.save(routine: badStart) }
+    }
+    #expect(await f.store.fetchAll() == before)
+
+    // 경계의 날짜는 받는다.
+    let atLimit = try await f.service.addTodo(title: "c", date: lastDay, categoryId: nil)
+    #expect(atLimit.date == lastDay)
+    try await f.service.postpone(todo.id, to: CalendarDate(year: 1, month: 1, day: 1))
+    #expect(try await f.todo(todo.id)?.date == CalendarDate(year: 1, month: 1, day: 1))
+  }
 }
 
 private func todoNamed(_ id: UUID) -> Todo {

@@ -66,6 +66,24 @@ private func category(_ n: Int, updatedAt: Int = 0) -> ThinkTodoCore.Category {
     #expect(await server.records().todos == [existing])
   }
 
+  @Test func updatedAtIsComparedByTruncatedMillisNotRounded() async throws {
+    let server = FakeServer()
+    let existing = todo(1, title: "서버", updatedAt: 1000)
+    _ = try await server.push(ChangeSet(todos: [existing]))
+
+    // 밀리초 아래 0.9ms만큼 더 늦은 시각: 서버는 밀리초 미만을 버리므로 같은 시각이다(반올림하면 더 늦다고 본다).
+    var sameMillis = todo(1, title: "수신", updatedAt: 1000)
+    sameMillis.updatedAt = Date(
+      timeIntervalSince1970: existing.updatedAt.timeIntervalSince1970 + 0.0009)
+    let ignored = try await server.push(ChangeSet(todos: [sameMillis]))
+    #expect(ignored.results.map(\.status) == [.ignored])
+    #expect(await server.records().todos == [existing])
+
+    // 1ms 늦으면 적용된다.
+    let applied = try await server.push(ChangeSet(todos: [todo(1, title: "수신", updatedAt: 1001)]))
+    #expect(applied.results.map(\.status) == [.applied])
+  }
+
   @Test func incomingTombstoneWinsRegardlessOfUpdatedAt() async throws {
     let server = FakeServer()
     _ = try await server.push(ChangeSet(todos: [todo(1, title: "서버", updatedAt: 5000)]))
@@ -207,6 +225,21 @@ private func category(_ n: Int, updatedAt: Int = 0) -> ThinkTodoCore.Category {
     #expect(!page.hasMore)
   }
 
+  @Test func pullRejectsNegativeSinceAndNonPositiveLimitWith400() async throws {
+    let server = FakeServer()
+    _ = try await server.push(ChangeSet(todos: [todo(1)]))
+
+    // 계약 5장: 고쳐서 받아 주지 않고 400이다. 요청은 기록에 남는다.
+    await #expect(throws: APIError.server(status: 400)) { try await server.pull(since: -1, limit: 10) }
+    await #expect(throws: APIError.server(status: 400)) { try await server.pull(since: 0, limit: 0) }
+    await #expect(throws: APIError.server(status: 400)) { try await server.pull(since: 0, limit: -5) }
+    #expect(await server.pullLog.count == 3)
+
+    // 경계값은 받는다.
+    let page = try await server.pull(since: 0, limit: 1)
+    #expect(page.changes.todos.map(\.id) == [uuid(1)])
+  }
+
   // MARK: - 실패 주입
 
   @Test func failNextPushFailsOnceAndStoresNothingUnlessAfterApplying() async throws {
@@ -235,5 +268,24 @@ private func category(_ n: Int, updatedAt: Int = 0) -> ThinkTodoCore.Category {
     await #expect(throws: APIError.offline) { try await server.pull(since: 0, limit: 10) }
     _ = try await server.pull(since: 0, limit: 10)
     #expect(await server.pullLog.count == 3)
+  }
+
+  @Test func failEveryPushFailsUntilStoppedAndStoresNothing() async throws {
+    let server = FakeServer()
+    await server.failEveryPush()
+    for _ in 1...3 {
+      await #expect(throws: APIError.server(status: 400)) {
+        try await server.push(ChangeSet(todos: [todo(1)]))
+      }
+    }
+    #expect(await server.records().isEmpty)
+    #expect(await server.pushLog.count == 3)
+
+    // pull에는 영향이 없다.
+    _ = try await server.pull(since: 0, limit: 10)
+
+    await server.stopFailingPushes()
+    let result = try await server.push(ChangeSet(todos: [todo(1)]))
+    #expect(result.results.map(\.status) == [.applied])
   }
 }

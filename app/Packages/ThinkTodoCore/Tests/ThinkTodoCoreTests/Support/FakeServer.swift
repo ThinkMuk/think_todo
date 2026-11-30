@@ -31,6 +31,7 @@ actor FakeServer: SyncAPI {
   private(set) var pullLog: [PullCall] = []
 
   private var nextPushFailure: (error: any Error, afterApplying: Bool)?
+  private var persistentPushFailure: (any Error)?
   private var pullPagesBeforeFailure: (remaining: Int, error: any Error)?
   private var nextPushHook: (@Sendable (ChangeSet) async -> Void)?
 
@@ -41,6 +42,16 @@ actor FakeServer: SyncAPI {
   /// 다음 push 한 번을 `error`로 실패시킨다. `afterApplying`이면 서버가 먼저 적용하고 응답만 잃는다.
   func failNextPush(_ error: any Error = APIError.offline, afterApplying: Bool = false) {
     nextPushFailure = (error, afterApplying)
+  }
+
+  /// 이후의 모든 push를 `error`로 실패시킨다(아무것도 적용하지 않는다). 서버가 어떤 레코드를 계속 400으로
+  /// 거절하는 경우를 흉내 낸다. `stopFailingPushes()`로 푼다. `failNextPush`가 먼저 쓰인다.
+  func failEveryPush(_ error: any Error = APIError.server(status: 400)) {
+    persistentPushFailure = error
+  }
+
+  func stopFailingPushes() {
+    persistentPushFailure = nil
   }
 
   /// pull 쪽을 `pages`번 정상으로 돌려준 뒤 다음 pull 한 번을 `error`로 실패시킨다(한 번 실패하면 해제된다).
@@ -72,6 +83,7 @@ actor FakeServer: SyncAPI {
       if failure.afterApplying { _ = try process(changes) }
       throw failure.error
     }
+    if let error = persistentPushFailure { throw error }
     let result = try process(changes)
     if let hook = nextPushHook {
       nextPushHook = nil
@@ -82,6 +94,8 @@ actor FakeServer: SyncAPI {
 
   func pull(since: Int64, limit: Int) async throws -> PullResult {
     pullLog.append(PullCall(since: since, limit: limit))
+    // 계약 5장: `since < 0`과 `limit < 1`은 400이다(고쳐서 받아 주지 않는다). 실패 주입을 소모하지 않는다.
+    guard since >= 0, limit >= 1 else { throw APIError.server(status: 400) }
     if let pending = pullPagesBeforeFailure {
       if pending.remaining == 0 {
         pullPagesBeforeFailure = nil
@@ -90,7 +104,7 @@ actor FakeServer: SyncAPI {
       pullPagesBeforeFailure = (pending.remaining - 1, pending.error)
     }
 
-    let limit = min(max(limit, 1), Self.maxPullLimit)
+    let limit = min(limit, Self.maxPullLimit)
     // 변경 번호는 종류와 관계없이 하나의 카운터라 번호만으로 순서가 정해진다.
     var candidates: [(seq: Int64, add: (inout ChangeSet) -> Void)] = []
     for row in categories.rows where row.seq > since { candidates.append((row.seq, { $0.categories.append(row.record) })) }
@@ -182,8 +196,9 @@ private struct ServerTable<R: SyncRecord> {
     return Outcome(status: .applied, kept: nil)
   }
 
-  /// 서버는 밀리초 정밀도로 비교한다(계약 1장).
+  /// 서버는 받은 시각 문자열의 밀리초를 그대로 비교한다(계약 1장). 밀리초 미만은 반올림하지 않고 버린다.
+  /// `Date`는 Double이라 `.349`가 `.348999…`로 저장될 수 있어, 밀리초 경계에 1µs 여유를 두고 내린다.
   private static func millis(_ date: Date) -> Int64 {
-    Int64((date.timeIntervalSince1970 * 1000).rounded())
+    Int64((date.timeIntervalSince1970 * 1000 + 0.001).rounded(.down))
   }
 }

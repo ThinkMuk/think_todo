@@ -5,7 +5,15 @@ import Foundation
 /// 화면은 서버를 기다리지 않는다. 엔진은 로컬 저장소를 읽고 쓰기만 하고, 호출이 실패하면 아무것도 잃지 않은 채
 /// 결과(`Outcome`)만 돌려준다.
 public actor SyncEngine {
-  public enum Outcome: Sendable { case synced, offline, unauthorized }
+  public enum Outcome: Sendable {
+    case synced
+    /// 네트워크 실패, 400 밖의 서버 오류, 저장소 오류. 다음 기회에 다시 한다.
+    case offline
+    case unauthorized
+    /// push가 400으로 거절당했다(계약 6장 8번). 서버가 형식 오류로 보는 레코드가 미전송에 있다는 뜻이라 다시 해도
+    /// 같은 결과다. 미전송 표시는 그대로이고 pull은 이어서 했다. `offline`과 달리 재시도로 풀리지 않으므로 드러내야 한다.
+    case pushRejected
+  }
 
   /// 계약 5장: push 한 번의 레코드 합계 상한.
   private static let maxBatchSize = 500
@@ -42,15 +50,23 @@ public actor SyncEngine {
   }
 
   private func run() async -> Outcome {
+    // push가 400이면 거절한 배치부터 미전송으로 남기고(첫 400에서 push를 멈춘다) pull은 계속한다. 이 기기가 밀린
+    // 다른 기기의 변경을 계속 받아야 하기 때문이다. 결과로는 `pushRejected`를 돌려준다.
+    var pushWasRejected = false
     do {
-      try await push()
+      do {
+        try await push()
+      } catch APIError.server(status: 400) {
+        pushWasRejected = true
+      }
       try await pull()
-      return .synced
+      return pushWasRejected ? .pushRejected : .synced
     } catch APIError.unauthorized {
       return .unauthorized
     } catch {
-      // 네트워크 실패, 서버 오류, 저장소 오류 모두 조용히 넘기고 다음 기회에 다시 한다(미전송은 그대로 남아 있다).
-      return .offline
+      // 네트워크 실패, 서버 오류, 저장소 오류는 조용히 넘기고 다음 기회에 다시 한다(미전송은 그대로 남아 있다).
+      // 다만 pull이 실패해도 앞서 본 push 400은 가리지 않는다.
+      return pushWasRejected ? .pushRejected : .offline
     }
   }
 

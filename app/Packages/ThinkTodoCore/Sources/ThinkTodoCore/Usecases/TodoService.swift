@@ -20,6 +20,14 @@ public enum TodoServiceError: Error, Equatable, Sendable {
   case duplicateIDs
   /// 루틴의 그 날짜를 이미 결정했다(받아들였거나 건너뛰었다, 받아들인 할 일이 삭제된 경우도 포함).
   case alreadyDecided
+  /// 메모에 NUL(U+0000)이 들어 있다.
+  case invalidMemo
+  /// `sortOrder`가 32비트 정수 범위(-2147483648...2147483647)를 벗어났다.
+  case invalidSortOrder
+  /// 달력 날짜의 연도가 0001~9999를 벗어났다.
+  case invalidDate
+  /// 호출자가 넘긴 시각(`doneAt`, 새로 만드는 레코드의 `createdAt`)의 연도가 0001~9999를 벗어났거나 유한하지 않다.
+  case invalidTimestamp
 }
 
 /// 화면이 부르는 조작. 모든 변경은 `updatedAt = max(now, 이전 updatedAt + 1ms)`로 올려 저장한다(계약 6장 1번).
@@ -41,6 +49,7 @@ public struct TodoService: Sendable {
 
   public func addTodo(title: String, date: CalendarDate, categoryId: UUID?) async throws -> Todo {
     let title = try Validation.title(title)
+    try Validation.date(date)
     return try await serialized {
       let all = try await store.fetchAll()
       let stamp = LocalClock.bumped(now: now(), after: nil)
@@ -58,6 +67,10 @@ public struct TodoService: Sendable {
     let title = try Validation.title(todo.title)
     try Validation.doneState(isDone: todo.isDone, doneAt: todo.doneAt)
     guard todo.deletedAt == nil else { throw TodoServiceError.cannotSetDeletedAt }
+    try Validation.memo(todo.memo)
+    try Validation.date(todo.date)
+    try Validation.sortOrder(todo.sortOrder)
+    if let doneAt = todo.doneAt { try Validation.timestamp(doneAt) }
     try await serialized {
       let stored = try Self.liveTodo(todo.id, in: try await store.fetchAll())
       let next = Todo(
@@ -88,6 +101,7 @@ public struct TodoService: Sendable {
   /// 할 일을 다른 날짜로 옮긴다(복사가 아니다). 도착한 날의 같은 카테고리 맨 뒤에 놓는다.
   /// 같은 날짜로 옮기면 아무것도 바꾸지 않는다.
   public func postpone(_ id: UUID, to date: CalendarDate) async throws {
+    try Validation.date(date)
     try await serialized {
       let all = try await store.fetchAll()
       var todo = try Self.liveTodo(id, in: all)
@@ -137,6 +151,8 @@ public struct TodoService: Sendable {
   @discardableResult
   public func accept(routine: Routine, on date: CalendarDate) async throws -> Todo {
     let title = try Validation.title(routine.title)
+    try Validation.memo(routine.memo)
+    try Validation.date(date)
     return try await serialized {
       let all = try await store.fetchAll()
       let todoID = DeterministicID.routineTodo(routineId: routine.id, date: date)
@@ -159,6 +175,7 @@ public struct TodoService: Sendable {
 
   /// 후보를 그 날짜에는 하지 않기로 한다. 두 번 불러도 하나다. 이미 받아들였다면 `alreadyDecided`.
   public func skip(routine: Routine, on date: CalendarDate) async throws {
+    try Validation.date(date)
     try await serialized {
       let all = try await store.fetchAll()
       let todoID = DeterministicID.routineTodo(routineId: routine.id, date: date)
@@ -180,9 +197,11 @@ public struct TodoService: Sendable {
     let name = try Validation.categoryName(category.name)
     try Validation.color(category.color)
     guard category.deletedAt == nil else { throw TodoServiceError.cannotSetDeletedAt }
+    try Validation.sortOrder(category.sortOrder)
     try await serialized {
       let stored = try await store.fetchAll().categories.first { $0.id == category.id }
       if let stored, stored.deletedAt != nil { throw TodoServiceError.notFound }
+      if stored == nil { try Validation.timestamp(category.createdAt) }
       let next = Category(
         id: category.id, name: name, color: category.color, sortOrder: category.sortOrder,
         createdAt: stored?.createdAt ?? ContractCoding.truncatedToMillis(category.createdAt),
@@ -207,9 +226,13 @@ public struct TodoService: Sendable {
     let title = try Validation.title(routine.title)
     try Validation.weekdays(routine.weekdays)
     guard routine.deletedAt == nil else { throw TodoServiceError.cannotSetDeletedAt }
+    try Validation.memo(routine.memo)
+    try Validation.date(routine.startDate)
+    try Validation.sortOrder(routine.sortOrder)
     try await serialized {
       let stored = try await store.fetchAll().routines.first { $0.id == routine.id }
       if let stored, stored.deletedAt != nil { throw TodoServiceError.notFound }
+      if stored == nil { try Validation.timestamp(routine.createdAt) }
       let next = Routine(
         id: routine.id, title: title, memo: routine.memo, categoryId: routine.categoryId,
         weekdays: routine.weekdays, startDate: routine.startDate, sortOrder: routine.sortOrder,
@@ -271,6 +294,7 @@ public struct TodoService: Sendable {
   }
 
   /// 그 날짜·카테고리에서 살아 있는 할 일의 가장 큰 `sortOrder` + 1. 없으면 0.
+  /// 서버가 받는 32비트 정수 범위를 넘기지 않는다(이미 최댓값이면 그대로 둔다).
   private static func nextSortOrder(
     in todos: [Todo], date: CalendarDate, categoryId: UUID?, excluding excluded: UUID? = nil
   ) -> Int {
@@ -278,7 +302,7 @@ public struct TodoService: Sendable {
       .filter { $0.deletedAt == nil && $0.date == date && $0.categoryId == categoryId && $0.id != excluded }
       .map(\.sortOrder).max()
     guard let largest else { return 0 }
-    return largest == Int.max ? largest : largest + 1
+    return largest >= Int(Int32.max) ? Int(Int32.max) : max(largest + 1, Int(Int32.min))
   }
 
   private func serialized<T>(_ body: () async throws -> T) async throws -> T {
@@ -296,16 +320,42 @@ public struct TodoService: Sendable {
 
 /// 입력 검사. 제약은 계약 2장이고, 길이는 가장 엄격한 UTF-16 단위로 센다.
 private enum Validation {
+  /// 계약 1장: 문자열에는 NUL(U+0000)을 넣지 않는다. UTF-8에서 0 바이트는 NUL뿐이다.
+  /// (짝 없는 서로게이트는 Swift `String`이 담을 수 없어 따로 검사하지 않는다.)
+  private static func containsNUL(_ value: String) -> Bool {
+    value.utf8.contains(0)
+  }
+
   static func title(_ raw: String) throws -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard (1...200).contains(trimmed.utf16.count) else { throw TodoServiceError.invalidTitle }
+    guard (1...200).contains(trimmed.utf16.count), !containsNUL(trimmed) else { throw TodoServiceError.invalidTitle }
     return trimmed
   }
 
   static func categoryName(_ raw: String) throws -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard (1...50).contains(trimmed.utf16.count) else { throw TodoServiceError.invalidCategoryName }
+    guard (1...50).contains(trimmed.utf16.count), !containsNUL(trimmed) else {
+      throw TodoServiceError.invalidCategoryName
+    }
     return trimmed
+  }
+
+  static func memo(_ value: String?) throws {
+    if let value, containsNUL(value) { throw TodoServiceError.invalidMemo }
+  }
+
+  /// 서버는 `sortOrder`를 32비트 정수로 받는다. 음수는 허용한다.
+  static func sortOrder(_ value: Int) throws {
+    guard Int32(exactly: value) != nil else { throw TodoServiceError.invalidSortOrder }
+  }
+
+  static func date(_ value: CalendarDate) throws {
+    guard value.isInContractRange else { throw TodoServiceError.invalidDate }
+  }
+
+  /// 인코더가 문자열로 낼 수 있는 시각(`ContractCoding`과 같은 검사)이어야 한다.
+  static func timestamp(_ value: Date) throws {
+    guard ContractCoding.isInContractRange(value) else { throw TodoServiceError.invalidTimestamp }
   }
 
   static func color(_ value: String) throws {

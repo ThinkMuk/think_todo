@@ -347,6 +347,157 @@ private actor Gate {
     #expect(await b.all() == a.all())
   }
 
+  // MARK: - push 400 거절 (계약 6장 8번)
+
+  @Test func pushRejectedKeepsPendingAndStillPulls() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let remote = try await b.service.addTodo(title: "다른 기기", date: day, categoryId: nil)
+    #expect(await b.sync() == .synced)
+    clock.set(at(2000))
+    let local = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+    let pullsBefore = await server.pullLog.count
+
+    await server.failNextPush(APIError.server(status: 400))
+    // `.offline`이 아니라 따로 구분되는 결과다.
+    #expect(await a.sync() == .pushRejected)
+
+    // 미전송 표시는 그대로이고, 서버는 아무것도 받지 못했다.
+    #expect(await a.pending().todos.map(\.id) == [local.id])
+    #expect(await serverTodo(server, local.id) == nil)
+    // push가 400이어도 pull은 이어서 했고, 다른 기기의 변경이 병합됐다.
+    #expect(await server.pullLog.count == pullsBefore + 1)
+    #expect(await a.todo(remote.id)?.title == "다른 기기")
+    #expect(await a.store.lastPulledSeq() == server.serverSeq)
+
+    // 거절은 한 번뿐이었으므로 다음 동기화에서 올라간다.
+    #expect(await a.sync() == .synced)
+    #expect(await a.pending().isEmpty)
+    #expect(await serverTodo(server, local.id)?.title == "책 읽기")
+  }
+
+  @Test func firstPushRejectionStopsTheRemainingBatches() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock, batchSize: 1)
+    for n in 1...3 {
+      clock.set(at(1000 * n))
+      _ = try await a.service.addTodo(title: "할 일 \(n)", date: day, categoryId: nil)
+    }
+
+    await server.failNextPush(APIError.server(status: 400))
+    #expect(await a.sync() == .pushRejected)
+    // 첫 배치가 400이면 push는 거기서 멈춘다. 거절된 배치와 남은 배치가 모두 미전송이다.
+    #expect(await server.pushLog.count == 1)
+    #expect(await a.pending().count == 3)
+
+    #expect(await a.sync() == .synced)
+    #expect(await server.pushLog.count == 4)
+    #expect(await a.pending().isEmpty)
+    #expect(await server.records().todos.count == 3)
+  }
+
+  @Test func pushRejectionIsNotHiddenByPullFailure() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+
+    await server.failNextPush(APIError.server(status: 400))
+    await server.failPullAfterPages(0)
+    #expect(await a.sync() == .pushRejected)
+    #expect(await server.pullLog.count == 1)
+    #expect(await a.pending().todos.map(\.id) == [todo.id])
+  }
+
+  @Test func unauthorizedPullOutranksPushRejection() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+
+    await server.failNextPush(APIError.server(status: 400))
+    await server.failPullAfterPages(0, APIError.unauthorized)
+    #expect(await a.sync() == .unauthorized)
+    #expect(await a.pending().todos.map(\.id) == [todo.id])
+  }
+
+  @Test(arguments: [404, 409, 413, 500, 503])
+  func serverErrorsOtherThan400StayOfflineAndSkipPull(status: Int) async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+
+    await server.failNextPush(APIError.server(status: status))
+    #expect(await a.sync() == .offline)
+    #expect(await server.pullLog.isEmpty)
+    #expect(await a.pending().todos.map(\.id) == [todo.id])
+  }
+
+  @Test func persistentPushRejectionKeepsMergingRemoteChanges() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let local = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+
+    for round in 1...3 {
+      // 다른 기기의 변경은 서버에 올라가 있다(실패 주입은 서버 전체에 걸리므로 잠시 푼다).
+      await server.stopFailingPushes()
+      clock.set(at(1000 + 1000 * round))
+      let remote = try await b.service.addTodo(title: "원격 \(round)", date: day, categoryId: nil)
+      #expect(await b.sync() == .synced)
+
+      await server.failEveryPush()
+      #expect(await a.sync() == .pushRejected)
+      #expect(await a.todo(remote.id)?.title == "원격 \(round)")
+      #expect(await a.pending().todos.map(\.id) == [local.id])
+    }
+    #expect(await serverTodo(server, local.id) == nil)
+
+    // 거절 원인이 사라지면 같은 미전송이 올라간다.
+    await server.stopFailingPushes()
+    #expect(await a.sync() == .synced)
+    #expect(await a.pending().isEmpty)
+    #expect(await serverTodo(server, local.id)?.title == "책 읽기")
+  }
+
+  // MARK: - 응답을 잃은 push
+
+  @Test func lostPushResponseConvergesOnNextSyncWithoutDuplicating() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+
+    // 서버는 적용했지만 응답이 오지 않았다. A는 적용된 줄 모르고 미전송으로 남겨 둔다.
+    await server.failNextPush(APIError.offline, afterApplying: true)
+    #expect(await a.sync() == .offline)
+    #expect(await serverTodo(server, todo.id)?.title == "책 읽기")
+    #expect(await server.serverSeq == 1)
+    #expect(await a.pending().todos.map(\.id) == [todo.id])
+    #expect(await server.pullLog.isEmpty)
+
+    // 다음 동기화에서 같은 레코드를 다시 보낸다. 서버는 무시하고(번호가 늘지 않는다) A는 미전송을 비운다.
+    #expect(await a.sync() == .synced)
+    #expect(await server.pushLog.count == 2)
+    #expect(await server.serverSeq == 1)
+    #expect(await server.records().todos.count == 1)
+    #expect(await a.pending().isEmpty)
+    #expect(await a.todo(todo.id) == serverTodo(server, todo.id))
+
+    // 더 해도 변하지 않고, 다른 기기도 같은 상태가 된다.
+    #expect(await a.sync() == .synced)
+    #expect(await server.pushLog.count == 2)
+    #expect(await b.sync() == .synced)
+    #expect(await b.all() == a.all())
+    #expect(await server.serverSeq == 1)
+  }
+
   // MARK: - push 도중의 변경
 
   @Test func editDuringPushStaysPending() async throws {

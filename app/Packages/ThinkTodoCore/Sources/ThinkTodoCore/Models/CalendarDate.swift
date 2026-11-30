@@ -8,8 +8,10 @@ public struct CalendarDate: Hashable, Comparable, Codable, Sendable {
   public let day: Int
 
   /// 범위를 벗어난 값은 그레고리력 기준으로 이월한다(예: 2026-02-30 → 2026-03-02).
+  /// 연도는 검사하지 않는다. 계약의 연도 범위(0001~9999)는 `isInContractRange`로 확인하고,
+  /// `TodoService`가 입구에서 거절한다.
   public init(year: Int, month: Int, day: Int) {
-    if CivilCalendar.isValid(year: year, month: month, day: day) {
+    if CivilCalendar.isRealDate(year: year, month: month, day: day) {
       self.init(validYear: year, month: month, day: day)
     } else {
       let monthIndex = month - 1
@@ -19,7 +21,7 @@ public struct CalendarDate: Hashable, Comparable, Codable, Sendable {
     }
   }
 
-  /// `YYYY-MM-DD` 형식만 받는다. 존재하지 않는 날짜(2026-02-30)와 다른 형식은 nil.
+  /// `YYYY-MM-DD` 형식만 받는다. 존재하지 않는 날짜(2026-02-30), 연도 0000, 다른 형식은 nil.
   public init?(_ string: String) {
     let bytes = Array(string.utf8)
     guard bytes.count == 10, bytes[4] == 0x2D, bytes[7] == 0x2D,
@@ -44,6 +46,12 @@ public struct CalendarDate: Hashable, Comparable, Codable, Sendable {
 
   public var string: String {
     CivilCalendar.pad(year, 4) + "-" + CivilCalendar.pad(month, 2) + "-" + CivilCalendar.pad(day, 2)
+  }
+
+  /// 계약 1장의 연도 범위(0001~9999) 안인지. `adding(days:)`와 `init(year:month:day:)`는 범위를 지키지 않으므로
+  /// (연도 10240도 만들어진다) 값을 저장소에 넣기 전에 이것으로 확인한다.
+  public var isInContractRange: Bool {
+    (1...9999).contains(year)
   }
 
   public func adding(days: Int) -> CalendarDate {
@@ -111,8 +119,14 @@ enum CivilCalendar {
     }
   }
 
-  static func isValid(year: Int, month: Int, day: Int) -> Bool {
+  /// 달력에 있는 날짜인지(연도는 보지 않는다).
+  static func isRealDate(year: Int, month: Int, day: Int) -> Bool {
     (1...12).contains(month) && (1...daysInMonth(year: year, month: month)).contains(day)
+  }
+
+  /// 달력에 있고 계약의 연도 범위(0001~9999) 안인지. 문자열을 파싱할 때 쓴다.
+  static func isValid(year: Int, month: Int, day: Int) -> Bool {
+    (1...9999).contains(year) && isRealDate(year: year, month: month, day: day)
   }
 
   /// 1970-01-01을 0으로 하는 일 수.

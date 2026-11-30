@@ -52,12 +52,46 @@ import Testing
     }
     #expect(CalendarDate("2028-02-29")?.string == "2028-02-29")
     #expect(CalendarDate("0001-01-01")?.string == "0001-01-01")
+    #expect(CalendarDate("9999-12-31")?.string == "9999-12-31")
+  }
+
+  @Test func yearZeroIsRejectedWhenParsing() {
+    // 계약 1장: 연도는 0001~9999. 0000년은 윤년이라 달력으로는 존재하지만 받지 않는다.
+    #expect(CalendarDate("0000-01-01") == nil)
+    #expect(CalendarDate("0000-02-29") == nil)
+    #expect(CalendarDate("0000-12-31") == nil)
   }
 
   @Test func decodingInvalidStringThrows() {
     #expect(throws: DecodingError.self) {
       try JSONDecoder().decode([CalendarDate].self, from: Data("[\"2026-02-30\"]".utf8))
     }
+    #expect(throws: DecodingError.self) {
+      try JSONDecoder().decode([CalendarDate].self, from: Data("[\"0000-01-01\"]".utf8))
+    }
+  }
+
+  @Test func contractRangeIsYears1Through9999() {
+    #expect(CalendarDate(year: 1, month: 1, day: 1).isInContractRange)
+    #expect(CalendarDate(year: 9999, month: 12, day: 31).isInContractRange)
+    #expect(!CalendarDate(year: 0, month: 12, day: 31).isInContractRange)
+    #expect(!CalendarDate(year: 10_000, month: 1, day: 1).isInContractRange)
+    #expect(!CalendarDate(year: 10_240, month: 5, day: 1).isInContractRange)
+    #expect(!CalendarDate(year: -5, month: 1, day: 1).isInContractRange)
+  }
+
+  @Test func addingDaysCanLeaveContractRangeAndIsReportedByIsInContractRange() throws {
+    // `adding(days:)`는 범위를 지키지 않는다. 범위 밖이 되었는지는 `isInContractRange`로 확인한다.
+    let last = try #require(CalendarDate("9999-12-31"))
+    #expect(last.isInContractRange)
+    #expect(last.adding(days: 1).string == "10000-01-01")
+    #expect(!last.adding(days: 1).isInContractRange)
+    #expect(last.adding(days: 1).adding(days: -1) == last)
+
+    let first = try #require(CalendarDate("0001-01-01"))
+    #expect(first.isInContractRange)
+    #expect(first.adding(days: -1).string == "0000-12-31")
+    #expect(!first.adding(days: -1).isInContractRange)
   }
 
   @Test func comparableOrdersByCalendarOrder() throws {

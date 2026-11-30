@@ -150,4 +150,91 @@ private struct TempStoreLocation {
     #expect(all.allSatisfy { $0.title == "remote" })
     #expect(try await store.pending(limit: 5_000).isEmpty)
   }
+
+  // MARK: - 읽을 수 없는 레코드
+
+  /// 연도 10240은 계약(0001~9999) 밖이라 저장은 되지만 `YYYY-MM-DD`로 되살릴 수 없다.
+  private static let farFuture = CalendarDate(year: 10_240, month: 5, day: 1)
+
+  private static func records(unreadable: Bool) -> ChangeSet {
+    let date = unreadable ? farFuture : day
+    let offset = unreadable ? 50 : 0
+    return ChangeSet(
+      todos: [
+        Todo(
+          id: uuid(100 + offset), date: date, title: "할 일", memo: nil, categoryId: nil, isDone: false,
+          doneAt: nil, sortOrder: 1, routineId: nil, createdAt: at(0), updatedAt: at(10))
+      ],
+      routines: [
+        Routine(
+          id: uuid(200 + offset), title: "운동", memo: nil, categoryId: nil, weekdays: [1, 2], startDate: date,
+          sortOrder: 1, isActive: true, createdAt: at(0), updatedAt: at(10))
+      ],
+      routineSkips: [
+        RoutineSkip(
+          id: uuid(300 + offset), routineId: uuid(200), date: date, createdAt: at(0), updatedAt: at(10))
+      ])
+  }
+
+  @Test func unreadableRecordsAreSkippedInsteadOfFailingEveryRead() async throws {
+    let store = try SwiftDataStore(url: nil)
+    let good = Self.records(unreadable: false)
+    let bad = Self.records(unreadable: true)
+    let category = ThinkTodoCore.Category(
+      id: uuid(1), name: "공부", color: "#F2C94C", sortOrder: 0, createdAt: at(0), updatedAt: at(1))
+    var readable = good
+    readable.categories = [category]
+    var all = readable
+    all.todos += bad.todos
+    all.routines += bad.routines
+    all.routineSkips += bad.routineSkips
+    try await store.saveLocal(all)
+
+    // 읽을 수 없는 레코드가 종류마다 하나씩 있어도 읽기는 던지지 않고, 읽을 수 있는 것만 돌려준다.
+    let fetched = try await store.fetchAll()
+    #expect(fetched.categories == [category])
+    #expect(fetched.todos == good.todos)
+    #expect(fetched.routines == good.routines)
+    #expect(fetched.routineSkips == good.routineSkips)
+    let pending = try await store.pending(limit: 100)
+    #expect(pending.todos == good.todos)
+    #expect(pending.routines == good.routines)
+    #expect(pending.routineSkips == good.routineSkips)
+
+    // 어떤 레코드가 빠졌는지는 진단으로 볼 수 있다.
+    let expectedIDs = (bad.todos.map(\.id) + bad.routines.map(\.id) + bad.routineSkips.map(\.id))
+      .sorted { $0.uuidString < $1.uuidString }
+    #expect(try await store.unreadableRecordIDs() == expectedIDs)
+
+    // 나머지 레코드는 평소대로 동작한다.
+    try await store.markPushed(readable)
+    #expect(try await store.pending(limit: 100).isEmpty)
+    let remote = todo(7, title: "서버에서 받음", updatedAt: at(500))
+    try await store.mergeRemote(ChangeSet(todos: [remote]))
+    #expect(try await store.fetchAll().todos.contains(remote))
+    // 같은 읽기를 되풀이해도 결과가 같다.
+    #expect(try await store.fetchAll().todos.count == 2)
+  }
+
+  @Test func unreadableRecordsStaySkippedAfterReopen() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let good = todo(1, updatedAt: at(1))
+
+    do {
+      let store = try SwiftDataStore(url: location.url)
+      try await store.saveLocal(ChangeSet(todos: [good] + Self.records(unreadable: true).todos))
+    }
+
+    let reopened = try SwiftDataStore(url: location.url)
+    #expect(try await reopened.fetchAll().todos == [good])
+    #expect(try await reopened.pending(limit: 10).todos == [good])
+    #expect(try await reopened.unreadableRecordIDs() == Self.records(unreadable: true).todos.map(\.id))
+  }
+
+  @Test func storeWithoutUnreadableRecordsReportsNone() async throws {
+    let store = try SwiftDataStore(url: nil)
+    try await store.saveLocal(ChangeSet(todos: [todo(1, updatedAt: at(1))]))
+    #expect(try await store.unreadableRecordIDs().isEmpty)
+  }
 }

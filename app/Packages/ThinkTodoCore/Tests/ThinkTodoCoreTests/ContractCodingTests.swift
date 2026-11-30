@@ -163,6 +163,27 @@ private func decodeInstant(_ string: String) throws -> Date {
     }
   }
 
+  // 계약 1장: 연도는 0001~9999. 0000은 윤년이라 달력으로는 있지만 받지 않는다(서버도 거절한다).
+  @Test func decodingRejectsYearZero() throws {
+    for bad in ["0000-01-01T00:00:00.000Z", "0000-02-29T12:00:00.000Z", "0000-12-31T23:59:59.999Z"] {
+      #expect(throws: DecodingError.self, "\(bad)") { try decodeInstant(bad) }
+    }
+    // 경계는 받는다.
+    #expect(try decodeInstant("0001-01-01T00:00:00.000Z") == Date(timeIntervalSince1970: -62_135_596_800))
+    #expect(try decodeInstant("9999-12-31T23:59:59.999Z") == Date(timeIntervalSince1970: 253_402_300_799.999))
+  }
+
+  @Test func contractRangeCoversYears1Through9999() {
+    #expect(ContractCoding.isInContractRange(Date(timeIntervalSince1970: -62_135_596_800)))
+    #expect(ContractCoding.isInContractRange(Date(timeIntervalSince1970: 253_402_300_799.999)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: -62_135_596_800.001)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: 253_402_300_800)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: -1e15)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: 1e15)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: .nan)))
+    #expect(!ContractCoding.isInContractRange(Date(timeIntervalSince1970: .infinity)))
+  }
+
   @Test func decodingDoesNotRejectServerSideConstraintViolations() throws {
     // weekdays, color, 문자열 길이, isDone/doneAt 불변식은 서버가 검증한다. 코어는 거절하지 않는다.
     let json = """

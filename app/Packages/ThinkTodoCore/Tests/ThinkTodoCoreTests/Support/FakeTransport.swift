@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 @testable import ThinkTodoCore
 
@@ -101,6 +102,11 @@ actor RotatingBackend: HTTPTransport {
     let deadline = ContinuousClock.now + .seconds(5)
     while staleArrivals < refreshWaitsForStaleArrivals, ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(2))
+    }
+    // 기다리던 요청이 다 오지 않은 채 시간이 다 됐다면 동시성 가정이 깨진 것이니 조용히 넘기지 않고 테스트를 실패시킨다.
+    if staleArrivals < refreshWaitsForStaleArrivals {
+      Issue.record(
+        "리프레시 전에 만료 요청 \(refreshWaitsForStaleArrivals)개를 기다렸지만 \(staleArrivals)개만 도착했다")
     }
 
     let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }

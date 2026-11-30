@@ -55,6 +55,11 @@ public enum ContractCoding {
     return Int(floored)
   }
 
+  /// 인코더가 문자열로 낼 수 있는 시각인지(연도 0001~9999, 유한한 값). `TodoService`가 저장 전에 확인한다.
+  static func isInContractRange(_ date: Date) -> Bool {
+    epochMillis(date) != nil
+  }
+
   static func formatInstant(_ date: Date) -> String? {
     guard let millis = epochMillis(date) else { return nil }
     let seconds = CivilCalendar.floorDiv(millis, 1000)
