@@ -107,6 +107,8 @@ public actor SyncEngine {
       // 보낸 시점 이후 다시 바뀌지 않은 레코드만 미전송 표시가 지워진다(저장소가 updatedAt으로 가른다).
       try await store.markPushed(batch)
       // 서버가 유지한 쪽(IGNORED)은 4장 규칙으로 로컬에 병합한다.
+      // 미전송 표시를 지우는 사이에 되돌려졌다면 옛 서버의 것을 병합하지 않는다.
+      guard generation == pullGeneration else { throw PullPositionWasReset() }
       if !result.rejected.isEmpty { try await store.mergeRemote(result.rejected) }
       remaining = remaining.removing(batch)
     }
