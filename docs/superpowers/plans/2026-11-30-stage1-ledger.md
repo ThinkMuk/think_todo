@@ -144,3 +144,10 @@
 - 개발 환경에 남은 것: 로컬 compose 서버(`127.0.0.1:8080`)와 개발 DB의 픽스처·확인용 할 일, login 키체인의 진단 항목(service `com.thinkmuk.thinktodo.diag`).
 - 남긴 테스트 구멍(앱 재확인): `savingAChangedServerStartsANewSession`은 `serverDidChange()` 호출이 하나만 있어도 통과, `update(from:to:)`의 미전송 표시와 카테고리를 nil로 바꾸는 경우 단언 없음, `TodoDetailView.save()`의 재시도는 뷰를 흉내 낸 테스트뿐.
 - 총괄이 직접 고친 코드 2건(리뷰 없이 테스트로만 확인): `load.py`의 `--server` `?`·`#` 거절, `TodoService.update(from:to:)`의 공백만 다른 제목 처리.
+
+## 사용자 결정: 묶음 1에서 남긴 문제 (2026-11-30)
+
+- 로그인 시도 제한(서버 I1): S4에서 Caddy `rate_limit`으로 한다. 서버 코드에는 카운터를 넣지 않는다. Caddy 기본 빌드에 없는 플러그인이라 플러그인 포함 이미지를 빌드해야 하고, app 포트는 `127.0.0.1`에만 바인딩된 상태를 유지한다.
+- 서버 DB 복원 시 since 역전(K2): 계약에 세대 값을 넣지 않는다. S4 운영 문서에 "복원 후 각 기기에서 로그아웃 후 다시 로그인(전체 다시 받기)" 절차를 적는다.
+- 서버가 계속 거절하는 레코드: 격리나 버리기 수단을 만들지 않는다. 설정 화면 표시만 유지하고, 실제로 발생하면 그때 원인을 보고 고친다.
+- 개발용 Docker 볼륨 `think-todo_db-data`와 이미지 `think-todo-app:latest`: 지우지 않는다.
