@@ -167,6 +167,14 @@ def no_key(prompt=""):
     raise AssertionError("이 상황에서는 서버 키를 묻지 않아야 한다")
 
 
+def at_terminal():
+    return True
+
+
+def not_at_terminal():
+    return False
+
+
 class LoadTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="todomate-load-"))
@@ -179,11 +187,11 @@ class LoadTestBase(unittest.TestCase):
     def write_changes(self, changes):
         (self.out / "changes.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2), "utf-8")
 
-    def run_load(self, server=None, getpass_fn=None, input_fn=no_input, extra=()):
+    def run_load(self, server=None, getpass_fn=None, input_fn=no_input, extra=(), isatty_fn=at_terminal):
         argv = ["--server", server or self.fake.url, "--out", str(self.out)] + list(extra)
         out, err = io.StringIO(), io.StringIO()
         code = load.main(argv, stdout=out, stderr=err,
-                         getpass_fn=getpass_fn or (lambda prompt="": KEY), input_fn=input_fn)
+                         getpass_fn=getpass_fn or (lambda prompt="": KEY), input_fn=input_fn, isatty_fn=isatty_fn)
         return code, out.getvalue(), err.getvalue()
 
 
@@ -443,35 +451,130 @@ class LoadFailureTest(LoadTestBase):
 
 
 class ArgumentTest(LoadTestBase):
-    def run_main_expecting_argparse_exit(self, argv):
-        captured = io.StringIO()
-        with contextlib.redirect_stderr(captured), contextlib.redirect_stdout(captured):
-            with self.assertRaises(SystemExit) as raised:
-                load.main(argv, stdout=io.StringIO(), stderr=io.StringIO(), getpass_fn=no_key, input_fn=no_input)
-        return raised.exception.code, captured.getvalue()
+    def run_main(self, argv):
+        """(종료 코드, 출력 전부). 주입한 스트림 말고 진짜 stdout/stderr로 새는 것이 있으면 실패시키려고 그쪽도 붙잡는다."""
+        leaked = io.StringIO()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(leaked), contextlib.redirect_stdout(leaked):
+            code = load.main(argv, stdout=out, stderr=err, getpass_fn=no_key, input_fn=no_input, isatty_fn=at_terminal)
+        self.assertEqual(leaked.getvalue(), "")
+        return code, out.getvalue() + err.getvalue()
+
+    def base_argv(self):
+        return ["--server", self.fake.url, "--out", str(self.out)]
 
     def test_username_argument_is_gone(self):
         self.write_changes(synthetic_changes(1, 1))
-        code, text = self.run_main_expecting_argparse_exit(
-            ["--server", self.fake.url, "--username", "someone", "--out", str(self.out)])
-        self.assertEqual(code, 2)
-        self.assertIn("--username", text)                            # argparse가 모르는 인자라고 알려 준다
+        code, text = self.run_main(self.base_argv() + ["--username", "someone"])
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertEqual(load.EXIT_INPUT, 2)
+        self.assertNotIn("someone", text)                            # 모르는 인자의 값은 출력하지 않는다
         self.assertEqual(self.fake.requests, [])
 
-        code, text = self.run_main_expecting_argparse_exit(["--help"])
-        self.assertEqual(code, 0)
-        self.assertNotIn("--username", text)
-        self.assertNotIn("비밀번호", text)
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured), self.assertRaises(SystemExit) as raised:
+            load.main(["--help"], stdout=io.StringIO(), stderr=io.StringIO(), getpass_fn=no_key, input_fn=no_input)
+        self.assertEqual(raised.exception.code, 0)
+        self.assertNotIn("--username", captured.getvalue())
+        self.assertNotIn("비밀번호", captured.getvalue())
         self.assertFalse(hasattr(load.Session, "login"))
 
     def test_key_cannot_be_passed_as_an_argument(self):
         self.write_changes(synthetic_changes(1, 1))
-        for flag in ("--key", "--password", "--token"):
-            with self.subTest(flag):
-                code, text = self.run_main_expecting_argparse_exit(
-                    ["--server", self.fake.url, flag, KEY, "--out", str(self.out)])
-                self.assertEqual(code, 2)
+        cases = [([flag, KEY], 2) for flag in ("--key", "--password", "--token")]
+        cases += [([flag + "=" + KEY], 1) for flag in ("--key", "--password", "--token")]
+        cases += [([KEY], 1), (["a key with spaces " + KEY], 1)]       # 위치 인자로도, 공백이 든 값으로도
+        for index, (extra, count) in enumerate(cases):
+            with self.subTest(case=index):
+                code, text = self.run_main(self.base_argv() + extra)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertNotIn(KEY, text)                          # stderr·stdout 어디에도 키가 없다
+                self.assertIn("알 수 없는 인자가 %d개" % count, text)
+                self.assertIn("값은 출력하지 않는다", text)
+                self.assertIn("usage:", text)                        # 사용법은 보인다
                 self.assertEqual(self.fake.requests, [])
+
+    def test_other_argparse_errors_never_echo_given_values(self):
+        self.write_changes(synthetic_changes(1, 1))
+        for name, extra in (("값이 붙은 플래그", ["--dry-run=" + KEY]), ("줄여 쓴 플래그에 값을 붙임", ["--dry=" + KEY])):
+            with self.subTest(name):
+                code, text = self.run_main(["--server", self.fake.url] + extra)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertNotIn(KEY, text)
+                self.assertIn("인자가 올바르지 않다", text)
+                self.assertIn("usage:", text)
+                self.assertEqual(self.fake.requests, [])
+
+    def test_missing_required_argument_names_the_option_but_not_other_values(self):
+        code, text = self.run_main(["--out", str(self.out)])
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("required: --server", text)                    # 고정 문구로 바뀌지 않고 어느 옵션이 빠졌는지 알려 준다
+        self.assertNotIn("인자가 올바르지 않다", text)
+        self.assertIn("usage:", text)
+        self.assertNotIn(str(self.out), text)
+
+        code, text = self.run_main(["--server"])
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("argument --server: expected one argument", text)
+        self.assertNotIn("인자가 올바르지 않다", text)
+        self.assertIn("usage:", text)
+
+
+class TerminalTest(LoadTestBase):
+    """tty가 아니면 getpass가 입력을 화면에 그대로 보이는 대체 동작으로 넘어가므로, 키를 읽기 전에 끝낸다."""
+
+    def test_key_is_not_read_when_stdin_is_not_a_terminal(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(getpass_fn=no_key, isatty_fn=not_at_terminal)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("터미널", err)
+        self.assertIn("아무것도 보내지 않았다", err)
+        self.assertEqual(self.fake.requests, [])
+        self.assertEqual(self.fake.push_attempts, 0)
+
+    def test_check_comes_before_the_plain_http_confirmation(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_key, input_fn=no_input,
+                                       isatty_fn=not_at_terminal)       # 확인도 키도 묻지 않는다(둘 다 표준 입력을 읽는다)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("터미널", err)
+
+    def test_dry_run_and_empty_changes_do_not_need_a_terminal(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(getpass_fn=no_key, extra=["--dry-run"], isatty_fn=not_at_terminal)
+        self.assertEqual(code, 0, err)
+        self.write_changes(synthetic_changes(0, 0))
+        code, out, err = self.run_load(getpass_fn=no_key, isatty_fn=not_at_terminal)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_a_terminal_reads_the_key_as_before(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(isatty_fn=at_terminal)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.fake.store), 2)
+
+    def test_default_check_looks_at_the_real_stdin(self):
+        self.write_changes(synthetic_changes(1, 1))
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(KEY + "\n")):       # 파이프로 키를 흘려 넣은 상황
+            code = load.main(["--server", self.fake.url, "--out", str(self.out)], stdout=out, stderr=err,
+                             getpass_fn=no_key, input_fn=no_input)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+        self.assertEqual(self.fake.requests, [])
+
+    def test_stdin_is_tty(self):
+        class Terminal:
+            def isatty(self):
+                return True
+
+        closed = io.StringIO()
+        closed.close()
+        for name, stdin, expected in (("StringIO", io.StringIO(), False), ("터미널", Terminal(), True),
+                                      ("없음", None, False), ("닫힘", closed, False)):
+            with self.subTest(name), mock.patch.object(sys, "stdin", stdin):
+                self.assertEqual(load.stdin_is_tty(), expected)
 
 
 class RejectedComparisonTest(LoadTestBase):

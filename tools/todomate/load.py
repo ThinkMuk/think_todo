@@ -5,6 +5,8 @@
 
 - 서버 키는 getpass로만 받는다(인자·환경 변수·파일로는 받지 않는다). 앞뒤 공백·개행은 뗀다. 모든 push에 Authorization: Bearer <키>로 보낸다.
   파일·로그·예외 메시지·출력에 남기지 않고, 서버가 되돌려 준 글에 섞여 있으면 *** 로 가린다(실행 중 메모리에만 둔다).
+- 표준 입력이 터미널이 아니면 키를 읽지 않고 끝낸다(getpass가 입력을 화면에 그대로 보여 주는 대체 동작으로 넘어가지 않게). --dry-run은 키를 묻지 않으므로 터미널이 아니어도 된다.
+- 인자를 잘못 줬을 때 argparse 오류 메시지는 사용자가 준 값을 싣는다(키를 인자로 잘못 준 경우). 그래서 값은 출력하지 않고 개수와 사용법만 보인다.
 - 레코드는 카테고리 -> 할 일 순서로 한 요청에 합계 500건 이하로 나눠 /api/v1/sync/push로 보낸다.
 - 같은 파일을 다시 올려도 서버가 전부 IGNORED로 답한다(계약 4장). 파일을 그대로 두면 중간에 실패해도 처음부터 다시 돌리면 된다.
 - IGNORED는 "같은 내용이 이미 있다"가 아니라 "서버가 자기 것을 유지했다"는 뜻이다. 응답의 rejected(서버가 유지한 레코드)를
@@ -13,13 +15,14 @@
 - 전송 전에 transform.validate_changes로 계약 형식을 다시 검사한다. 어긋나면 서버에 접속하지 않는다.
 - 리다이렉트는 따라가지 않는다(키가 다른 주소로 가는 것을 막는다).
 
-종료 코드: 0 성공 / 1 확인에서 거절 / 2 입력·인자 문제 / 3 changes.json이 계약 위반 / 4 서버가 400으로 거절 /
+종료 코드: 0 성공 / 1 확인에서 거절 / 2 입력·인자 문제(표준 입력이 터미널이 아닌 경우 포함) / 3 changes.json이 계약 위반 / 4 서버가 400으로 거절 /
 5 인증 실패(401, 재시도 없음) / 6 네트워크 오류 / 7 예상 밖의 응답 / 8 내부 오류 / 9 서버가 보낸 것과 다른 내용을 유지했다
 """
 import argparse
 import getpass
 import http.client
 import json
+import re
 import sys
 import traceback
 import urllib.error
@@ -55,6 +58,10 @@ class LoadError(Exception):
     def __init__(self, message, code):
         super().__init__(message)
         self.code = code
+
+
+class UsageError(Exception):
+    """인자 오류. 메시지에는 사용자가 준 값을 넣지 않는다."""
 
 
 class ServerRejected(Exception):
@@ -318,6 +325,37 @@ def report_differences(differs, stderr):
 
 # ------------------------------------------------------------------ 실행
 
+# argparse 오류 중 사용자가 준 값이 들어가지 않는 두 가지(옵션 이름만 들어간다). 이 밖의 오류는 전부 고정 문구로 바꾼다.
+SAFE_ARGPARSE_ERRORS = (
+    re.compile(r"the following arguments are required: --[a-z-]+(, --[a-z-]+)*"),
+    re.compile(r"argument --[a-z-]+: expected one argument"),
+)
+USAGE_HINT = "키는 인자로 주지 않고, 실행한 뒤 물어볼 때 입력한다."
+
+
+class QuietArgumentParser(argparse.ArgumentParser):
+    """오류 메시지에 사용자가 준 인자 값을 싣지 않는 파서. 오류는 UsageError로 올린다(argparse처럼 stderr에 쓰고 끝내지 않는다).
+    argparse의 기본 메시지는 모르는 인자와 값이 붙은 플래그(--dry-run=값)를 그대로 보여 줘서, 키를 인자로 잘못 주면 화면에 남는다."""
+
+    def parse_args(self, args=None, namespace=None):
+        parsed, extras = self.parse_known_args(args, namespace)
+        if extras:
+            raise UsageError("알 수 없는 인자가 %d개 있다(값은 출력하지 않는다). %s" % (len(extras), USAGE_HINT))
+        return parsed
+
+    def error(self, message):
+        if any(pattern.fullmatch(message) for pattern in SAFE_ARGPARSE_ERRORS):
+            raise UsageError(message)
+        raise UsageError("인자가 올바르지 않다(값은 출력하지 않는다). %s" % USAGE_HINT)
+
+
+def stdin_is_tty():
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError):             # 표준 입력이 없거나 닫혀 있다
+        return False
+
+
 def confirm_plain_http(server, stdout, stderr, input_fn):
     print("경고: 서버 주소가 https가 아니다(%s). 키와 데이터가 암호화되지 않은 채 네트워크로 나간다." % server, file=stderr)
     try:
@@ -328,7 +366,7 @@ def confirm_plain_http(server, stdout, stderr, input_fn):
         raise LoadError("확인을 받지 못해 아무것도 보내지 않았다(키도 묻지 않았다).", EXIT_DECLINED)
 
 
-def run(args, stdout, stderr, getpass_fn, input_fn):
+def run(args, stdout, stderr, getpass_fn, input_fn, isatty_fn=stdin_is_tty):
     say = lambda text: print(text, file=stdout)
     server = parse_server(args.server)
     out_dir = Path(args.out)
@@ -355,6 +393,9 @@ def run(args, stdout, stderr, getpass_fn, input_fn):
         say("--dry-run: 아무것도 보내지 않았다.")
         return EXIT_OK
 
+    if not isatty_fn():                              # tty가 아니면 getpass는 입력을 화면에 그대로 보이는 대체 동작으로 넘어간다
+        raise LoadError("표준 입력이 터미널이 아니라서 서버 키를 읽지 않았다(입력이 화면이나 파이프에 그대로 남을 수 있다). "
+                        "터미널에서 직접 실행하라. 키를 파이프, 리다이렉트, 인자, 환경 변수로 넘기지 않는다. 아무것도 보내지 않았다.", EXIT_INPUT)
     if is_insecure_remote(server):
         confirm_plain_http(server, stdout, stderr, input_fn)
     key = getpass_fn("서버 키: ").strip()
@@ -375,20 +416,25 @@ def run(args, stdout, stderr, getpass_fn, input_fn):
     return EXIT_OK
 
 
-def main(argv=None, stdout=None, stderr=None, getpass_fn=None, input_fn=None):
+def main(argv=None, stdout=None, stderr=None, getpass_fn=None, input_fn=None, isatty_fn=None):
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
     for stream in (stdout, stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     here = Path(__file__).resolve().parent
-    parser = argparse.ArgumentParser(description="changes.json을 자기 서버에 올린다(일회성 이전). 서버 키는 실행 중에 입력한다.")
+    parser = QuietArgumentParser(description="changes.json을 자기 서버에 올린다(일회성 이전). 서버 키는 실행 중에 입력한다.")
     parser.add_argument("--server", required=True, help="서버 주소 (예: https://todo.example.com)")
     parser.add_argument("--out", default=str(here / "out"), help="transform.py가 만든 changes.json이 있는 폴더 (기본 tools/todomate/out)")
     parser.add_argument("--dry-run", action="store_true", help="검사와 배치 계획만 보여 주고 아무것도 보내지 않는다")
-    args = parser.parse_args(argv)
     try:
-        return run(args, stdout, stderr, getpass_fn or getpass.getpass, input_fn or input)
+        args = parser.parse_args(argv)
+    except UsageError as e:
+        stderr.write(parser.format_usage())
+        print("%s: 오류: %s" % (parser.prog, e), file=stderr)
+        return EXIT_INPUT
+    try:
+        return run(args, stdout, stderr, getpass_fn or getpass.getpass, input_fn or input, isatty_fn or stdin_is_tty)
     except LoadError as e:
         print(str(e), file=stderr)
         return e.code
