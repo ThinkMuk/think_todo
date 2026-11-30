@@ -61,7 +61,7 @@
 | M2 실행 때  | todo mate가 Firestore에 App Check를 강제하는지(강제면 탐침 403), 콘솔에서 `firebase_auth` 전역이 보이는지, 실제 추출 소요 시간 — 실행해 봐야 안다     | 대기 |
 | 묶음 3 전   | 카테고리·루틴 편집 시트(`ManageViewModel.save(category:)`, `save(routine:)`)가 열 때의 사본을 통째로 저장한다. 할 일 상세는 `58cbc88`에서 고쳤고 이쪽은 남았다 | 대기 |
 | 묶음 3 전   | macOS 단일 `Window`에서 창을 닫으면 앱이 끝나는지, 키체인에 토큰이 실제로 남는지(시뮬레이터 확인은 메모리 토큰이었다) — macOS 앱을 실행하지 않아 미확인 | 대기 |
-| M3 실행 때  | 501건 이상의 다중 배치 적재는 실서버로 확인하지 못했다(테스트는 가짜 서버) | 대기 |
+| M3 실행 때  | 501건 이상의 다중 배치 적재 — 로컬 서버에 1113건(배치 3개) 2회 적재로 확인: 1회차 APPLIED 1100·IGNORED 13, 2회차 IGNORED 1113, 종료 코드 0 | 완료 |
 | 묶음 3 직전 | macOS 개발 빌드의 키체인 암호 창(ad-hoc 서명), 서버 주소를 바꿀 때 `lastPulledSeq`·미전송 표시 초기화 여부, App Group이 켜질 때 대체 경로 데이터 이동 | 대기 |
 
 ## 작업 상태
@@ -138,7 +138,9 @@
 - `SyncScheduler`는 앱에 하나(`RootView`에 주입). 엔진이 돈 실행이 끝나면 하루·달력·관리 화면을 다시 읽는다. 세션 세대 번호로 낡은 401을 무시한다.
 - `load.py`는 `rejected`를 `(type, id)`로 대조해 내용이 다르면 종료 코드 9로 실패한다. `--server`에 경로·`?`·`#`가 있으면 거절.
 - 앱과 서버에 todo mate를 아는 코드는 없다(grep 확인). 스크립트는 `tools/todomate/`에만 있다.
-- Ruling(총괄): macOS 앱 실행과 macOS 키체인에 닿는 실행은 하지 않는다 — A1에서 사용자 화면에 암호 창이 떴다 — 그 대가로 키체인 영속과 macOS 창 동작은 미확인.
+- Ruling(총괄): macOS 앱을 직접 띄워 조작하거나 macOS 키체인에 닿는 실행은 하지 않는다. `xcodebuild test`(macOS)는 앱을 테스트 호스트로 띄우지만 `XCTestConfigurationFilePath`가 있으면 `.test` 모드로 `InMemoryTokenStore`를 쓴다(`AppEnvironment.swift:30`) — A1에서 사용자 화면에 암호 창이 떴다 — 그 대가로 키체인 영속과 macOS 창 동작은 미확인.
 - 남긴 Minor(앱): 주소가 같거나 잘못돼도 서버 저장이 세대를 올림(`SettingsViewModel`), 실행 중 앞으로 나오면 "끝난 뒤 한 번 더"가 없음, 거절 표시가 서버 변경·로그아웃 뒤에도 `.synced`까지 남음, 상세 화면이 열린 채 원격 삭제되면 빈 화면, "내일로"는 그 할 일 날짜 +1일, 미룬 루틴 할 일의 다음 날 후보가 그대로 뜸, 마지막 동기화 시각은 메모리에만, 카테고리 변경 시 sortOrder 재매김 없음.
 - 남긴 Minor(이전): Bearer redact 없음, `changes.json`과 raw manifest 일치 검사 없음, 프롬프트에서 Ctrl-C 시 클립보드 경고 없음, 기존 `out/` chmod 안 함.
 - 개발 환경에 남은 것: 로컬 compose 서버(`127.0.0.1:8080`)와 개발 DB의 픽스처·확인용 할 일, login 키체인의 진단 항목(service `com.thinkmuk.thinktodo.diag`).
+- 남긴 테스트 구멍(앱 재확인): `savingAChangedServerStartsANewSession`은 `serverDidChange()` 호출이 하나만 있어도 통과, `update(from:to:)`의 미전송 표시와 카테고리를 nil로 바꾸는 경우 단언 없음, `TodoDetailView.save()`의 재시도는 뷰를 흉내 낸 테스트뿐.
+- 총괄이 직접 고친 코드 2건(리뷰 없이 테스트로만 확인): `load.py`의 `--server` `?`·`#` 거절, `TodoService.update(from:to:)`의 공백만 다른 제목 처리.
