@@ -1,0 +1,362 @@
+# 배포 가이드
+
+서버(Spring Boot + PostgreSQL)를 VM 한 대에 Docker Compose로 올리는 순서다. 구성은 세 컨테이너다.
+
+- `caddy`: 80/443을 받는다. HTTPS 인증서를 자동으로 받고, `/api/v1/auth/*`에 로그인 시도 제한을 건다.
+- `app`: Spring Boot 서버. 바깥에 포트를 열지 않는다. Caddy만 접근한다.
+- `db`: PostgreSQL 17. 바깥에 포트를 열지 않는다. 데이터는 Docker 볼륨에 있다.
+
+파일은 `server/compose.prod.yaml`, `server/Caddyfile`, `server/caddy/Dockerfile`, `server/prod.env.example`, `server/scripts/`, `.github/workflows/deploy.yml`이다. 아래 명령은 따로 적지 않으면 VM에서 저장소의 `server/` 폴더에 들어가서 실행한다.
+
+## 1. 클라우드 계정과 VM
+
+어느 클라우드를 쓸지는 정하지 않았다. 무료 조건은 업체마다, 시기마다 다르므로 배포 시점에 무료 조건(기간, 한도, 신용카드 등록 여부, 한도를 넘었을 때 과금 여부)을 다시 확인한다.
+
+VM에 필요한 것만 적는다.
+
+- Linux(이 문서의 명령은 Ubuntu 기준).
+- Docker Engine과 Compose 플러그인. 설치는 Docker 공식 문서(https://docs.docker.com/engine/install/)를 따르고, 설치 뒤 `sudo usermod -aG docker $USER`로 sudo 없이 쓰게 한다(다시 로그인해야 적용된다).
+- 80/tcp, 443/tcp, 443/udp(HTTP/3)가 인터넷에서 들어올 수 있게 연다. 클라우드의 방화벽(보안 그룹)과 VM 안의 방화벽 둘 다 확인한다.
+- 22/tcp(SSH). 7장의 자동 배포가 GitHub의 서버에서 SSH로 들어오므로 22번을 열어 둬야 한다. GitHub 쪽 주소 범위가 넓어서 IP로 좁히기는 어렵다. 대신 비밀번호 로그인을 끄고 키 로그인만 허용한다.
+- 고정 IP. VM을 껐다 켜도 바뀌지 않는 공인 IP여야 한다(2장에서 도메인을 이 IP에 연결한다).
+- 메모리는 1GB 안팎이면 돈다. 이 구성은 놀고 있을 때 컨테이너 셋이 합쳐 350MB 안팎을 쓴다(로컬 시험에서 측정). 다만 처음 이미지를 빌드할 때(Maven, Go 빌드)는 더 쓰므로 1GB VM에서는 스왑을 만들어 둔다.
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+저장소를 VM에 받는다. 비공개 저장소라면 VM에서 읽기 전용 deploy key를 만들어 GitHub 저장소의 Deploy keys에 등록한 뒤 받는다.
+
+```bash
+git clone <저장소 주소> ~/think-todo
+```
+
+이 경로(`/home/사용자/think-todo`)를 5장의 cron과 7장의 authorized_keys 줄에 적는다.
+
+## 2. 도메인
+
+Caddy가 HTTPS 인증서를 받으려면 도메인이 필요하다. 도메인을 사거나 DDNS 서비스의 무료 호스트 이름을 쓴다(이용 조건은 가입 시점에 확인한다). 어느 쪽이든 A 레코드가 VM의 고정 IP(IPv4)를 가리키게 한다. AAAA 레코드(IPv6)는 만들지 않는다. IPv6로 들어온 요청은 Docker의 기본 브리지 네트워크를 지나면서 클라이언트 IP가 하나의 내부 주소로 보이고, 그러면 10장의 로그인 시도 제한 카운터를 모든 IPv6 요청이 나눠 쓰게 되기 때문이다.
+
+확인:
+
+```bash
+dig +short todo.example.com     # VM의 공인 IP가 나와야 한다
+```
+
+DNS가 아직 VM을 가리키지 않은 채로 4장의 첫 배포를 하면 인증서 발급이 실패한다. 실패를 반복하면 인증서 발급 업체의 횟수 제한에 걸릴 수 있으니, 이 단계를 먼저 끝낸다.
+
+## 3. prod.env 만들기
+
+```bash
+cd ~/think-todo/server
+cp prod.env.example prod.env
+chmod 600 prod.env
+```
+
+`prod.env`는 git에 올리지 않는다(`.gitignore`에 들어 있다). 이 파일은 VM에만 있다. 편집기로 열어 아래 값을 채운다.
+
+| 변수                | 의미                                                 | 만드는 법                      |
+| ------------------- | ---------------------------------------------------- | ------------------------------ |
+| `DOMAIN`            | 2장의 도메인. `https://`나 경로 없이 이름만          | 예: `todo.example.com`         |
+| `DB_PASSWORD`       | DB 비밀번호                                          | `openssl rand -base64 24` 출력 |
+| `APP_USERNAME`      | 로그인 아이디(계정은 하나뿐)                         | 내가 정한다                    |
+| `APP_PASSWORD_HASH` | 로그인 비밀번호의 bcrypt 해시                        | 아래 설명                      |
+| `JWT_SECRET`        | 액세스 토큰 서명 키. 32바이트 이상이어야 서버가 뜬다 | `openssl rand -base64 48` 출력 |
+
+선택 변수는 `prod.env.example`에 주석으로 있다(`DB_USER`, `JAVA_TOOL_OPTIONS`, `HTTP_PORT`, `HTTPS_PORT`). 운영에서는 `HTTP_PORT`, `HTTPS_PORT`를 건드리지 않는다.
+
+`APP_PASSWORD_HASH` 만들기. `htpasswd`가 필요하다(Ubuntu: `sudo apt install apache2-utils`, macOS는 기본 설치). 비밀번호는 명령 줄에 쓰지 않고 프롬프트에 입력한다.
+
+```bash
+htpasswd -nBC 10 '' | cut -d: -f2
+```
+
+`$2y$10$...`로 시작하는 한 줄이 나온다. 서버는 `$2a$`, `$2b$`, `$2y$`를 받는다. 이 값을 파일에 적을 때는 반드시 작은따옴표로 감싼다.
+
+```
+APP_PASSWORD_HASH='$2y$10$....'
+```
+
+따옴표 없이 적으면 compose가 `$` 뒤를 변수 이름으로 읽어서 해시가 깨지고, 그러면 어떤 비밀번호로도 로그인이 되지 않는다(로컬에서 확인한 현상이다).
+
+주의할 점:
+
+- `DB_PASSWORD`는 DB를 처음 만들 때만 적용된다. 이미 만든 뒤에 이 값만 바꾸면 서버와 DB의 비밀번호가 어긋나 서버가 못 뜬다.
+- `JWT_SECRET`을 바꾸면 이미 발급된 액세스 토큰(유효 시간 15분)만 무효가 된다. 리프레시 토큰은 DB의 해시로 확인하므로 `JWT_SECRET`과 상관없이 그대로 쓸 수 있고, 앱은 401을 받으면 리프레시로 새 액세스 토큰을 받는다. 로컬에서 바꿔 본 결과 예전 액세스 토큰은 401, 예전 리프레시 토큰은 200이었고 새로 받은 액세스 토큰은 200이었다.
+- 이 파일의 값을 채팅이나 이슈에 붙이지 않는다.
+- 이 파일은 VM과 함께 사라진다(VM이 없어지면 복구할 수 없다). 값 전체를 비밀번호 관리자에 따로 보관한다. 어느 값이 같아야 하고 어느 값은 새로 만들어도 되는지는 6장에 있다.
+
+## 4. 첫 배포
+
+```bash
+cd ~/think-todo/server
+docker compose -f compose.prod.yaml --env-file prod.env up -d --build
+```
+
+첫 빌드에는 몇 분 걸린다(서버 Maven 빌드, Caddy 플러그인 빌드). 필수 변수가 비어 있으면 compose가 어떤 변수가 비었는지 알려 주고 멈춘다.
+
+상태 확인:
+
+```bash
+docker compose -f compose.prod.yaml --env-file prod.env ps
+```
+
+`db`, `app`이 `healthy`이고, 포트는 `caddy`만 `0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp`처럼 나와야 한다. `app`과 `db`에는 `8080/tcp`, `5432/tcp`만 보이고 `->`가 없어야 한다(안에서만 열려 있다는 뜻).
+
+동작 확인:
+
+```bash
+curl https://todo.example.com/api/v1/health
+```
+
+`{"status":"ok"}`가 나오면 된다. 인증서를 처음 받는 데 몇십 초 걸릴 수 있다. 안 되면 로그를 본다.
+
+```bash
+docker compose -f compose.prod.yaml --env-file prod.env logs --tail 50 caddy
+docker compose -f compose.prod.yaml --env-file prod.env logs --tail 50 app
+```
+
+자주 만나는 원인: DNS가 아직 안 맞음(2장), 80/443이 방화벽에 막힘(1장), 1GB VM에서 빌드 중 메모리 부족(스왑).
+
+이후 코드를 갱신할 때는 같은 `up -d --build`를 다시 실행하면 바뀐 이미지의 서비스만 교체한다. 7장을 설정하면 `main`에 올릴 때 자동으로 이 일을 한다. `Caddyfile`도 이미지 안에 들어 있어서, 그 파일만 바꿔도 `caddy` 컨테이너가 새로 만들어져 교체된다(로컬에서 아래 `BUILDX_NO_DEFAULT_ATTESTATIONS=1`을 준 상태로 확인했다: `caddy`만 교체되고 `app`, `db`는 그대로였다).
+
+다만 빌드 증명 메타데이터가 기본으로 켜진 환경에서는 빌드마다 이미지 식별자가 달라져, 바뀐 것이 없어도 `app`과 `caddy`가 매번 교체된다(로컬 Docker Desktop에서 확인했다). 교체되는 동안 `app`이 다시 뜨는 1분쯤 응답이 끊긴다. 손으로 실행할 때 `BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose ...`처럼 앞에 붙이면 막을 수 있고, `deploy.sh`는 이미 이 값을 넣고 돈다. Linux VM에서 실제로 어떻게 되는지는 확인하지 못했다.
+
+**메모리 1GB VM에서 `--build`의 위험.** `up -d --build`는 서비스가 돌고 있는 채로도 이미지를 다시 빌드한다. Maven 빌드와 Caddy 이미지의 Go 빌드는 메모리를 많이 써서, 이미 컨테이너 셋이 350MB 안팎을 쓰는 1GB VM에서는 빌드 중에 메모리가 모자랄 수 있다. 그러면 빌드가 죽거나, 리눅스가 메모리를 확보하려고 돌고 있는 `app`이나 `db` 프로세스를 강제로 끝낼 수 있다(일반적인 위험이고, 이 구성으로 1GB VM에서 재현해 본 것은 아니다). 1장의 스왑을 반드시 만들어 두고, 빌드하는 몇 분 동안 서버가 느려질 수 있다고 생각한다. 이 일이 잦아지면 메모리가 더 큰 VM으로 옮기거나, 이미지를 다른 곳에서 빌드해 레지스트리로 받는 방식을 검토한다(지금은 채택하지 않았다. 11장).
+
+DB 데이터는 이름이 고정된 볼륨 `think-todo-prod-db-data`에 있다. 저장소 폴더 이름이나 프로젝트 이름을 바꿔도 같은 볼륨을 쓴다. `docker compose down`은 볼륨을 지우지 않지만 `docker compose down -v`와 `docker volume rm`은 이 볼륨을 지워서 모든 데이터를 잃는다. 운영 VM에서는 `-v`를 쓰지 않는다. 인증서가 있는 `think-todo-prod-caddy-data`도 지우면 인증서를 다시 받아야 하고 발급 횟수 제한에 걸릴 수 있다. 볼륨 이름은 환경 변수 `DB_VOLUME_NAME`, `CADDY_DATA_VOLUME_NAME`, `CADDY_CONFIG_VOLUME_NAME`으로 바꿀 수 있는데, 이는 로컬에서 운영용 이름과 겹치지 않게 시험할 때를 위한 것이다. 운영에서는 설정하지 않는다.
+
+## 5. 백업
+
+DB 전체를 `pg_dump`로 받아 gzip으로 압축하고, rclone으로 VM 밖에 올린다. VM 안에만 백업을 두면 VM이 사라질 때 같이 사라지므로 VM 밖 저장소가 필요하다.
+
+### 저장소 정하기
+
+rclone이 지원하는 저장소(클라우드 객체 저장소, 개인 클라우드 드라이브 등) 중 하나를 고른다. 무료 용량과 조건은 배포 시점에 확인한다. 덤프에는 모든 할 일 내용이 들어 있으므로 비공개로 둔다. 더 조심하려면 rclone의 crypt 리모트로 암호화해서 올린다.
+
+### rclone 설정
+
+rclone 설치는 공식 문서(https://rclone.org/install/)를 따른다.
+
+```bash
+rclone config          # 새 리모트를 만든다. 이름은 예를 들어 backup
+rclone lsd backup:     # 접속이 되는지 확인
+```
+
+### 수동으로 한 번 돌려 보기
+
+```bash
+mkdir -p ~/think-todo-backups
+BACKUP_RCLONE_REMOTE=backup:think-todo ~/think-todo/server/scripts/backup.sh
+```
+
+`~/think-todo-backups/thinktodo-날짜T시각Z.sql.gz`가 생기고 `업로드 완료` 줄이 나와야 한다. 환경 변수 `BACKUP_RCLONE_REMOTE`가 없으면 로컬에만 남기고 경고를 출력한다(종료 코드는 0이다).
+
+| 변수                   | 기본값                 | 뜻                                                 |
+| ---------------------- | ---------------------- | -------------------------------------------------- |
+| `BACKUP_RCLONE_REMOTE` | 없음                   | 업로드 대상. `리모트이름:버킷/경로` 형식           |
+| `BACKUP_DIR`           | `~/think-todo-backups` | 로컬 덤프 폴더(저장소 밖)                          |
+| `BACKUP_KEEP`          | 14                     | 로컬에 남길 덤프 개수. 넘으면 오래된 것부터 지운다 |
+| `BACKUP_PING_URL`      | 없음                   | 백업이 성공하면 GET 요청을 한 번 보낼 감시 주소    |
+
+로컬 정리만 한다. VM 밖 저장소의 오래된 덤프는 스스로 지워지지 않으므로, 저장소 쪽의 보존 기간(라이프사이클) 설정을 쓰거나 가끔 직접 정리한다.
+
+### cron
+
+```bash
+crontab -e
+```
+
+```
+PATH=/usr/local/bin:/usr/bin:/bin
+BACKUP_RCLONE_REMOTE=backup:think-todo
+BACKUP_KEEP=14
+# BACKUP_PING_URL=감시 서비스가 준 주소(아래 "백업이 멈춘 것을 알아채기")
+17 3 * * * /home/사용자/think-todo/server/scripts/backup.sh >> /home/사용자/think-todo-backups/backup.log 2>&1
+```
+
+매일 03:17에 한 번 돈다. 이 사용자가 `docker` 그룹에 있어야 한다. 로그 폴더는 위에서 `mkdir -p`로 미리 만들어 둔다. 백업 주기가 곧 사고 때 잃을 수 있는 최대 기간이다. 하루에 한 번이면 최대 하루치다.
+
+며칠 뒤 `backup.log`에 오류가 없고 VM 밖 저장소에 파일이 쌓이는지 한 번 확인한다.
+
+### 백업이 멈춘 것을 알아채기(선택)
+
+cron이 조용히 멈추거나 VM이 꺼져 있어도 아무 알림이 없다. `BACKUP_PING_URL`에 감시 서비스(healthchecks.io 같은, 일정 시간 신호가 없으면 알려 주는 서비스)가 준 ping 주소를 넣으면, 백업이 끝까지 성공했을 때만 `backup.sh`가 그 주소로 `curl -fsS`를 한 번 보낸다. 감시 서비스에서 주기를 하루 남짓으로 두고 알림 받을 곳을 정해 두면, 신호가 안 오는 날 알려 준다. 변수가 없으면 아무것도 하지 않는다. 신호 전송이 실패해도 백업은 성공으로 끝나고 경고만 남는다. 주소에 비밀 토큰이 들어 있을 수 있어서 스크립트는 주소를 출력하지 않는다. VM 밖으로 올리지 않는 경우(`BACKUP_RCLONE_REMOTE` 없음)에도 덤프가 만들어지면 신호를 보내므로, 감시는 업로드까지 성공했는지가 아니라 백업이 돌았는지를 알려 준다. 로컬 시험에서 성공 시 요청 1건, 404나 연결 실패 시 경고와 종료 코드 0, 변수 없음 또는 백업 실패 시 요청 0건을 확인했다.
+
+## 6. 복원
+
+복원은 지금 DB를 덤프의 내용으로 덮어쓴다. 되돌릴 수 없다. 스크립트는 `public` 스키마를 통째로 지우고 덤프로 다시 만들기 때문에, 덤프를 뜬 뒤에 생긴 테이블이나 데이터는 남지 않는다.
+
+1. 덤프 파일을 준비한다. 로컬 `~/think-todo-backups/`에 있으면 그대로 쓴다. VM이 새것이면 VM 밖 저장소에서 받는다.
+
+   ```bash
+   rclone ls backup:think-todo
+   rclone copyto backup:think-todo/thinktodo-20261130T031700Z.sql.gz ~/restore.sql.gz
+   ```
+
+   **새 VM에 복원하는 경우.** 먼저 1~4장을 끝내서 빈 DB로 한 번 띄운다. 이때 `prod.env`가 문제다. 이 파일은 옛 VM과 함께 사라졌으므로(3장), 평소에 비밀번호 관리자에 보관해 둔 값으로 새로 만든다. 값마다 사정이 다르다. 서버 쪽에서 DB 내용과 맞아야 하는 값은 없고, 기기와 맞아야 하는 것만 있다.
+
+   | 변수                                | 새로 만들어도 되나                                                      | 이유                                                                                    |
+   | ----------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+   | `DB_PASSWORD`, `DB_USER`            | 된다                                                                    | 덤프는 SQL이고 비밀번호나 소유자를 담지 않는다. 빈 DB를 만들 때 정한 값이 그대로 쓰인다 |
+   | `JWT_SECRET`                        | 된다                                                                    | 바뀌면 액세스 토큰만 무효가 된다(3장). 기기가 리프레시로 새로 받는다                    |
+   | `APP_USERNAME`, `APP_PASSWORD_HASH` | 된다. 다만 기기에서 로그인할 때 쓰는 아이디·비밀번호가 그 값으로 바뀐다 | 계정은 DB가 아니라 이 두 값에만 있다. 데이터 테이블에는 사용자 정보가 없다              |
+   | `DOMAIN`                            | 같은 도메인을 새 VM의 IP로 다시 연결하는 편이 좋다                      | 도메인이 바뀌면 모든 기기의 서버 주소(9장)를 고쳐야 한다                                |
+
+2. 복원한다.
+
+   ```bash
+   ~/think-todo/server/scripts/restore.sh ~/restore.sql.gz
+   ```
+
+   `restore`를 입력하라고 묻는다. 스크립트는 아래 순서로 한다.
+
+   1. 덤프가 gzip으로 온전하고 끝 표식(`PostgreSQL database dump complete`)이 있는지 본다. 여기서 걸리면 `app`을 멈추지 않고 끝낸다(백업이 도중에 끊긴 파일을 막는다). 다른 덤프를 쓴다.
+   2. `app`을 멈추고 지금 DB의 변경 번호(`server_seq`)를 읽어 둔다.
+   3. 한 트랜잭션으로 `public` 스키마를 지우고, 덤프로 다시 만들고, 변경 번호를 맞춘다. 중간에 오류가 나면 전체가 취소되어 DB는 복원 전 그대로다.
+   4. `app`을 시작한다. `app`이 healthy가 되기까지 1분쯤 걸린다.
+
+   복원이 오류로 끝나거나 Ctrl-C로 끊겨도 스크립트는 멈춘 `app`을 다시 시작한다. 원인을 고친 뒤 다시 실행한다. `app` 시작까지 실패하면 경고가 나오므로 직접 시작한다.
+
+   ```bash
+   cd ~/think-todo/server
+   docker compose -f compose.prod.yaml --env-file prod.env start app
+   ```
+
+3. 확인한다.
+
+   ```bash
+   curl https://todo.example.com/api/v1/health
+   ```
+
+4. 기기에서 할 일은 어느 경우인지에 따라 다르다.
+
+   서버는 변경이 생길 때마다 번호(`server_seq`)를 올려 매기고, 기기는 마지막으로 받은 번호(`since`)를 기억해 그보다 큰 변경만 받는다. 덤프의 번호는 지금 서버의 번호보다 작을 수 있다. 번호가 뒤로 가면, 복원 뒤 서버에 생기는 변경 중 번호가 기기의 기억값 이하인 것을 기기가 받지 못한다. 그래서 스크립트는 복원 뒤 번호를 `max(덤프의 번호, 복원 전 번호) + 1000`으로 올린다.
+
+   - **같은 VM에서 복원한 경우(DB가 남아 있고 되돌리기만 한 경우): 기기에서 할 일이 없다.** 복원 전 번호를 읽어 두었다가 그보다 뒤로 가지 않게 맞추므로 기기는 그대로 이어서 쓴다. 로컬 시험에서 복원 전 번호 28, 덤프의 번호 14였을 때 복원 뒤 번호는 1028이었고, 그 뒤 첫 `push`의 `serverSeq`는 1042로 이전 최대값 28보다 컸다.
+   - **DB를 잃고 새 서버에 복원한 경우(복원 전 번호가 없거나 읽을 수 없다): 각 기기에서 로그아웃한 뒤 다시 로그인한다.** 새 서버의 번호는 덤프의 번호에 1000을 더한 값인데, 기기는 DB를 잃기 전의 더 큰 번호를 기억하고 있을 수 있다. 앱은 로그아웃할 때 받은 번호를 지우므로, 다시 로그인하면 처음부터(번호 0부터) 받아서 어긋남이 풀린다. 스크립트는 복원 전 번호가 없었을 때 끝에 이 안내를 출력한다. 로컬 시험에서 빈 DB에 복원했을 때(복원 전 0, 복원 뒤 1014)와 복원 전 번호를 읽지 못하게 막았을 때(경고 출력, 복원 뒤 1014) 모두 이 안내가 나왔다.
+
+백업 이후에 기기에서 만든 변경은 서버에서 사라진다. 기기에는 남아 있지만 이미 보냈다고 표시되어 있어서 서버로 자동으로 다시 올라간다고 가정하지 않는다.
+
+DB 안에는 리프레시 토큰의 해시도 있다. 복원하면 백업 이후에 발급된 토큰은 없어져서 기기가 로그인 화면으로 돌아갈 수 있다. 정상이다.
+
+## 7. GitHub Actions 자동 배포
+
+`.github/workflows/deploy.yml`은 `main`에 `server/` 변경이 올라오거나 Actions 탭에서 수동 실행(workflow_dispatch)을 하면 아래를 한다.
+
+1. `./mvnw -q test`로 서버 테스트를 돌린다(통합 테스트가 Testcontainers로 PostgreSQL을 띄운다).
+2. 통과하면 VM에 SSH로 들어가 방금 테스트한 커밋의 SHA(`$GITHUB_SHA`) 하나만 보낸다. 그 밖의 명령은 워크플로가 보내지 않는다.
+
+VM에서는 `server/scripts/deploy.sh`가 그 SHA를 받아 아래 순서로 한다.
+
+1. SHA가 소문자 16진수 40자리인지 확인한다. 아니면 아무것도 하지 않고 종료 코드 2로 끝난다. 틀린 입력은 출력하지 않는다.
+2. `git fetch origin` 뒤 `git merge --ff-only <SHA>`로 코드를 받는다. 지금 VM의 코드에서 앞으로만 가는 경우에만 진행하고, 이어지지 않으면 여기서 멈춘다. 이미 그 SHA 이후를 받은 상태라면 합칠 것이 없어 지금 코드 그대로 다음 단계로 간다.
+3. `docker compose -f compose.prod.yaml --env-file prod.env up -d --build --wait --wait-timeout 300`을 실행한다. `app`이 5분 안에 healthy가 되지 않으면 실패한다. `prod.env`가 없으면 `--env-file` 없이 현재 환경 변수로 부른다.
+4. `app` 안에서 `/api/v1/health`를 한 번 더 호출해 응답을 확인한다. 실패하면 컨테이너 상태와 `app` 로그 끝 30줄을 남기고 종료 코드 1로 끝난다. 이 종료 코드가 SSH를 거쳐 Actions 단계를 실패로 만든다.
+
+처음 배포(4장)는 손으로 하고, 이 자동 배포는 그 뒤에 켠다. VM에 `prod.env`가 이미 있어야 한다.
+
+이 방식에서 배포 키로 VM에 시킬 수 있는 일은 "이 SHA로 올려라"뿐이다(아래 `authorized_keys` 설정). 키가 새도 임의 명령은 못 돌린다. 다만 `origin`에 있고 VM의 현재 코드에서 앞으로 이어지는 커밋이면 그 SHA로 배포는 시킬 수 있다. 워크플로의 deploy 잡은 `main`에서만 돌지만(`if: github.ref == 'refs/heads/main'`), 이건 Actions를 거칠 때만 막는다. 키를 직접 쓰는 경우까지 막으려면 배포에 쓰는 브랜치만 `origin`에 두거나 `main`에 보호 규칙을 건다.
+
+`--build`는 VM 메모리를 많이 쓴다(4장). 자동 배포도 같은 영향을 받는다.
+
+### 배포 전용 SSH 키 만들기
+
+내 PC에서:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C think-todo-deploy -f ./deploy_key
+```
+
+- `deploy_key.pub`의 내용을 VM의 `~/.ssh/authorized_keys`에 한 줄로 추가한다. 이때 앞에 `restrict,command="…"`를 붙여 이 키로는 `deploy.sh` 하나만 실행되게 묶는다.
+
+  ```text
+  restrict,command="/home/사용자/think-todo/server/scripts/deploy.sh" ssh-ed25519 AAAA... think-todo-deploy
+  ```
+
+  `command=`의 경로는 VM에서 저장소를 받은 위치의 `server/scripts/deploy.sh`를 절대 경로로 쓴다(`/home/사용자`는 VM의 사용자 홈으로 바꾼다). `restrict`는 터미널 할당, 포트·에이전트·X11 전달 같은 SSH 부가 기능을 모두 끈다. 접속하면 클라이언트가 무엇을 보내든 `command=`의 스크립트만 실행되고, 클라이언트가 보낸 문자열은 `SSH_ORIGINAL_COMMAND`로 스크립트에 전달된다. `deploy.sh`는 그 값을 SHA로 읽는다. 스크립트에 실행 권한이 있어야 하며(`git`이 기록한 권한 그대로 받아진다), 이 줄을 넣은 뒤에는 이 키로 일반 셸 로그인이 되지 않는다.
+
+- `deploy_key`(비밀키)의 전체 내용은 아래 `DEPLOY_SSH_KEY` 값으로 쓴다. 등록한 뒤 PC의 두 파일을 지운다.
+
+VM의 호스트 키는 PC에서 가져온다. 가져온 지문이 VM에서 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`로 본 지문과 같은지 확인한다. 여기에 쓰는 주소는 아래 `DEPLOY_HOST`에 넣을 값과 글자까지 똑같아야 한다(도메인이면 도메인, IP면 IP). 다르면 Actions의 SSH가 호스트 키를 확인하지 못해 첫 실행에서 실패한다.
+
+```bash
+ssh-keyscan -t ed25519 <VM 주소>
+```
+
+### 저장소에 등록할 Secrets
+
+GitHub 저장소의 Settings, Secrets and variables, Actions에 추가한다.
+
+| 이름                 | 값                                     |
+| -------------------- | -------------------------------------- |
+| `DEPLOY_SSH_KEY`     | 위에서 만든 비밀키 파일의 전체 내용    |
+| `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` 출력 한 줄(VM 호스트 키) |
+| `DEPLOY_HOST`        | VM의 주소(도메인 또는 IP)              |
+| `DEPLOY_USER`        | VM의 SSH 사용자 이름                   |
+
+저장소 경로는 따로 등록하지 않는다. `deploy.sh`가 자기 위치에서 저장소를 찾는다(경로는 `authorized_keys`의 `command=`에 들어 있다).
+
+VM에서 `git fetch origin`이 되어야 한다. 비공개 저장소는 1장의 deploy key로 이미 되어 있어야 한다.
+
+## 8. 서버를 띄운 뒤 이력 올리기
+
+투두메이트에서 뽑은 이력을 서버에 한 번 올린다. 절차와 도구는 `tools/todomate/README.md`에 있다. 여기서는 순서만 적는다.
+
+1. 4장까지 끝내서 `https://todo.example.com/api/v1/health`가 `{"status":"ok"}`를 돌려주는 상태에서 시작한다.
+2. 먼저 `--dry-run`으로 개수와 형식을 확인한다(서버에 쓰지 않는다).
+
+   ```bash
+   python3 tools/todomate/load.py --server https://todo.example.com --username 아이디 --dry-run
+   ```
+
+3. 이상이 없으면 `--dry-run` 없이 같은 명령을 실행한다. 비밀번호는 실행할 때 프롬프트로 묻는다. 총 3931건이 500건 이하씩 8번에 나뉘어 올라간다. `--server`에는 경로를 붙이지 않는다.
+
+**로컬 개발 서버에는 올리지 않는다.** 이력은 운영 서버에만 올린다.
+
+`tools/todomate/README.md`의 1단계(받기)와 2단계(변환)를 이미 마쳤다는 전제다. 적재가 중간에 실패하거나 종료 코드 9가 나왔을 때의 처리도 그 README를 따른다.
+
+## 9. 앱에 서버 주소 넣기
+
+앱의 설정 화면에서 서버 주소(`서버 주소` 항목)에 `https://todo.example.com`을 넣는다. 경로나 끝의 `/`는 붙이지 않는다. 그런 다음 `APP_USERNAME`과 3장에서 정한 비밀번호로 로그인한다. 로그인이 되고 동기화가 돌면 끝이다.
+
+## 10. 로그인 시도 제한
+
+`/api/v1/auth/*`(로그인과 토큰 갱신)에는 클라이언트 IP마다 1분에 10회까지만 요청할 수 있다. 넘으면 서버에 닿기 전에 Caddy가 `429 Too Many Requests`(`Retry-After: 60`)를 돌려준다. 설정은 `server/Caddyfile`의 `rate_limit` 블록이다. 서버 코드에는 카운터가 없다.
+
+- 왜 10회/분인가: 쓰는 사람이 한 명이라 정상 사용에서는 닿지 않는다. 로그인은 기기를 바꿀 때 몇 번이고, 토큰 갱신은 기기당 15분에 한 번 안팎이다. 반대로 틀린 비밀번호를 찍어 보는 쪽은 한 IP에서 하루 14,400회로 줄어든다. 제한은 속도를 낮출 뿐이고, 방어의 본체는 긴 비밀번호와 bcrypt다.
+- 로컬 시험에서 틀린 비밀번호로 연속 로그인했을 때 1~10번째는 401, 11번째부터 429였다. 429가 나는 동안에도 `/api/v1/health`는 200이었다.
+- 틀린 시도만이 아니라 `/api/v1/auth/*` 요청 전체를 센다.
+- AAAA 레코드를 만들지 않으므로(2장) IPv6 요청은 오지 않는 것이 정상이다. Caddyfile에는 IPv6를 /64 대역으로 묶는 설정이 있지만 만약을 위한 것이다.
+- 카운터는 Caddy 메모리에 있다. Caddy를 재시작하면 0으로 돌아간다.
+
+확인할 점: 이 제한은 Caddy가 보는 클라이언트 IP로 센다. Docker의 포트 연결 방식에 따라 Caddy에 실제 클라이언트 IP 대신 Docker 내부 주소가 보이면, 모든 요청이 한 IP로 세어져서 남이 두드린 것 때문에 나까지 막힌다. 배포 뒤 내 PC에서 한 번 요청하고 로그를 본다.
+
+```bash
+curl -s https://todo.example.com/api/v1/health > /dev/null
+docker compose -f compose.prod.yaml --env-file prod.env logs --tail 5 caddy
+```
+
+로그의 `remote_ip`가 내 PC의 공인 IP여야 한다. `172.`로 시작하는 Docker 내부 주소로 나오면 제한이 의도대로 동작하지 않는 것이다. 맥(Docker Desktop)에서 한 로컬 시험에서는 `192.168.65.1`(Docker Desktop의 게이트웨이)이 찍혔다. Linux VM에서는 아직 확인하지 못했다.
+
+## 11. 이 문서로 확인하지 못한 것
+
+- 실제 VM에서의 HTTPS 인증서 발급(로컬 시험은 `http://localhost`로 TLS 없이 했다).
+- `.github/workflows/deploy.yml`의 실행(문법 검사만 했고, Actions에서 돌려 본 적이 없다).
+- `deploy.sh`의 실제 실행. SHA 검증(잘못된 입력은 `git`·`docker`를 부르기 전에 종료 코드 2로 끝난다)과, `git`·`docker`를 흉내 낸 대역으로 호출 순서와 건강 확인 실패 시 종료 코드 1만 시험했다. 진짜 `git merge --ff-only`, SSH 접속, `authorized_keys`의 `restrict,command=` 강제 실행, Actions에서의 호출은 해 보지 않았다(7장).
+- rclone으로 실제 원격 저장소에 올리는 단계(로컬 덤프 생성과 복원은 시험했다).
+- `BACKUP_PING_URL`로 실제 감시 서비스에 신호를 보내는 단계(5장). 로컬 수신기로만 시험했다.
+- Linux VM에서 Caddy가 보는 클라이언트 IP(10장).
+- Linux VM에서 `up -d --build`가 바뀐 것 없이도 `app`과 `caddy`를 매번 교체하는지(4장). 맥의 Docker Desktop에서 본 현상이고, `BUILDX_NO_DEFAULT_ATTESTATIONS=1`로 끄는 것까지 거기서 확인했다.
+- 메모리 1GB VM에서 `--build`가 실제로 얼마나 버티는지(4장). 시험한 적이 없다.
+
+## 남긴 것
+
+일부러 이번 범위에 넣지 않은 것이다. 필요해지면 따로 한다.
+
+- 이미지 레지스트리. 지금은 VM에서 직접 빌드한다(4장). 레지스트리에 이미지를 올려 VM이 받기만 하면 VM 메모리 부담과 빌드 시간이 없어지고, 이전 이미지로 되돌리기도 쉬워진다.
+- 요청 본문 크기 상한(M5). `Caddyfile`에는 `request_body` 상한이 없다. 서버 쪽 상한은 이 문서에서 확인하지 않았다.

@@ -1,0 +1,90 @@
+# 운영용 구성: caddy(80/443) -> app(8080) -> db(5432). app과 db는 호스트에 포트를 게시하지 않는다.
+# 개발용 compose.yaml(프로젝트 이름 think-todo)과 프로젝트·볼륨·이미지 이름이 겹치지 않도록 이름을 따로 둔다.
+#
+# 실행은 server/ 에서: docker compose -f compose.prod.yaml --env-file prod.env up -d --build
+# 필요한 변수는 prod.env.example 참고. 값이 없으면 ${VAR:?}에서 멈춘다(up뿐 아니라 ps, logs, down도 마찬가지).
+name: think-todo-prod
+
+# 로그 파일이 무한정 커지지 않게 컨테이너마다 30MB(10MB x 3)로 제한한다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: thinktodo
+      POSTGRES_USER: ${DB_USER:-thinktodo}
+      # 운영에는 기본값을 두지 않는다. 처음 볼륨을 만들 때만 적용되므로 나중에 바꿔도 DB의 비밀번호는 그대로다.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    # 메모리가 작은 VM을 위해 줄인 값. 앱 커넥션 풀 기본값(10)보다 넉넉한 접속 수만 남긴다.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/thinktodo
+      DB_USER: ${DB_USER:-thinktodo}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      APP_USERNAME: ${APP_USERNAME:?APP_USERNAME is required}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # Dockerfile을 바꾸지 않고 JVM 메모리를 정한다. 메모리 1GB 안팎 VM 기준 기본값이고, 2GB 이상이면 prod.env에서 늘린다.
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xmx256m -XX:+UseSerialGC}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    logging: *default-logging
+
+  caddy:
+    # Caddyfile은 이미지에 들어 있다(caddy/Dockerfile). Caddyfile이 바뀌면 이미지가 다시 만들어져 컨테이너가 교체된다.
+    # Caddyfile이 server/ 에 있으므로 빌드 컨텍스트는 server/ 이고, Dockerfile만 caddy/ 에 둔다.
+    build:
+      context: .
+      dockerfile: caddy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      # Caddyfile의 {$DOMAIN}이 읽는다. 도메인 이름이면 인증서를 자동으로 받고, http://localhost 처럼 쓰면 TLS 없이 뜬다.
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+    ports:
+      # 운영에서는 포트 변수를 바꾸지 않는다(인증서 발급이 80/443을 쓴다). 로컬 시험에서만 바꾼다.
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      # 인증서와 ACME 계정은 /data에 있다. 지우면 인증서를 다시 받아야 하고 발급 횟수 제한에 걸릴 수 있다.
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *default-logging
+
+# 볼륨 이름을 고정한다. 프로젝트 이름이나 폴더 이름이 바뀌어도 같은 볼륨(= 같은 DB)을 계속 쓰게 하기 위해서다.
+# 변수는 로컬 시험에서 운영용 이름과 겹치지 않게 다른 값을 줄 때만 쓴다. 운영에서는 건드리지 않는다.
+volumes:
+  db-data:
+    name: ${DB_VOLUME_NAME:-think-todo-prod-db-data}
+  caddy-data:
+    name: ${CADDY_DATA_VOLUME_NAME:-think-todo-prod-caddy-data}
+  caddy-config:
+    name: ${CADDY_CONFIG_VOLUME_NAME:-think-todo-prod-caddy-config}

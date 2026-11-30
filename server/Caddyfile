@@ -1,0 +1,30 @@
+# 운영용 Caddy 설정. 사이트 주소는 환경 변수 DOMAIN(compose.prod.yaml이 넘겨 준다)이 정한다.
+#   todo.example.com   인증서를 자동으로 받고 HTTP를 HTTPS로 돌린다.
+#   http://localhost   http:// 로 시작하면 TLS 없이 뜬다(로컬 시험용).
+{$DOMAIN} {
+	# 로그인 시도 제한: /api/v1/auth/* (login, refresh)를 클라이언트 IP마다 1분에 10회로 막는다.
+	# 서버 코드에는 카운터가 없고, 초과하면 이 단계에서 429(Retry-After 헤더 포함)를 돌려준다.
+	# - 10회/분: 정상 사용(로그인은 기기를 바꿀 때 몇 번, 리프레시는 기기당 15분에 한 번 안팎)에는 닿지 않는다.
+	#   무차별 대입은 한 IP에서 하루 14,400회로 줄어든다. 방어의 본체는 긴 비밀번호와 bcrypt이고, 이 제한은 속도를 낮출 뿐이다.
+	# - 틀린 시도만이 아니라 /api/v1/auth/* 요청 전체를 센다.
+	# - IPv6는 /64 네트워크를 한 IP로 묶는다(주소를 바꿔 가며 우회하지 못하게).
+	# - 키는 연결의 원격 주소다. Caddy 앞에 CDN이나 프록시를 두면 모든 요청이 한 IP로 보이므로 그때는 바꿔야 한다.
+	# - 카운터는 Caddy 메모리에 있어서 Caddy를 재시작하면 0으로 돌아간다.
+	# rate_limit은 기본 Caddy에 없다. caddy/Dockerfile이 플러그인을 넣어 빌드한다.
+	rate_limit {
+		zone auth {
+			match {
+				path /api/v1/auth/*
+			}
+			key         {remote_host}
+			events      10
+			window      1m
+			ipv6_prefix 64
+		}
+	}
+
+	# 접근 로그(JSON). docker compose logs caddy 로 보고, 429가 났는지도 여기서 확인한다.
+	log
+
+	reverse_proxy app:8080
+}
