@@ -33,12 +33,17 @@ enum WidgetStore {
   fileprivate static let logger = Logger(subsystem: "ThinkTodoWidget", category: "WidgetStore")
 
   static func service() throws -> TodoService {
+    try open().service
+  }
+
+  /// 저장소와 그 위의 서비스. 인텐트가 서비스를 부르기 전에 현재 상태를 읽을 때 같은 저장소를 쓰려고 둘 다 돌려준다.
+  static func open() throws -> (store: SwiftDataStore, service: TodoService) {
     guard let container = SharedStoreLocation.groupContainerURL else {
       logger.error("앱 그룹 컨테이너를 얻을 수 없다: \(SharedStoreLocation.appGroupID, privacy: .public)")
       throw OpenError.noAppGroupContainer
     }
     let store = try SwiftDataStore(url: container.appending(path: SharedStoreLocation.fileName))
-    return TodoService(store: store)
+    return (store, TodoService(store: store))
   }
 }
 
@@ -67,10 +72,25 @@ extension TodayEntry: TimelineEntry {
       return TodayEntry(date: now, content: .storeUnavailable)
     }
   }
+
+  /// 지금의 오늘 항목과 다음 자정의 내일 항목을 저장소를 한 번 열어 읽는다. 열 수 없으면 둘 다 그 상태를 담는다(던지지 않는다).
+  static func loadEntries(now: Date) async -> [TodayEntry] {
+    let days = TodayTimeline.days(now: now)
+    do {
+      let service = try WidgetStore.service()
+      let today = try await service.day(days.today)
+      let tomorrow = try await service.day(days.tomorrow)
+      return TodayTimeline.entries(
+        now: now, today: .todos(Row.rows(from: today)), tomorrow: .todos(Row.rows(from: tomorrow)))
+    } catch {
+      WidgetStore.logger.error("오늘 할 일을 읽지 못했다: \(String(describing: error), privacy: .public)")
+      return TodayTimeline.entries(now: now, today: .storeUnavailable, tomorrow: .storeUnavailable)
+    }
+  }
 }
 
-/// 항목은 지금 것 하나뿐이고, 다음 자정에 새로 읽는다(날짜가 바뀌면 "오늘"이 바뀐다).
-/// 그 사이의 변경은 앱의 `reloadAllTimelines()`와 체크 인텐트의 `reloadTimelines(ofKind:)`가 알린다.
+/// 항목은 둘이다: 지금의 오늘, 그리고 다음 자정에 바뀌어 보일 내일(WidgetKit이 갱신을 늦춰도 날짜가 바뀐 시각에 맞다).
+/// 그다음 자정에 새로 읽는다. 그 사이의 변경은 앱의 `reloadAllTimelines()`와 체크 인텐트의 `reloadTimelines(ofKind:)`가 알린다.
 struct TodayProvider: TimelineProvider {
   func placeholder(in context: Context) -> TodayEntry {
     .sample(at: .now)
@@ -87,8 +107,8 @@ struct TodayProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<TodayEntry>) -> Void) {
     Task {
       let now = Date()
-      let entry = await TodayEntry.load(now: now)
-      completion(Timeline(entries: [entry], policy: .after(TodayTimeline.nextMidnight(after: now))))
+      let entries = await TodayEntry.loadEntries(now: now)
+      completion(Timeline(entries: entries, policy: .after(TodayTimeline.reloadDate(after: now))))
     }
   }
 }
@@ -142,7 +162,7 @@ private struct TodayRowView: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Button(intent: ToggleTodoIntent(todoID: row.id)) {
+      Button(intent: ToggleTodoIntent(todoID: row.id, isDone: !row.isDone)) {
         Image(systemName: row.isDone ? "checkmark.circle.fill" : "circle")
           .font(.title3)
           .foregroundStyle(row.isDone ? DesignTokens.done : DesignTokens.accent)

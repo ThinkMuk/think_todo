@@ -98,6 +98,44 @@ private struct HoldingPullAPI: SyncAPI {
   }
 }
 
+/// 저장소 호출 한 번의 앞에서 다른 일(초기화)을 끼워 넣을 수 있는 저장소(테스트 전용). 나머지는 `InMemoryStore`에 맡긴다.
+/// 끼워 넣은 일이 끝난 뒤에 원래 호출이 일을 하므로, "호출이 저장소에 닿기 전에 다른 호출이 먼저 끝나는" 순서를 만든다.
+private final class InterruptibleStore: LocalStore {
+  enum Point: Sendable { case mergeRemote, setLastPulledSeq }
+
+  private let base = InMemoryStore()
+  private let interruption = OSAllocatedUnfairLock<(point: Point, run: @Sendable () async -> Void)?>(
+    initialState: nil)
+
+  /// 다음 `point` 호출 한 번의 앞에서 `run`을 돌린다(한 번만).
+  func interrupt(before point: Point, _ run: @escaping @Sendable () async -> Void) {
+    interruption.withLock { $0 = (point, run) }
+  }
+
+  private func interrupt(at point: Point) async {
+    let run: (@Sendable () async -> Void)? = interruption.withLock { state in
+      guard let current = state, current.point == point else { return nil }
+      state = nil
+      return current.run
+    }
+    await run?()
+  }
+
+  func fetchAll() async throws -> ChangeSet { await base.fetchAll() }
+  func saveLocal(_ changes: ChangeSet) async throws { await base.saveLocal(changes) }
+  func pending(limit: Int) async throws -> ChangeSet { await base.pending(limit: limit) }
+  func markPushed(_ sent: ChangeSet) async throws { await base.markPushed(sent) }
+  func mergeRemote(_ changes: ChangeSet) async throws {
+    await interrupt(at: .mergeRemote)
+    await base.mergeRemote(changes)
+  }
+  func lastPulledSeq() async throws -> Int64 { await base.lastPulledSeq() }
+  func setLastPulledSeq(_ seq: Int64) async throws {
+    await interrupt(at: .setLastPulledSeq)
+    await base.setLastPulledSeq(seq)
+  }
+}
+
 @Suite struct SyncEngineTests {
   // MARK: - 기기 둘이 서버 하나로 수렴한다
 
@@ -707,6 +745,53 @@ private struct HoldingPullAPI: SyncAPI {
     #expect(await engine.syncNow() == .synced)
     #expect(await store.fetchAll().todos.map(\.id) == [todo.id])
     #expect(await store.lastPulledSeq() == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileThePositionIsBeingSavedLeavesZero() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+    await a.sync()
+
+    let store = InterruptibleStore()
+    let engine = SyncEngine(store: store, api: server)
+    // 번호를 쓰는 호출이 저장소에 닿기 전에 초기화가 끝난다: 0이 먼저 쓰이고 옛 번호가 그 뒤에 쓰이는 순서다.
+    store.interrupt(before: .setLastPulledSeq) { try? await engine.resetPullPosition() }
+
+    #expect(await engine.syncNow() == .offline)
+    #expect(try await store.lastPulledSeq() == 0, "옛 번호가 0을 덮은 채로 남으면 안 된다")
+
+    // 다음 동기화는 처음부터 받는다.
+    let pullsBefore = await server.pullLog.count
+    #expect(await engine.syncNow() == .synced)
+    #expect(await server.pullLog.dropFirst(pullsBefore).map(\.since) == [0])
+    #expect(try await store.fetchAll().todos.map(\.id) == [todo.id])
+    #expect(try await store.lastPulledSeq() == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileMergingDoesNotSaveThePosition() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+    await a.sync()
+
+    let store = InterruptibleStore()
+    let engine = SyncEngine(store: store, api: server)
+    // 받은 쪽을 병합하는 사이에 초기화한다(저장 직전의 두 번째 확인이 잡는다).
+    store.interrupt(before: .mergeRemote) { try? await engine.resetPullPosition() }
+
+    #expect(await engine.syncNow() == .offline)
+    #expect(try await store.lastPulledSeq() == 0)
+
+    let pullsBefore = await server.pullLog.count
+    #expect(await engine.syncNow() == .synced)
+    #expect(await server.pullLog.dropFirst(pullsBefore).map(\.since) == [0])
+    #expect(try await store.fetchAll().todos.map(\.id) == [todo.id])
+    #expect(try await store.lastPulledSeq() == 1)
   }
 
   @Test func pushSplitsIntoBatches() async throws {

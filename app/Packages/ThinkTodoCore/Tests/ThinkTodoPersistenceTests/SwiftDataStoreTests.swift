@@ -165,6 +165,101 @@ private struct TempStoreLocation {
     #expect(try await store.pending(limit: 5_000).isEmpty)
   }
 
+  // MARK: - 같은 파일을 연 다른 인스턴스(위젯 프로세스)의 쓰기
+
+  // iOS에서는 앱과 위젯 확장이 같은 SQLite 파일을 각자 `SwiftDataStore`로 연다. 여기서는 한 프로세스 안에서
+  // 컨테이너 둘을 열어 그 상황을 흉내 낸다. 실제 두 프로세스와 같지는 않다(프로세스 사이에서는 파일 잠금과
+  // 파일 시스템 알림이 끼지만, 컨텍스트가 낡은 객체를 붙잡는 문제는 컨테이너가 둘이면 같은 방식으로 나타난다).
+
+  /// 위젯의 체크 버튼이 하는 일과 같은 경로: 읽고, 완료로 바꾸고, `saveLocal`로 저장한다(미전송 표시가 붙는다).
+  private func markDone(_ store: SwiftDataStore, _ id: UUID) async throws {
+    var record = try #require(await store.fetchAll().todos.first { $0.id == id })
+    record.isDone = true
+    record.doneAt = at(5_000)
+    try await store.saveLocal(ChangeSet(todos: [record]))
+  }
+
+  @Test func longLivedInstanceSeesWritesOfAnotherInstanceOnTheSameFile() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let app = try SwiftDataStore(url: location.url)
+    let widget = try SwiftDataStore(url: location.url)
+    let record = todo(1, updatedAt: at(1))
+    try await app.saveLocal(ChangeSet(todos: [record]))
+    #expect(try await app.fetchAll().todos.map(\.isDone) == [false])  // 앱이 한 번 읽어 둔다
+
+    try await markDone(widget, record.id)
+
+    // 쓴 쪽 말고 파일을 새로 연 인스턴스에도 보이는 값이다(위젯의 쓰기가 실제로 저장되었다는 뜻).
+    let fresh = try SwiftDataStore(url: location.url)
+    #expect(try await fresh.fetchAll().todos.map(\.isDone) == [true])
+    // 오래 사는 앱 인스턴스도 같은 값을 읽어야 한다.
+    #expect(try await app.fetchAll().todos.map(\.isDone) == [true])
+    #expect(try await app.pending(limit: 10).todos.map(\.isDone) == [true])
+  }
+
+  @Test func staleMarkPushedDoesNotClearPendingFlagLeftByAnotherInstance() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let app = try SwiftDataStore(url: location.url)
+    let widget = try SwiftDataStore(url: location.url)
+    let record = todo(1, updatedAt: at(1))
+    try await app.saveLocal(ChangeSet(todos: [record]))
+    let sent = try await app.pending(limit: 10)  // 앱이 서버로 보내려고 읽은 값(오래된 updatedAt)
+    #expect(sent.todos.count == 1)
+
+    // 보내는 사이에 위젯이 같은 할 일을 완료로 바꾼다.
+    try await markDone(widget, record.id)
+    try await app.markPushed(sent)
+
+    // 보낸 값은 낡았으므로 위젯의 변경은 미전송으로 남아야 한다.
+    let fresh = try SwiftDataStore(url: location.url)
+    let pending = try await fresh.pending(limit: 10)
+    #expect(pending.todos.map(\.id) == [record.id])
+    #expect(pending.todos.map(\.isDone) == [true])
+    #expect(try await app.pending(limit: 10).todos.map(\.isDone) == [true])
+  }
+
+  @Test func savingAnotherRecordOnStaleDataKeepsAnotherInstancesChange() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let app = try SwiftDataStore(url: location.url)
+    let widget = try SwiftDataStore(url: location.url)
+    let record = todo(1, updatedAt: at(1))
+    try await app.saveLocal(ChangeSet(todos: [record]))
+    try await app.markPushed(ChangeSet(todos: [try #require(await app.fetchAll().todos.first)]))
+    #expect(try await app.pending(limit: 10).isEmpty)
+
+    try await markDone(widget, record.id)
+    // 앱은 위젯의 변경을 모르는 채로 다른 할 일을 저장하고 전송 완료 처리한다.
+    let other = todo(2, updatedAt: at(2))
+    try await app.saveLocal(ChangeSet(todos: [other]))
+    try await app.markPushed(ChangeSet(todos: [try #require(await app.fetchAll().todos.first { $0.id == other.id })]))
+
+    let fresh = try SwiftDataStore(url: location.url)
+    let all = try await fresh.fetchAll().todos
+    #expect(all.first { $0.id == record.id }?.isDone == true)
+    #expect(all.first { $0.id == other.id }?.isDone == false)
+    #expect(try await fresh.pending(limit: 10).todos.map(\.id) == [record.id], "위젯의 변경만 미전송으로 남는다")
+    #expect(try await app.fetchAll().todos.first { $0.id == record.id }?.isDone == true)
+  }
+
+  @Test func pendingQueryFindsRecordAnotherInstanceMarkedPendingAgain() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let app = try SwiftDataStore(url: location.url)
+    let widget = try SwiftDataStore(url: location.url)
+    let record = todo(1, updatedAt: at(1))
+    try await app.saveLocal(ChangeSet(todos: [record]))
+    try await app.markPushed(ChangeSet(todos: [try #require(await app.fetchAll().todos.first)]))
+    #expect(try await app.pending(limit: 10).isEmpty)
+
+    try await markDone(widget, record.id)
+
+    // 앱이 "전송 완료"로 알던 레코드를 위젯이 미전송으로 바꿨다: 앱의 미전송 조회에 잡혀야 한다.
+    #expect(try await app.pending(limit: 10).todos.map(\.id) == [record.id])
+  }
+
   // MARK: - 읽을 수 없는 레코드
 
   /// 연도 10240은 계약(0001~9999) 밖이라 저장은 되지만 `YYYY-MM-DD`로 되살릴 수 없다.

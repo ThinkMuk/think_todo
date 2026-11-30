@@ -151,4 +151,148 @@ import ThinkTodoCore
       TodayTimeline.nextMidnight(after: date(newYork, 2026, 3, 8, 12), calendar: newYork)
         == date(newYork, 2026, 3, 9))
   }
+
+  // MARK: - 타임라인 항목
+
+  @Test func timelineHoldsTodayNowAndTomorrowAtNextMidnight() {
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 14, 30)
+    let todayRows = [TodayEntry.Row(id: UUID(), title: "오늘 일", isDone: false)]
+    let tomorrowRows = [TodayEntry.Row(id: UUID(), title: "내일 일", isDone: true)]
+
+    let entries = TodayTimeline.entries(
+      now: now, today: .todos(todayRows), tomorrow: .todos(tomorrowRows), calendar: seoul)
+
+    #expect(entries == [
+      TodayEntry(date: now, content: .todos(todayRows)),
+      TodayEntry(date: date(seoul, 2026, 12, 2), content: .todos(tomorrowRows)),
+    ])
+  }
+
+  @Test func timelineEntriesCarryTheStoreUnavailableState() {
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 9)
+
+    let entries = TodayTimeline.entries(
+      now: now, today: .storeUnavailable, tomorrow: .storeUnavailable, calendar: seoul)
+
+    #expect(entries.map(\.content) == [.storeUnavailable, .storeUnavailable])
+  }
+
+  @Test func reloadComesAfterTheMidnightEntry() {
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 31, 23, 59)
+
+    let entries = TodayTimeline.entries(now: now, today: .todos([]), tomorrow: .todos([]), calendar: seoul)
+    let reload = TodayTimeline.reloadDate(after: now, calendar: seoul)
+
+    #expect(entries[1].date == date(seoul, 2027, 1, 1))
+    #expect(reload == date(seoul, 2027, 1, 2), "항목 둘이 다 지난 그다음 자정에 새로 받는다")
+    #expect(entries.allSatisfy { $0.date < reload })
+  }
+
+  @Test func reloadDateFollowsTheCalendarsTimeZoneAcrossDaylightSaving() {
+    let newYork = calendar("America/New_York")
+
+    #expect(
+      TodayTimeline.reloadDate(after: date(newYork, 2026, 11, 1, 12), calendar: newYork)
+        == date(newYork, 2026, 11, 3))
+    #expect(
+      TodayTimeline.reloadDate(after: date(newYork, 2026, 3, 7, 12), calendar: newYork)
+        == date(newYork, 2026, 3, 9))
+  }
+
+  @Test func timelineDaysAreTodayAndTheNextCalendarDay() {
+    let seoul = calendar("Asia/Seoul")
+
+    let days = TodayTimeline.days(now: date(seoul, 2026, 12, 1, 22), calendar: seoul)
+    #expect(days.today == CalendarDate(year: 2026, month: 12, day: 1))
+    #expect(days.tomorrow == CalendarDate(year: 2026, month: 12, day: 2))
+
+    let yearEnd = TodayTimeline.days(now: date(seoul, 2026, 12, 31, 23, 59), calendar: seoul)
+    #expect(yearEnd.today == CalendarDate(year: 2026, month: 12, day: 31))
+    #expect(yearEnd.tomorrow == CalendarDate(year: 2027, month: 1, day: 1))
+  }
+
+  @MainActor
+  @Test func tomorrowEntryShowsTomorrowsTodosNotYesterdaysList() async throws {
+    let environment = try AppEnvironment(mode: .test)
+    let service = environment.service
+    _ = try await service.addTodo(title: "오늘 일", date: today, categoryId: nil)
+    _ = try await service.addTodo(title: "내일 일", date: today.adding(days: 1), categoryId: nil)
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 22)
+    let days = TodayTimeline.days(now: now, calendar: seoul)
+
+    let entries = TodayTimeline.entries(
+      now: now,
+      today: .todos(TodayEntry.Row.rows(from: try await service.day(days.today))),
+      tomorrow: .todos(TodayEntry.Row.rows(from: try await service.day(days.tomorrow))),
+      calendar: seoul)
+
+    func titles(_ entry: TodayEntry) -> [String] {
+      guard case .todos(let rows) = entry.content else { return [] }
+      return rows.map(\.title)
+    }
+    #expect(titles(entries[0]) == ["오늘 일"])
+    #expect(titles(entries[1]) == ["내일 일"])
+  }
+
+  // MARK: - 체크 버튼의 목표 상태
+
+  private func stored(_ id: UUID, isDone: Bool, deleted: Bool = false) -> Todo {
+    let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+    return Todo(
+      id: id, date: today, title: "할 일", memo: nil, categoryId: nil, isDone: isDone,
+      doneAt: isDone ? stamp : nil, sortOrder: 1, routineId: nil, createdAt: stamp, updatedAt: stamp,
+      deletedAt: deleted ? stamp : nil)
+  }
+
+  @Test func togglesOnlyWhenStoredStateDiffersFromTarget() {
+    let id = UUID()
+    let open = [stored(id, isDone: false)]
+    let done = [stored(id, isDone: true)]
+
+    #expect(TodoToggle.shouldToggle(id, to: true, in: open))
+    #expect(!TodoToggle.shouldToggle(id, to: false, in: open), "이미 안 한 상태면 쓰지 않는다")
+    #expect(TodoToggle.shouldToggle(id, to: false, in: done))
+    #expect(!TodoToggle.shouldToggle(id, to: true, in: done), "이미 한 상태면 쓰지 않는다")
+  }
+
+  @Test func doesNotToggleMissingOrDeletedTodos() {
+    let id = UUID()
+
+    #expect(!TodoToggle.shouldToggle(id, to: true, in: []))
+    #expect(!TodoToggle.shouldToggle(id, to: true, in: [stored(UUID(), isDone: false)]))
+    #expect(!TodoToggle.shouldToggle(id, to: true, in: [stored(id, isDone: false, deleted: true)]))
+  }
+
+  @MainActor
+  @Test func pressingTheSameButtonTwiceChecksOnlyOnce() async throws {
+    // 위젯 인텐트가 하는 일: 읽고, 목표와 다를 때만 toggleDone. 같은 버튼(목표 true)을 두 번 눌러도 완료로 남는다.
+    let environment = try AppEnvironment(mode: .test)
+    let service = environment.service
+    let todo = try await service.addTodo(title: "하나", date: today, categoryId: nil)
+
+    func press(to target: Bool) async throws {
+      if TodoToggle.shouldToggle(todo.id, to: target, in: try await environment.store.fetchAll().todos) {
+        try await service.toggleDone(todo.id)
+      }
+    }
+    func isDone() async throws -> Bool? {
+      try await environment.store.fetchAll().todos.first { $0.id == todo.id }?.isDone
+    }
+
+    try await press(to: true)
+    let afterFirst = try await environment.store.fetchAll().todos.first { $0.id == todo.id }
+    try await press(to: true)  // 화면이 낡아 같은 버튼이 한 번 더 눌렸다
+    let afterSecond = try await environment.store.fetchAll().todos.first { $0.id == todo.id }
+
+    #expect(afterFirst?.isDone == true)
+    #expect(afterSecond?.isDone == true)
+    #expect(afterSecond == afterFirst, "두 번째 누름은 아무것도 쓰지 않는다(updatedAt도 그대로)")
+
+    try await press(to: false)
+    #expect(try await isDone() == false)
+  }
 }

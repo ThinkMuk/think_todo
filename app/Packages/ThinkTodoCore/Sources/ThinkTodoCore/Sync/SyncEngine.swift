@@ -107,6 +107,7 @@ public actor SyncEngine {
   /// 쪽마다 병합이 끝난 뒤에 `lastPulledSeq`를 저장한다. 병합이 멱등(4장 5번)이라, 둘 사이에서 실패해도
   /// 마지막으로 확정된 번호에서 다시 받으면 같은 결과가 된다.
   /// 도는 사이 `resetPullPosition()`이 불리면 그 뒤의 응답은 쓰지 않는다(되돌린 0을 옛 번호로 덮지 않게).
+  /// 번호를 쓰는 중에 불렸다면 쓴 뒤에 알아채고 0으로 다시 쓴다.
   private func pull() async throws {
     let generation = pullGeneration
     var since = try await store.lastPulledSeq()
@@ -119,6 +120,11 @@ public actor SyncEngine {
       // 병합하는 사이에 되돌려졌을 수 있다. 저장 직전에 한 번 더 본다.
       guard generation == pullGeneration else { throw PullPositionWasReset() }
       try await store.setLastPulledSeq(page.nextSeq)
+      // 번호를 쓰는 사이에 되돌려졌다면 옛 번호가 되돌린 0 뒤에 쓰였을 수 있다. 0으로 다시 써서 위와 같이 끝낸다.
+      guard generation == pullGeneration else {
+        try await store.setLastPulledSeq(0)
+        throw PullPositionWasReset()
+      }
       since = page.nextSeq
       if !page.hasMore { break }
     }

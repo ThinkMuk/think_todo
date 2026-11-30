@@ -4,7 +4,8 @@ import ThinkTodoCore
 import WidgetKit
 import os
 
-/// 위젯의 체크 버튼. 위젯 확장 프로세스에서 공유 저장소에 `TodoService.toggleDone`을 부른다.
+/// 위젯의 체크 버튼. 위젯 확장 프로세스에서 공유 저장소의 할 일을 `isDone`(버튼을 그린 시점 기준의 목표 상태)으로 만든다.
+/// "뒤집기"가 아니다: 버튼을 두 번 눌렀거나 화면이 낡아 이미 목표 상태면 아무것도 쓰지 않는다(`TodoToggle.shouldToggle`).
 /// 바뀐 할 일은 코어가 미전송으로 표시하므로, 앱이 다음에 앞으로 올 때 서버로 올라간다(위젯에는 동기화가 없다).
 ///
 /// 이 파일은 위젯 타깃에만 둔다. 앱 타깃에도 있으면 시스템이 앱 프로세스에서 실행할 수 있고,
@@ -18,22 +19,29 @@ struct ToggleTodoIntent: AppIntent {
 
   /// 할 일 id(`UUID` 문자열). `UUID`는 인텐트 매개변수로 쓸 수 없어 글자로 받는다.
   @Parameter(title: "할 일") var todoID: String
+  /// 누른 뒤에 되어야 하는 상태(위젯 줄에서는 `!row.isDone`).
+  @Parameter(title: "완료 여부") var isDone: Bool
 
   init() {}
 
-  init(todoID: UUID) {
+  init(todoID: UUID, isDone: Bool) {
     self.todoID = todoID.uuidString
+    self.isDone = isDone
   }
 
   func perform() async throws -> some IntentResult {
+    // 어떻게 끝나든(오류, 이미 목표 상태, 잘못된 id) 위젯을 다시 그려 지금 상태를 보인다.
+    defer { WidgetCenter.shared.reloadTimelines(ofKind: TodayWidget.kind) }
     do {
       guard let id = UUID(uuidString: todoID) else { return .result() }
-      try await WidgetStore.service().toggleDone(id)
+      let (store, service) = try WidgetStore.open()
+      if TodoToggle.shouldToggle(id, to: isDone, in: try await store.fetchAll().todos) {
+        try await service.toggleDone(id)
+      }
     } catch {
-      // 다른 기기에서 지워졌거나 저장소를 못 여는 경우다. 던지지 않고 아래에서 위젯을 다시 그려 지금 상태를 보인다.
+      // 저장소를 못 여는 경우, 또는 읽은 뒤 다른 기기에서 지워진 경우다. 던지지 않는다.
       Self.logger.error("체크 전환 실패: \(todoID, privacy: .public) \(String(describing: error), privacy: .public)")
     }
-    WidgetCenter.shared.reloadTimelines(ofKind: TodayWidget.kind)
     return .result()
   }
 }

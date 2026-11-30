@@ -61,4 +61,40 @@ enum TodayTimeline {
   static func nextMidnight(after now: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
     calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(24 * 60 * 60)
   }
+
+  /// 타임라인에 넣을 항목 둘: 지금의 오늘 항목, 그리고 다음 자정에 바뀌어 보일 내일 항목.
+  /// WidgetKit은 갱신(`.after`)을 늦출 수 있다. 자정 항목이 있으면 갱신이 늦어도 날짜가 바뀐 시각에 어제 목록이 남지 않는다.
+  static func entries(
+    now: Date, today: TodayEntry.Content, tomorrow: TodayEntry.Content,
+    calendar: Calendar = Calendar(identifier: .gregorian)
+  ) -> [TodayEntry] {
+    [
+      TodayEntry(date: now, content: today),
+      TodayEntry(date: nextMidnight(after: now, calendar: calendar), content: tomorrow),
+    ]
+  }
+
+  /// 항목 둘이 보여 줄 날짜: 지금의 오늘과 다음 자정의 내일(같은 달력의 시간대 기준).
+  static func days(
+    now: Date, calendar: Calendar = Calendar(identifier: .gregorian)
+  ) -> (today: CalendarDate, tomorrow: CalendarDate) {
+    (
+      CalendarDate.today(in: calendar.timeZone, now: now),
+      CalendarDate.today(in: calendar.timeZone, now: nextMidnight(after: now, calendar: calendar))
+    )
+  }
+
+  /// 타임라인을 새로 받을 시각: 항목 둘이 다 지난 뒤인 그다음 자정.
+  static func reloadDate(after now: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+    nextMidnight(after: nextMidnight(after: now, calendar: calendar), calendar: calendar)
+  }
+}
+
+enum TodoToggle {
+  /// 체크 버튼이 정한 목표 상태(`target`)와 지금 저장된 상태(`todos`에서 찾은 살아 있는 할 일)가 다를 때만 `toggleDone`을 부른다.
+  /// 이미 목표 상태면 쓰지 않는다(두 번 눌렀거나 위젯 화면이 낡은 경우). 없거나 지워진 할 일도 쓰지 않는다.
+  static func shouldToggle(_ id: UUID, to target: Bool, in todos: [Todo]) -> Bool {
+    guard let todo = todos.first(where: { $0.id == id && $0.deletedAt == nil }) else { return false }
+    return todo.isDone != target
+  }
 }

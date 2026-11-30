@@ -8,7 +8,8 @@ typealias TodoCategory = ThinkTodoCore.Category
 
 /// 앱이 쓰는 저장소, 서비스, 서버 연결을 한 번 조립해 들고 있는다.
 ///
-/// `store`와 `service`는 앱이 도는 동안 하나다(`SwiftDataStore`는 같은 파일을 인스턴스 둘이 열지 않는다는 전제다).
+/// `store`와 `service`는 앱 프로세스 안에서 하나다. iOS에서는 위젯 확장이 같은 파일을 자기 프로세스에서 따로
+/// `SwiftDataStore`로 열어 쓴다(그 쓰기가 앱의 다음 읽기에 보이는지는 한 프로세스 안 두 인스턴스로만 확인했다).
 /// 서버 주소가 바뀌면 `auth`와 `sync`만 한 쌍으로 새로 만든다. 그래서 `SyncEngine`을 붙잡고 있는 쪽(A4의
 /// `SyncScheduler`)은 인스턴스를 저장하지 말고 쓸 때마다 `sync`를 읽어야 한다.
 @MainActor @Observable
