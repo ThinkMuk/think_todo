@@ -43,7 +43,8 @@ public class SyncService {
 	 * 한 트랜잭션에서 레코드를 하나씩 병합한다. 시작할 때 권고 잠금을 잡아서 push끼리 직렬화한다.
 	 * 처리 순서는 categories → todos → routines → routineSkips이고, 각 배열 안에서는 보낸 순서다.
 	 */
-	@Transactional
+	// READ COMMITTED여야 잠금을 기다린 뒤의 find가 앞 push가 커밋한 결과를 본다(REPEATABLE READ면 스냅샷이 대기 전에 잡혀 직렬화 오류가 난다)
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public PushResponse push(ChangeSet changes) {
 		repository.lockPush();
 		List<Result> results = new ArrayList<>();

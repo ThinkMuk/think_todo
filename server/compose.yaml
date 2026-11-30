@@ -28,7 +28,7 @@ services:
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   db-data:

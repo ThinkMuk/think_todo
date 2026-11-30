@@ -43,7 +43,7 @@ public final class SyncFormats {
 		catch (DateTimeParseException e) {
 			throw new IllegalArgumentException("timestamp value", e);
 		}
-		if (!formatTimestamp(instant).equals(text)) {
+		if (!formatTimestamp(instant).equals(text) || isYearZero(text)) {
 			throw new IllegalArgumentException("timestamp value");
 		}
 		return instant;
@@ -61,10 +61,18 @@ public final class SyncFormats {
 		catch (DateTimeParseException e) {
 			throw new IllegalArgumentException("date value", e);
 		}
-		if (!date.toString().equals(text)) {
+		if (!date.toString().equals(text) || isYearZero(text)) {
 			throw new IllegalArgumentException("date value");
 		}
 		return date;
+	}
+
+	/**
+	 * 계약 1장: 연도는 0001~9999. 모양 검사가 네 자리라서 9999는 이미 넘지 못하고, 0000만 따로 거른다.
+	 * PostgreSQL은 0000년을 기원전 1년으로 저장해서 돌려줄 때 문자열이 달라진다.
+	 */
+	private static boolean isYearZero(String text) {
+		return text.startsWith("0000");
 	}
 
 	/** 소문자 UUID만 받는다. */

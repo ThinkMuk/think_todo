@@ -24,8 +24,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 class SyncPushTest extends SyncTestBase {
 
@@ -34,6 +36,9 @@ class SyncPushTest extends SyncTestBase {
 
 	@Autowired
 	private DataSource dataSource;
+
+	@Autowired
+	private ObjectMapper objectMapper;
 
 	// --- 병합 ---
 
@@ -336,6 +341,68 @@ class SyncPushTest extends SyncTestBase {
 		assertThat(totalRecords()).isEqualTo(1);
 	}
 
+	/** 자리표시자. Jackson은 짝 없는 서로게이트를 직렬화하지 못해서, 직렬화한 본문에서 이스케이프 문자열로 바꿔 끼운다. */
+	private static final String TEXT_PLACEHOLDER = "@@TEXT@@";
+
+	/** 본문을 만들고 {@code field}의 값만 JSON 이스케이프 원문({@code escaped}, 예: {@code \\uD800})으로 바꿔 보낸다. */
+	private ResponseSpec pushWithEscapedText(String arrayKey, String field, String escaped) {
+		Changes changes = changes();
+		switch (arrayKey) {
+			case "categories" -> changes.categories(with(category(id(1), T1), field, TEXT_PLACEHOLDER));
+			case "todos" -> changes.todos(with(todo(id(1), T1), field, TEXT_PLACEHOLDER));
+			case "routines" -> changes.routines(with(routine(id(1), T1), field, TEXT_PLACEHOLDER));
+			default -> throw new IllegalArgumentException(arrayKey);
+		}
+		return pushRaw(objectMapper.writeValueAsString(changes.body()).replace(TEXT_PLACEHOLDER, escaped));
+	}
+
+	@ParameterizedTest(name = "{0}.{1} = {2}")
+	@MethodSource("unpairedSurrogates")
+	void unpairedSurrogateReturns400AndChangesNothing(String arrayKey, String field, String escaped) {
+		JsonNode body = pushWithEscapedText(arrayKey, field, escaped)
+				.expectStatus().isBadRequest()
+				.expectBody(JsonNode.class).returnResult().getResponseBody();
+
+		assertThat(keys(body)).containsExactly("error");
+		assertThat(error(body)).startsWith("changes." + arrayKey + "[0]." + field);
+		assertThat(totalRecords()).isZero();
+	}
+
+	@Test
+	void pairedSurrogateEscapesAreAccepted() {
+		pushWithEscapedText("todos", "memo", "\\uD83D\\uDE00").expectStatus().isOk();
+		pushWithEscapedText("categories", "name", "\\uD83D\\uDE00x").expectStatus().isOk();
+
+		JsonNode changes = pull("").get("changes");
+		assertThat(changes.get("todos").get(0).get("memo").stringValue()).isEqualTo("😀");
+		assertThat(changes.get("categories").get(0).get("name").stringValue()).isEqualTo("😀x");
+	}
+
+	/** (배열 키, 문자열 필드, JSON 이스케이프 원문). 앞 절반만 남은 high, 뒤 절반만 남은 low, 순서가 뒤집힌 쌍 등. */
+	static Stream<Arguments> unpairedSurrogates() {
+		List<String[]> fields = List.of(
+				new String[] { "categories", "name" },
+				new String[] { "todos", "title" },
+				new String[] { "todos", "memo" },
+				new String[] { "routines", "title" },
+				new String[] { "routines", "memo" });
+		List<String> texts = List.of(
+				"\\uD800",
+				"\\uDC00",
+				"a\\uD83D",
+				"\\uDE00b",
+				"\\uD83Dx",
+				"\\uDE00\\uD83D",
+				"\\uD83D\\uD83D\\uDE00");
+		List<Arguments> cases = new ArrayList<>();
+		for (String[] field : fields) {
+			for (String text : texts) {
+				cases.add(Arguments.of(field[0], field[1], text));
+			}
+		}
+		return cases.stream();
+	}
+
 	@Test
 	void over500RecordsReturns400() {
 		Changes tooMany = changes();
@@ -494,6 +561,9 @@ class SyncPushTest extends SyncTestBase {
 		cases.add(bad("todo date compact", "todos", with(todo, "date", "20261201")));
 		cases.add(bad("todo date null", "todos", with(todo, "date", null)));
 		cases.add(bad("todo date missing", "todos", without(todo, "date")));
+		cases.add(bad("todo date year 0000", "todos", with(todo, "date", "0000-12-01")));
+		cases.add(bad("todo doneAt year 0000", "todos",
+				with(with(todo, "isDone", true), "doneAt", "0000-11-30T05:04:51.349Z")));
 		cases.add(bad("todo title empty", "todos", with(todo, "title", "")));
 		cases.add(bad("todo title 201 chars", "todos", with(todo, "title", "t".repeat(201))));
 		cases.add(bad("todo title null", "todos", with(todo, "title", null)));
@@ -538,6 +608,7 @@ class SyncPushTest extends SyncTestBase {
 		cases.add(bad("routine startDate impossible", "routines", with(routine, "startDate", "2026-02-29")));
 		cases.add(bad("routine startDate null", "routines", with(routine, "startDate", null)));
 		cases.add(bad("routine startDate missing", "routines", without(routine, "startDate")));
+		cases.add(bad("routine startDate year 0000", "routines", with(routine, "startDate", "0000-12-01")));
 		cases.add(bad("routine isActive string", "routines", with(routine, "isActive", "true")));
 		cases.add(bad("routine isActive null", "routines", with(routine, "isActive", null)));
 		cases.add(bad("routine isActive missing", "routines", without(routine, "isActive")));
@@ -550,6 +621,7 @@ class SyncPushTest extends SyncTestBase {
 		cases.add(bad("skip date impossible", "routineSkips", with(skip, "date", "2026-04-31")));
 		cases.add(bad("skip date null", "routineSkips", with(skip, "date", null)));
 		cases.add(bad("skip date missing", "routineSkips", without(skip, "date")));
+		cases.add(bad("skip date year 0000", "routineSkips", with(skip, "date", "0000-12-01")));
 		return cases.stream();
 	}
 
@@ -581,6 +653,10 @@ class SyncPushTest extends SyncTestBase {
 		cases.add(bad(type + "deletedAt bad format", arrayKey, with(valid, "deletedAt", "2026-11-30T05:04:51Z")));
 		cases.add(bad(type + "deletedAt number", arrayKey, with(valid, "deletedAt", 0)));
 		cases.add(bad(type + "deletedAt missing", arrayKey, without(valid, "deletedAt")));
+		// 계약 1장: 연도는 0001~9999. 0000은 PostgreSQL이 기원전 1년으로 저장해서 돌려줄 때 값이 달라진다
+		cases.add(bad(type + "createdAt year 0000", arrayKey, with(valid, "createdAt", "0000-11-30T05:04:51.349Z")));
+		cases.add(bad(type + "updatedAt year 0000", arrayKey, with(valid, "updatedAt", "0000-11-30T05:04:51.349Z")));
+		cases.add(bad(type + "deletedAt year 0000", arrayKey, with(valid, "deletedAt", "0000-11-30T05:04:51.349Z")));
 		return cases;
 	}
 

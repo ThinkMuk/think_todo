@@ -213,7 +213,7 @@ final class PushRequestParser {
 			if (text.isEmpty() || text.length() > maxLength) {
 				throw invalid(key, "must be 1.." + maxLength + " characters");
 			}
-			rejectNul(key, text);
+			rejectUnstorableChars(key, text);
 			return text;
 		}
 
@@ -227,14 +227,26 @@ final class PushRequestParser {
 				throw invalid(key, "must be a string or null");
 			}
 			String text = value.stringValue();
-			rejectNul(key, text);
+			rejectUnstorableChars(key, text);
 			return text;
 		}
 
-		/** PostgreSQL text는 NUL 문자를 저장하지 못한다. 저장 단계에서 500으로 터지지 않게 여기서 거절한다. */
-		private void rejectNul(String key, String text) {
-			if (text.indexOf('\u0000') >= 0) {
-				throw invalid(key, "must not contain NUL characters");
+		/**
+		 * 계약 1장: NUL과 짝 없는 서로게이트는 거절한다. PostgreSQL text는 NUL을 저장하지 못하고(저장 단계에서 500),
+		 * 짝 없는 서로게이트는 UTF-8로 인코딩될 때 '?'로 바뀌어 받은 값을 그대로 돌려주지 못한다.
+		 */
+		private void rejectUnstorableChars(String key, String text) {
+			for (int i = 0; i < text.length(); i++) {
+				char c = text.charAt(i);
+				if (c == '\u0000') {
+					throw invalid(key, "must not contain NUL characters");
+				}
+				if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+					i++;
+				}
+				else if (Character.isSurrogate(c)) {
+					throw invalid(key, "must not contain unpaired surrogates");
+				}
 			}
 		}
 

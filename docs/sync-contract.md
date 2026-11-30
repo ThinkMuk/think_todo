@@ -14,6 +14,10 @@
 | sortOrder | 정수. 작은 값이 위                                                    | `0`                                    |
 | 없음      | JSON `null`. 키는 생략하지 않는다                                     | `"memo": null`                         |
 
+- 문자열 길이는 UTF-16 코드 유닛으로 센다(Swift `utf16.count`, Java `String.length()`). 기기는 앞뒤 공백을 지운 뒤 세어서 보내고, 서버는 받은 문자열을 그대로 센다.
+- 문자열에는 NUL(U+0000)과 짝 없는 서로게이트를 넣지 않는다. 서버는 거절한다.
+- 시각과 달력 날짜의 연도는 0001~9999.
+
 기기는 `updatedAt`을 밀리초로 잘라서 저장한다. 서버는 받은 문자열 값을 그대로 저장하고 그대로 돌려준다(재포맷으로 값이 달라지면 안 된다).
 
 ## 2. 레코드
@@ -81,6 +85,7 @@ RoutineSkip  routineId:id, date:달력 날짜
 
 - 액세스 토큰: JWT(HS256, 비밀키 환경 변수 `JWT_SECRET`), 수명 15분.
 - 리프레시 토큰: 무작위 256비트 문자열, 수명 60일, 서버에는 SHA-256 해시만 저장.
+- 회전에 유예 구간은 없다. 리프레시 응답이 유실되면 기기는 다시 로그인한다(1인용이라 감수한다).
 
 ### POST /sync/push
 
@@ -110,15 +115,15 @@ RoutineSkip  routineId:id, date:달력 날짜
 ```
 
 - `type`은 `category` | `todo` | `routine` | `routineSkip`.
-- `results`는 보낸 레코드마다 하나씩, 보낸 순서대로.
+- `results`는 보낸 레코드마다 하나씩. 순서는 종류 고정(categories → todos → routines → routineSkips), 같은 종류 안에서는 보낸 순서. 기기는 순서에 기대지 말고 `(type, id)`로 대응시킨다.
 - `rejected`에는 IGNORED된 레코드의 서버 쪽 현재 상태가 들어간다. 기기는 이것을 4장 규칙으로 로컬에 병합한다.
 - `serverSeq`는 이 요청을 처리한 뒤 서버의 최신 변경 번호.
-- 형식이 틀린 레코드가 하나라도 있으면 전체를 400으로 거절하고 아무것도 저장하지 않는다. 본문 `{ "error": string }`.
+- 형식이 틀린 레코드가 하나라도 있으면 전체를 400으로 거절하고 아무것도 저장하지 않는다. 본문 `{ "error": string }`. 값이 `null`인 필드의 키를 생략한 것도 형식 오류다. 모르는 키는 무시한다.
 - 서버는 push 전체를 한 트랜잭션에서 처리하고, 트랜잭션 수준 권고 잠금(advisory lock) 하나로 push끼리 직렬화한다. 변경 번호 순서와 커밋 순서가 어긋나 pull이 변경을 놓치는 일을 막기 위해서다.
 
 ### GET /sync/pull?since={seq}&limit={n}
 
-- `since` 기본 0, `limit` 기본 500(최대 1000).
+- `since` 기본 0, `limit` 기본 500(최대 1000, 넘으면 1000으로 줄인다). `since < 0`, `limit < 1`, 숫자가 아닌 값은 400.
 - `serverSeq > since`인 레코드를 `serverSeq` 오름차순으로 최대 `limit`개.
 
 응답 200

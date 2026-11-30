@@ -173,6 +173,33 @@ class JsonFormatTest extends SyncTestBase {
 	}
 
 	@Test
+	void yearBoundariesOfTheContractRoundTripUnchanged() {
+		// 계약 1장: 시각과 달력 날짜의 연도는 0001~9999. 양 끝 값이 거절되지도, 저장 중에 바뀌지도 않아야 한다
+		String earliest = "0001-01-01T00:00:00.000Z";
+		String latest = "9999-12-31T23:59:59.999Z";
+		push(changes()
+				.todos(with(with(todo(id(1), earliest), "createdAt", earliest), "date", "0001-01-01"),
+						with(with(todo(id(2), latest), "deletedAt", latest), "date", "9999-12-31"))
+				.routines(with(routine(id(3), latest), "startDate", "9999-12-31"))
+				.routineSkips(with(routineSkip(id(4), earliest), "date", "0001-01-01")));
+
+		JsonNode changes = pull("").get("changes");
+
+		JsonNode first = changes.get("todos").get(0);
+		assertThat(first.get("createdAt").stringValue()).isEqualTo(earliest);
+		assertThat(first.get("updatedAt").stringValue()).isEqualTo(earliest);
+		assertThat(first.get("date").stringValue()).isEqualTo("0001-01-01");
+		JsonNode second = changes.get("todos").get(1);
+		assertThat(second.get("updatedAt").stringValue()).isEqualTo(latest);
+		assertThat(second.get("deletedAt").stringValue()).isEqualTo(latest);
+		assertThat(second.get("date").stringValue()).isEqualTo("9999-12-31");
+		assertThat(changes.get("routines").get(0).get("startDate").stringValue()).isEqualTo("9999-12-31");
+		JsonNode skip = changes.get("routineSkips").get(0);
+		assertThat(skip.get("updatedAt").stringValue()).isEqualTo(earliest);
+		assertThat(skip.get("date").stringValue()).isEqualTo("0001-01-01");
+	}
+
+	@Test
 	void booleansAndIntegersKeepTheirJsonTypes() {
 		push(changes()
 				.todos(with(with(with(todo(id(1), T1), "isDone", true), "doneAt", T1), "sortOrder", -3))

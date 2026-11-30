@@ -78,3 +78,16 @@
 - S3: `AuthControllerTest`의 보호 경로를 `/api/v1/unmapped`로 바꿨다(pull 컨트롤러가 생겨서).
 - C5: `AuthClient`의 `baseURL`은 서버 원점(`https://host`)이고 `/api/v1`은 클라이언트가 붙인다(A1에서 `/api/v1`까지 넣으면 경로가 겹친다). `URLSessionTransport`가 공개로 들어 있다(테스트 없음). 선제 리프레시 없음(`accessExpiresAt` 미사용), `logout`은 로컬 토큰만 지운다.
 - C5: 코어 리뷰에서 확인할 것 — 리프레시 성공 후 재시도가 또 401이면 `.unauthorized`를 던지되 토큰은 유지(`isLoggedIn`이 true로 남음), 리프레시가 5xx·전송 실패면 토큰 유지, `sessionEpoch`(리프레시 중 로그아웃·재로그인 결과 버림)에 테스트 없음.
+
+## 체크포인트: 묶음 1 리뷰 단계 (컴팩션 후 복구용)
+
+- HEAD `47b09c8`(C5). 구현 S1~S3, C1~C5, M1 모두 커밋됨. 서버 287개, 코어 180개 통과.
+- 서버 리뷰 완료: Critical 0 / Important 4 / Minor 16. 리뷰 문서는 세션 scratchpad의 `server-review.md`, 코어는 `core-review.md`(작성 중).
+- 서버 수정 진행 중(`sonnet-coder`, `server/`만): I2 pull 격리 수준 고정 테스트, M1 push `READ_COMMITTED` 명시, M3 포트 `127.0.0.1` 바인딩, M7 짝 없는 서로게이트 거절, M8 연도 0000 거절, M9 미사용 test 스타터 제거, M11 동시 refresh 테스트.
+- 계약 문서 명확화(총괄이 직접, 미커밋): 길이 단위 UTF-16, NUL·짝 없는 서로게이트 금지, 연도 0001~9999, results 순서, null 키 생략은 형식 오류, refresh 유예 없음, pull 파라미터 범위.
+- Ruling: I1(로그인 시도 제한)은 S4(Caddy `rate_limit` 또는 서버 카운터)로 미룬다 — 서버가 아직 공개되지 않았고 묶음 1 범위 밖 — 공개 배포 전에 빠지면 무차별 대입에 노출.
+- Ruling: K1(레코드 하나의 400이 동기화 전체를 멈춤)은 계약 구조를 바꾸지 않고 클라이언트 검증을 서버와 맞추는 것(NUL·서로게이트 거절)으로 막는다 — 계약 구조 변경은 상위 세션 승인 사안 — 검증이 어긋나는 새 경우가 생기면 다시 멈춘다. 남은 문제로 보고.
+- Ruling: K2(서버 DB 복원 시 since 역전), M2(재사용 탐지), M5(요청 크기 상한), M10(Dockerfile), M12(서버 `DeterministicIds` 미사용)는 고치지 않고 남은 문제로 보고 — S4 배포 구성에서 다룰 성격.
+- 남은 순서: 서버 수정 재실행·diff 재확인·커밋 → 코어 리뷰 지적 수정(클라이언트 NUL·서로게이트 검증 포함)·재확인·커밋 → `ai-workflow.md` 03·04, `thoughts.md` 15번~ → 최종 재실행·보고. 묶음 2는 시작하지 않는다.
+- 서버 리뷰 수정 완료: I2, M1, M3, M7, M8, M9, M11. 서버 342개 통과(총괄 재실행). diff 재확인(`sonnet-coder`) 결과 Critical·Important 0, 계약 문구 1건(길이의 공백 처리)만 고침.
+

@@ -1,9 +1,14 @@
 package com.thinktodo.auth;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -11,8 +16,16 @@ import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeoutException;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
@@ -32,6 +45,9 @@ class AuthControllerTest extends IntegrationTestBase {
 
 	/** 컨트롤러가 없는 보호 경로. 인증이 라우팅보다 앞이라는 것을 확인하는 데 쓴다. */
 	private static final String PROTECTED_PATH = "/api/v1/unmapped";
+
+	@Autowired
+	private DataSource dataSource;
 
 	private ResponseSpec postJson(String path, Object body) {
 		return client.post().uri(path)
@@ -193,6 +209,51 @@ class AuthControllerTest extends IntegrationTestBase {
 		// 새 토큰은 다시 쓸 수 있다
 		Map<String, String> third = refresh(second.get("refreshToken"));
 		assertThat(third.get("refreshToken")).isNotEqualTo(second.get("refreshToken"));
+	}
+
+	@Test
+	void concurrentRefreshWithTheSameTokenSucceedsExactlyOnce() throws Exception {
+		String refreshToken = login().get("refreshToken");
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try (Connection holder = dataSource.getConnection()) {
+			holder.setAutoCommit(false);
+			try (Statement statement = holder.createStatement()) {
+				// 토큰 행을 쥐어서 두 요청이 모두 delete에서 멈추게 한다. 정말로 겹친 두 요청 중 하나만 이겨야 한다.
+				// (select 후 delete로 바꾸면 둘 다 select를 통과하므로, 풀린 뒤 둘 다 200이 되어 이 테스트가 잡는다)
+				statement.execute("select 1 from refresh_tokens for update");
+			}
+			Callable<Integer> refreshStatus = () -> refreshRequest(refreshToken).returnResult().getStatus().value();
+			Future<Integer> first = executor.submit(refreshStatus);
+			Future<Integer> second = executor.submit(refreshStatus);
+
+			assertThat(waitingDeletes()).as("두 refresh가 모두 행 잠금에서 대기 중").isEqualTo(2);
+			assertThatThrownBy(() -> first.get(200, MILLISECONDS)).isInstanceOf(TimeoutException.class);
+			assertThatThrownBy(() -> second.get(200, MILLISECONDS)).isInstanceOf(TimeoutException.class);
+
+			holder.commit();
+			assertThat(List.of(first.get(10, SECONDS), second.get(10, SECONDS))).containsExactlyInAnyOrder(200, 401);
+		}
+		finally {
+			executor.shutdownNow();
+		}
+
+		// 이긴 요청이 새 토큰 하나를 남기고, 진 요청은 아무것도 남기지 않는다
+		assertThat(jdbc.sql("select count(*) from refresh_tokens").query(Long.class).single()).isEqualTo(1L);
+	}
+
+	/** 행 잠금을 기다리는 refresh_tokens delete 문의 수. 요청 스레드가 잠금에 도달할 때까지 최대 5초 기다린다. */
+	private long waitingDeletes() throws InterruptedException {
+		long waiting = 0;
+		for (int i = 0; i < 100 && waiting < 2; i++) {
+			waiting = jdbc.sql("""
+					select count(*) from pg_stat_activity
+					where wait_event_type = 'Lock' and query like 'delete from refresh_tokens%'
+					""").query(Long.class).single();
+			if (waiting < 2) {
+				Thread.sleep(50);
+			}
+		}
+		return waiting;
 	}
 
 	@Test
