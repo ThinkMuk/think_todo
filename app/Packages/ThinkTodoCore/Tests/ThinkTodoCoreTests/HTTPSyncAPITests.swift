@@ -5,9 +5,8 @@ import Testing
 
 private let baseURL = URL(string: "https://todo.test")!
 
-private let tokens = Tokens(
-  accessToken: "test-access-1", refreshToken: "test-refresh-1",
-  accessExpiresAt: Date(timeIntervalSince1970: 1_796_015_991.349))
+/// 명백한 가짜 키. 진짜 키 형식을 따르지 않는다.
+private let testKey = "test-key-not-a-real-secret"
 
 private let todoID = UUID(uuidString: "3F2B8C1E-5A4D-4E6F-9B7A-1C2D3E4F5A6B")!
 private let categoryID = UUID(uuidString: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE")!
@@ -17,8 +16,7 @@ private let instant = Date(timeIntervalSince1970: 1_796_015_091.349)
 
 private func makeAPI(_ replies: [ScriptedTransport.Reply]) -> (api: HTTPSyncAPI, transport: ScriptedTransport) {
   let transport = ScriptedTransport(replies)
-  let auth = AuthClient(baseURL: baseURL, transport: transport, tokens: InMemoryTokenStore(tokens))
-  return (HTTPSyncAPI(baseURL: baseURL, auth: auth), transport)
+  return (HTTPSyncAPI(baseURL: baseURL, apiKey: testKey, transport: transport), transport)
 }
 
 private func sampleTodo() -> Todo {
@@ -67,7 +65,7 @@ private func jsonObject(_ data: Data?) throws -> [String: Any] {
     #expect(requests.count == 1)
     #expect(request.httpMethod == "POST")
     #expect(request.url?.path == "/api/v1/sync/push")
-    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-access-1")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(testKey)")
     #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json; charset=utf-8")
 
     let body = try jsonObject(request.httpBody)
@@ -163,7 +161,7 @@ private func jsonObject(_ data: Data?) throws -> [String: Any] {
     #expect(request.url?.path == "/api/v1/sync/pull")
     #expect(request.url?.query == "since=7&limit=500")
     #expect(request.httpBody == nil)
-    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-access-1")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(testKey)")
 
     #expect(result.changes.todos == [sampleTodo()])
     #expect(result.changes.categories.isEmpty)
@@ -194,11 +192,12 @@ private func jsonObject(_ data: Data?) throws -> [String: Any] {
       let (pushAPI, _) = makeAPI([.failure(error)])
       await #expect(throws: APIError.offline) { try await pushAPI.push(ChangeSet(todos: [sampleTodo()])) }
     }
+  }
 
-    // 로그인도 마찬가지다.
-    let transport = ScriptedTransport([.failure(URLError(.notConnectedToInternet))])
-    let auth = AuthClient(baseURL: baseURL, transport: transport, tokens: InMemoryTokenStore())
-    await #expect(throws: APIError.offline) { try await auth.login(username: "test-user", password: "test-password") }
+  @Test func cancellationIsPassedThroughNotMappedToOffline() async throws {
+    let (api, _) = makeAPI([.failure(CancellationError())])
+
+    await #expect(throws: CancellationError.self) { try await api.pull(since: 0, limit: 500) }
   }
 
   @Test func serverErrorMapsToServerStatus() async throws {
@@ -207,10 +206,76 @@ private func jsonObject(_ data: Data?) throws -> [String: Any] {
     await #expect(throws: APIError.server(status: 500)) { try await api.pull(since: 0, limit: 500) }
   }
 
-  @Test func unauthorizedAfterFailedRefreshThrowsUnauthorized() async throws {
-    let (api, transport) = makeAPI([.response(status: 401), .response(status: 401)])
+  // MARK: - 키
 
-    await #expect(throws: APIError.unauthorized) { try await api.pull(since: 0, limit: 500) }
-    #expect(await transport.requests.map { $0.url?.path } == ["/api/v1/sync/pull", "/api/v1/auth/refresh"])
+  @Test func sendsTheKeyAsBearerHeader() async throws {
+    let pullPage = #"{"changes":{"categories":[],"todos":[],"routines":[],"routineSkips":[]},"nextSeq":0,"hasMore":false}"#
+    let (pullAPI, pullTransport) = makeAPI([.response(status: 200, body: pullPage)])
+    let (pushAPI, pushTransport) = makeAPI([.response(status: 200, body: #"{"results":[],"rejected":[],"serverSeq":0}"#)])
+
+    _ = try await pullAPI.pull(since: 0, limit: 500)
+    _ = try await pushAPI.push(ChangeSet(todos: [sampleTodo()]))
+
+    for transport in [pullTransport, pushTransport] {
+      let requests = await transport.requests
+      let request = try #require(requests.first)
+      #expect(requests.count == 1)
+      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-key-not-a-real-secret")
+      // 키는 헤더에만 있다. URL이나 본문에는 없다.
+      #expect(request.url?.absoluteString.contains(testKey) == false)
+      #expect(String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains(testKey) == false)
+    }
+  }
+
+  @Test func unauthorizedIsThrownWithoutRetry() async throws {
+    // 401 하나만 준비한다. 다시 보내면 준비한 응답이 없어 `.offline`으로 바뀌므로, 요청 수도 따로 단언한다.
+    let (pullAPI, pullTransport) = makeAPI([.response(status: 401)])
+    await #expect(throws: APIError.unauthorized) { try await pullAPI.pull(since: 0, limit: 500) }
+    #expect(await pullTransport.requests.map { $0.url?.path } == ["/api/v1/sync/pull"])
+
+    let (pushAPI, pushTransport) = makeAPI([.response(status: 401)])
+    await #expect(throws: APIError.unauthorized) { try await pushAPI.push(ChangeSet(todos: [sampleTodo()])) }
+    #expect(await pushTransport.requests.map { $0.url?.path } == ["/api/v1/sync/push"])
+  }
+
+  @Test func aServerThatChecksTheKeyAcceptsTheRightKeyAndRejectsAWrongOne() async throws {
+    let backend = KeyCheckingBackend(expectedKey: testKey)
+    let right = HTTPSyncAPI(baseURL: baseURL, apiKey: testKey, transport: backend)
+    let wrong = HTTPSyncAPI(baseURL: baseURL, apiKey: "test-key-not-the-expected-one", transport: backend)
+
+    let page = try await right.pull(since: 0, limit: 500)
+    #expect(page.changes.isEmpty)
+    _ = try await right.push(ChangeSet())
+
+    await #expect(throws: APIError.unauthorized) { try await wrong.pull(since: 0, limit: 500) }
+    await #expect(throws: APIError.unauthorized) { try await wrong.push(ChangeSet()) }
+    // 틀린 키는 요청 한 번에 끝난다: 맞는 키로 2회 + 틀린 키로 2회.
+    #expect(await backend.requests.count == 4)
+  }
+
+  @Test func theKeyIsNeverPartOfTheClientsOwnDescription() {
+    let (api, _) = makeAPI([])
+    var dumped = ""
+    dump(api, to: &dumped)
+    #expect(!String(describing: api).contains(testKey))
+    #expect(!String(reflecting: api).contains(testKey))
+    #expect(!dumped.contains(testKey))
+  }
+
+  @Test func theKeyIsNeverPartOfAnError() async throws {
+    let replies: [ScriptedTransport.Reply] = [
+      .response(status: 401), .response(status: 500), .failure(URLError(.timedOut)),
+    ]
+    for reply in replies {
+      let (api, _) = makeAPI([reply])
+      do {
+        _ = try await api.pull(since: 0, limit: 500)
+        Issue.record("실패해야 한다")
+      } catch {
+        #expect(!String(describing: error).contains(testKey))
+        #expect(!String(reflecting: error).contains(testKey))
+        #expect(!error.localizedDescription.contains(testKey))
+      }
+    }
   }
 }

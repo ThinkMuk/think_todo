@@ -53,4 +53,11 @@ enum APIRoute {
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     return request
   }
+
+  /// 서버 키를 `Authorization: Bearer <키>`로 붙인 요청을 돌려준다. 키는 헤더에만 싣고 URL이나 본문에 넣지 않는다.
+  static func bearer(_ request: URLRequest, apiKey: String) -> URLRequest {
+    var signed = request
+    signed.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    return signed
+  }
 }

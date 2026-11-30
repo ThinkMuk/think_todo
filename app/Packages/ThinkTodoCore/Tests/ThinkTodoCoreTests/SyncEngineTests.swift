@@ -368,7 +368,7 @@ private final class InterruptibleStore: LocalStore {
     await server.failNextPush(APIError.unauthorized)
     #expect(await a.sync() == .unauthorized)
 
-    // 로컬 데이터는 그대로이고 미전송도 남는다. 다시 로그인한 뒤의 동기화에서 올라간다.
+    // 로컬 데이터는 그대로이고 미전송도 남는다. 키가 다시 받아들여진 뒤의 동기화에서 올라간다.
     #expect(await a.all() == before)
     #expect(await a.pending().todos.map(\.id) == [todo.id])
     #expect(await a.sync() == .synced)
@@ -726,7 +726,7 @@ private final class InterruptibleStore: LocalStore {
     await a.sync()
     #expect(await server.serverSeq == 1)
 
-    // 기기 B의 pull이 서버 응답을 받아 오는 중에 위치를 되돌린다(로그아웃, 주소 변경).
+    // 기기 B의 pull이 서버 응답을 받아 오는 중에 위치를 되돌린다(키 변경, 주소 변경).
     let store = InMemoryStore()
     let entered = Gate()
     let release = Gate()
