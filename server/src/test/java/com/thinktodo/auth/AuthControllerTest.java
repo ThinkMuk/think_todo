@@ -30,8 +30,8 @@ class AuthControllerTest extends IntegrationTestBase {
 	private static final ParameterizedTypeReference<Map<String, String>> STRING_MAP = new ParameterizedTypeReference<>() {
 	};
 
-	/** 아직 컨트롤러가 없는 보호 경로(S3). 인증이 라우팅보다 앞이라는 것을 확인하는 데 쓴다. */
-	private static final String PROTECTED_PATH = "/api/v1/sync/pull";
+	/** 컨트롤러가 없는 보호 경로. 인증이 라우팅보다 앞이라는 것을 확인하는 데 쓴다. */
+	private static final String PROTECTED_PATH = "/api/v1/unmapped";
 
 	private ResponseSpec postJson(String path, Object body) {
 		return client.post().uri(path)

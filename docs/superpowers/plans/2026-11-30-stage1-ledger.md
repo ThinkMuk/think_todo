@@ -45,11 +45,11 @@
 | P0   | 완료 | 첫 커밋. `.xcodeproj`는 생성물이라 git에서 제외                                        |
 | S1   | 완료 | `974b9f9`. 총괄 재실행 11개 통과(스킵 0)                                               |
 | S2   | 완료 | `ad742db`. 총괄 재실행 38개 통과(스킵 0)                                               |
-| S3   | 진행 |                                                                                        |
+| S3 | 완료 | 총괄 재실행 287개 통과(스킵 0). 서버 묶음 리뷰 진행 |
 | C1   | 완료 | `468c244`. 총괄 재실행 32개 통과. Persistence 타깃은 빈 타깃이 빌드를 깨서 C3에서 추가 |
 | C2   | 완료 | `c863e59`. 총괄 재실행 61개 통과                                                       |
 | C3 | 완료 | `138bba0`. 총괄 재실행 129개 통과(10개 스위트, 경고 0) |
-| C4 | 완료 | 총괄 재실행 157개 통과(경고 0) |
+| C4 | 완료 | `c0fef22`. 총괄 재실행 157개 통과(경고 0) |
 | C5 | 진행 | |
 | M1   | 완료 | `ce3e958`. `docs/todomate-firestore.md`. 미확인 항목은 문서 9장                        |
 
@@ -74,3 +74,5 @@
 - C3: 계획 밖 판단(코어 리뷰에서 확인할 것) — `saveLocal`이 삭제된 레코드를 되살리지 않고 `updatedAt`을 `max(들어온 값, 저장된 값+1ms)`로 올림, 제목 길이는 trim 후 `utf16.count`, `pending(limit:)` 순서는 `updatedAt`→종류→`id`, `TodoService` 쓰기는 `AsyncGate`로 직렬화, 읽기는 전부 `fetchAll()`.
 - C4: `APIError`는 `Sync/SyncAPI.swift`에 이미 있다(C5에서 다시 선언하지 않는다). `SyncEngine`은 `.unauthorized` 외 모든 오류를 `.offline`으로 돌려준다. 실행 중 `syncNow`는 진행 중인 실행에 합류한다(그 뒤 생긴 변경은 다음 동기화 몫 → C6 스케줄러가 추가 동기화를 예약해야 함).
 - C4: 코어 리뷰에서 확인할 것 — (a) pull 병합과 `lastPulledSeq` 저장이 원자적이지 않다(병합 멱등에 기댐), (b) 형식이 틀린 미전송 레코드가 있으면 push가 400→`.offline`으로 영원히 막힌다, (c) `concurrentSyncNowRunsOnce`가 300ms sleep에 의존, (d) FakeServer가 병합 표를 직접 구현(계약 4·5장과 대조).
+- S3: 요청 본문은 Jackson 자동 바인딩이 아니라 `JsonNode`로 직접 파싱·검증한다(`PushRequestParser`, `SyncFormats`). 문자열 길이는 UTF-16 단위(앱 `TodoService`와 같음), nullable 키가 빠지면 400, 모르는 키는 무시. pull의 `limit` > 1000은 1000으로 줄이고, `since < 0`·`limit < 1`·숫자 아님은 400. push 응답 `serverSeq`는 네 테이블 `server_seq` 최댓값.
+- S3: `AuthControllerTest`의 보호 경로를 `/api/v1/unmapped`로 바꿨다(pull 컨트롤러가 생겨서).
