@@ -183,3 +183,10 @@
 - S4: 운영 구성의 로컬 시험은 `-p ttprod-test` 별도 프로젝트로만 했다. 개발 스택 `think-todo`와 볼륨 `think-todo_db-data`는 건드리지 않았다.
 - 테스트 공백(기록만): `ToggleTodoIntent.perform` 자체, `onDataChanged`에서 알림 재예약으로 가는 배선, `SystemNotificationCenter`. `markPushed`의 읽고-쓰기 경합, 위젯에서 바꾼 것이 알림 내용에 늦게 반영되는 것, 위젯이 파일을 잡은 채 멈출 때의 0xdead10cc 위험도 리뷰에 나왔고 고치지 않았다.
 - 시뮬레이터 iPhone 17에 시험 흔적이 남아 있다: 할 일 "Widget check A", "Widget check B"(11-30), "Widget check C"(12-01), 홈 화면 위젯, 켜 둔 아침 알림.
+
+## 확인한 사실 (S4 Step 4 준비, 2026-12-01)
+
+- 비공개 저장소 `ThinkMuk/think_todo`를 만들고 `main`만 push했다(`12e8ace`). 화면 개편 브랜치는 올리지 않았다. push 전에 추적 파일과 전체 이력에서 키·토큰·bcrypt 해시 패턴을 검사했고 걸린 것이 없었다.
+- 저장소의 Actions를 꺼 두었다. `deploy.yml`이 `main` push마다 돌고 VM·Secrets가 없으면 deploy 잡이 실패하기 때문이다. VM과 Secrets를 준비한 뒤 저장소 Settings → Actions에서 다시 켠다.
+- 호스팅은 미정. 사용자가 무료 방식을 검토 중이다(후보: GCP e2-micro VM에 지금 구성 그대로 / Supabase DB + Cloud Run). 도메인은 무료 DDNS 이름으로 정했다.
+
