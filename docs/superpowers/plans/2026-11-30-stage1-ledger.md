@@ -90,4 +90,10 @@
 - Ruling: K2(서버 DB 복원 시 since 역전), M2(재사용 탐지), M5(요청 크기 상한), M10(Dockerfile), M12(서버 `DeterministicIds` 미사용)는 고치지 않고 남은 문제로 보고 — S4 배포 구성에서 다룰 성격.
 - 남은 순서: 서버 수정 재실행·diff 재확인·커밋 → 코어 리뷰 지적 수정(클라이언트 NUL·서로게이트 검증 포함)·재확인·커밋 → `ai-workflow.md` 03·04, `thoughts.md` 15번~ → 최종 재실행·보고. 묶음 2는 시작하지 않는다.
 - 서버 리뷰 수정 완료: I2, M1, M3, M7, M8, M9, M11. 서버 342개 통과(총괄 재실행). diff 재확인(`sonnet-coder`) 결과 Critical·Important 0, 계약 문구 1건(길이의 공백 처리)만 고침.
+- 서버 수정 커밋 `6df4379`. 코어 리뷰 완료: Critical 0 / Important 2 / Minor 12 (scratchpad `core-review.md`).
+- Ruling: 계약 6장에 7·8번(기기 사전 검증, push 400이면 pull 계속·결과로 드러냄)을 추가한다 — 리뷰 I2가 계약에 400 때 기기 동작이 없다고 짚음, API·병합 규칙은 그대로라 서버 영향 없음 — 틀리면 엔진 결과 타입을 다시 고친다.
+- Ruling: 코어 수정 범위는 I1(연도 범위 검증 + 손상 레코드 하나가 저장소 전체를 막지 않게), I2-1·2(NUL·Int32·연도 검증, 400 구분), M7, M8, M9(a), M10. 나쁜 레코드 배치 격리, 이미 저장된 나쁜 tombstone 정규화, M1(같은 ms 동률), M2(서비스·엔진 경합), M3·M4(401 뒤 앱 처리), M5, M6, M11, M12는 고치지 않고 남은 문제로 보고.
+- 코어 리뷰 수정 완료: I1, I2-1·2, M7, M8, M9(a), M10. 코어 204개 통과(총괄 재실행). diff 재확인 결과 Critical·Important 0, Minor 4(주입 시계 미검증, accept 검증 순서, refresh 400이 `.pushRejected`로 분류, 손상 레코드와 같은 id의 원격 레코드가 오면 pull 정지) — 고치지 않고 남은 문제로 보고. 계약 1장 sortOrder를 "32비트 정수"로 명시.
+- 추가된 public: `CalendarDate.isInContractRange`, `TodoServiceError`의 `invalidMemo`·`invalidSortOrder`·`invalidDate`·`invalidTimestamp`, `SyncEngine.Outcome.pushRejected`, `SwiftDataStore.unreadableRecordIDs()`.
+- `ai-workflow.md` 03·04, `thoughts.md` 15·16 작성. 묶음 1 종료. 묶음 2는 시작하지 않음.
 
