@@ -6,13 +6,15 @@
 - 비밀번호는 getpass로만 받는다. 파일·로그·예외 메시지에 남기지 않고, 서버가 되돌려 준 글에 섞여 있으면 *** 로 가린다.
   토큰도 저장하지 않는다(실행 중 메모리에만 둔다).
 - 레코드는 카테고리 -> 할 일 순서로 한 요청에 합계 500건 이하로 나눠 /api/v1/sync/push로 보낸다.
-- 같은 파일을 다시 올려도 서버가 전부 IGNORED로 답한다(계약 4장). 중간에 실패해도 처음부터 다시 돌리면 된다.
+- 같은 파일을 다시 올려도 서버가 전부 IGNORED로 답한다(계약 4장). 파일을 그대로 두면 중간에 실패해도 처음부터 다시 돌리면 된다.
+- IGNORED는 "같은 내용이 이미 있다"가 아니라 "서버가 자기 것을 유지했다"는 뜻이다. 응답의 rejected(서버가 유지한 레코드)를
+  보낸 레코드와 (type, id)로 맞춰 비교하고, 내용이 다르면 건수와 id 일부를 보이고 종료 코드 9로 끝낸다.
 - URL이 https가 아니고 localhost/127.0.0.1/::1도 아니면 비밀번호를 묻기 전에 확인을 받는다.
 - 전송 전에 transform.validate_changes로 계약 형식을 다시 검사한다. 어긋나면 서버에 접속하지 않는다.
 - 리다이렉트는 따라가지 않는다(비밀번호와 토큰이 다른 주소로 가는 것을 막는다).
 
 종료 코드: 0 성공 / 1 확인에서 거절 / 2 입력·인자 문제 / 3 changes.json이 계약 위반 / 4 서버가 400으로 거절 /
-5 인증 실패(401) / 6 네트워크 오류 / 7 예상 밖의 응답 / 8 내부 오류
+5 인증 실패(401) / 6 네트워크 오류 / 7 예상 밖의 응답 / 8 내부 오류 / 9 서버가 보낸 것과 다른 내용을 유지했다
 """
 import argparse
 import getpass
@@ -33,6 +35,7 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 KINDS = (("categories", "category"), ("todos", "todo"), ("routines", "routine"), ("routineSkips", "routineSkip"))
 KIND_LABEL = {"category": "카테고리", "todo": "할 일", "routine": "루틴", "routineSkip": "루틴 건너뜀"}
 ERROR_TEXT_LIMIT = 500
+SAMPLE_LIMIT = 5                      # 서버가 다른 내용을 유지한 레코드는 id를 이만큼만 보인다
 
 EXIT_OK = 0
 EXIT_DECLINED = 1
@@ -43,6 +46,7 @@ EXIT_AUTH = 5
 EXIT_NETWORK = 6
 EXIT_RESPONSE = 7
 EXIT_INTERNAL = 8
+EXIT_SERVER_DIFFERS = 9
 
 
 class LoadError(Exception):
@@ -82,6 +86,10 @@ def parse_server(url):
         raise LoadError("--server는 http:// 또는 https://로 시작하는 서버 주소여야 한다 (예: https://todo.example.com)", EXIT_INPUT)
     if parsed.username or parsed.password:
         raise LoadError("--server 주소에 계정 정보를 넣지 마라. 비밀번호는 실행 중에 입력한다", EXIT_INPUT)
+    if parsed.path not in ("", "/") or parsed.params or parsed.query or parsed.fragment or "?" in text or "#" in text:
+        # 요청 주소를 서버 주소 뒤에 /api/v1/...을 그대로 이어 붙여 만들기 때문에, 경로가 있으면 엉뚱한 주소로 비밀번호를 보내게 된다
+        raise LoadError("--server에는 경로·쿼리·#을 넣지 마라. 서버 주소 뒤에 /api/v1/...을 그대로 이어 붙여 요청하므로 "
+                        "주소만 적는다 (예: https://todo.example.com)", EXIT_INPUT)
     return text.rstrip("/")
 
 
@@ -233,27 +241,66 @@ class Session:
         return data
 
 
+def same_json(a, b):
+    """JSON 값이 같은지. 파이썬의 False == 0 같은 일치는 같은 값으로 치지 않는다."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(same_json(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(same_json(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def count_results(batch, data):
-    """보낸 레코드와 results가 (type, id)로 빠짐없이 대응하는지 확인하고 (APPLIED, IGNORED)를 센다."""
-    expected = {(kind, record["id"]) for key, kind in KINDS for record in batch["changes"][key]}
-    got, applied, ignored = set(), 0, 0
+    """보낸 레코드와 results가 (type, id)로 빠짐없이 대응하는지 확인하고 (APPLIED, IGNORED, 서버가 다른 내용을 유지한 목록)을 센다.
+
+    IGNORED마다 rejected에 서버가 유지한 레코드가 하나씩 있어야 한다(계약 5장). type만 빼고 보낸 레코드와 같으면 같은 내용이다.
+    목록의 원소는 (type, id, 서버 쪽이 삭제된 상태인가).
+    """
+    sent = {(kind, record["id"]): record for key, kind in KINDS for record in batch["changes"][key]}
+    got, ignored_keys, applied = set(), set(), 0
     for item in data["results"]:
         if not isinstance(item, dict) or item.get("status") not in ("APPLIED", "IGNORED"):
             raise LoadError("push 응답의 results 항목이 올바르지 않다", EXIT_RESPONSE)
-        got.add((item.get("type"), item.get("id")))
+        key = (item.get("type"), item.get("id"))
+        got.add(key)
         if item["status"] == "APPLIED":
             applied += 1
         else:
-            ignored += 1
-    if len(data["results"]) != batch["total"] or got != expected:
+            ignored_keys.add(key)
+    if len(data["results"]) != batch["total"] or got != set(sent):
         raise LoadError("push 응답의 results(%d건)가 보낸 레코드(%d건)와 대응하지 않는다" % (len(data["results"]), batch["total"]),
                         EXIT_RESPONSE)
-    return applied, ignored
+
+    rejected = data.get("rejected")
+    if rejected is None and not ignored_keys:
+        rejected = []
+    if not isinstance(rejected, list):
+        raise LoadError("push 응답의 rejected가 없거나 목록이 아니다(IGNORED %d건)" % len(ignored_keys), EXIT_RESPONSE)
+    differs, seen = [], set()
+    for entry in rejected:
+        key = (entry.get("type"), entry.get("id")) if isinstance(entry, dict) else None
+        if key not in ignored_keys or key in seen:
+            raise LoadError("push 응답의 rejected가 IGNORED 결과와 대응하지 않는다(rejected %d건, IGNORED %d건)" % (
+                len(rejected), len(ignored_keys)), EXIT_RESPONSE)
+        seen.add(key)
+        kept = {k: v for k, v in entry.items() if k != "type"}
+        if not same_json(kept, sent[key]):
+            differs.append((key[0], key[1], kept.get("deletedAt") is not None and sent[key].get("deletedAt") is None))
+    if len(seen) != len(ignored_keys):
+        raise LoadError("push 응답의 rejected가 IGNORED 결과와 대응하지 않는다(rejected %d건, IGNORED %d건)" % (
+            len(rejected), len(ignored_keys)), EXIT_RESPONSE)
+    return applied, len(ignored_keys), differs
 
 
 def push_all(session, batches, say):
-    """배치를 차례로 보낸다. APPLIED/IGNORED를 합산한 dict를 돌려준다."""
+    """배치를 차례로 보낸다. APPLIED/IGNORED를 합산하고, 서버가 다른 내용을 유지한 레코드(differs)를 모아 dict로 돌려준다.
+
+    차이가 있어도 뒤 배치는 계속 보낸다(서버 상태에는 영향이 없고, 한 번에 전체 차이를 알려 줄 수 있다).
+    """
     applied = ignored = sent = 0
+    differs = []
     server_seq = None
     n = len(batches)
     for index, batch in enumerate(batches, 1):
@@ -261,19 +308,32 @@ def push_all(session, batches, say):
         note = "%s에서 멈췄다. 뒤 배치는 보내지 않았다. 이미 보낸 배치는 멱등이라 같은 명령을 다시 실행해도 안전하다." % where
         try:
             data = session.push(batch["changes"])
-            a, b = count_results(batch, data)
+            a, b, d = count_results(batch, data)
         except ServerRejected as e:
-            raise LoadError("서버가 400으로 거절했다: %s\n%s\n문제가 되는 레코드를 고친 뒤 처음부터 다시 돌려도 된다." % (e.text, note),
-                            EXIT_REJECTED) from None
+            # 계약 5장: 한 건이라도 형식이 틀리면 요청 전체가 400이고 아무것도 저장되지 않는다. 앞 배치는 이미 서버에 있다.
+            raise LoadError("서버가 400으로 거절했다: %s\n%s\n이 배치는 하나도 저장되지 않았다. 이번 배치의 레코드를 고친 뒤 같은 명령을 다시 실행하면 "
+                            "앞 배치는 같은 내용이라 IGNORED로 지나간다. 앞 배치에 들어간 레코드를 고쳤다면 서버가 옛 내용을 유지해 "
+                            "종료 코드 %d로 끝난다." % (e.text, note, EXIT_SERVER_DIFFERS), EXIT_REJECTED) from None
         except LoadError as e:
             raise LoadError("%s\n%s" % (e, note), e.code) from None
         applied += a
         ignored += b
+        differs.extend(d)
         sent += batch["total"]
         if isinstance(data.get("serverSeq"), int):
             server_seq = data["serverSeq"]
         say("%s: APPLIED %d, IGNORED %d" % (where, a, b))
-    return {"batches": n, "sent": sent, "applied": applied, "ignored": ignored, "serverSeq": server_seq}
+    return {"batches": n, "sent": sent, "applied": applied, "ignored": ignored, "serverSeq": server_seq, "differs": differs}
+
+
+def report_differences(differs, stderr):
+    """서버가 보낸 것과 다른 내용을 유지한 레코드의 건수와 id 일부. 내용은 찍지 않는다."""
+    print("서버가 다른 내용을 유지했다: %d건. 서버 쪽이 같거나 더 새로운 updatedAt을 갖고 있거나 삭제된 상태다. "
+          "이 레코드들은 올린 파일의 내용이 서버에 반영되지 않았다." % len(differs), file=stderr)
+    for kind, record_id, server_deleted in differs[:SAMPLE_LIMIT]:
+        print("  %s %s%s" % (KIND_LABEL[kind], record_id, " (서버에서 삭제된 상태)" if server_deleted else ""), file=stderr)
+    if len(differs) > SAMPLE_LIMIT:
+        print("  ... 외 %d건" % (len(differs) - SAMPLE_LIMIT), file=stderr)
 
 
 # ------------------------------------------------------------------ 실행
@@ -327,6 +387,9 @@ def run(args, stdout, stderr, getpass_fn, input_fn):
     summary = push_all(session, batches, say)
     say("완료: 배치 %d개, 보낸 레코드 %d건 -> APPLIED %d건, IGNORED %d건 (serverSeq %s)" % (
         summary["batches"], summary["sent"], summary["applied"], summary["ignored"], summary["serverSeq"]))
+    if summary["differs"]:
+        report_differences(summary["differs"], stderr)
+        return EXIT_SERVER_DIFFERS
     if summary["ignored"] == summary["sent"]:
         say("전부 IGNORED: 이미 같은 내용이 서버에 있다(다시 올려도 바뀌는 것이 없다).")
     return EXIT_OK

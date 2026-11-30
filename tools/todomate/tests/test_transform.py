@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,39 @@ class HelperTest(unittest.TestCase):
             transform.format_ms(253402300800000)
         with self.assertRaises(ValueError):
             transform.format_ms(-62135596800001)
+
+
+class NormalizeTextTest(unittest.TestCase):
+    def normalize(self, raw, limit):
+        polished = transform.new_polished()
+        text = transform.normalize_text(raw, limit, "(제목 없음)", polished, "todoTitleTruncated", "todoTitleEmptyReplaced")
+        return text, polished
+
+    def test_whitespace_left_at_the_cut_is_removed(self):
+        for gap in (" ", "\t", " \n ", "\u3000"):
+            with self.subTest(repr(gap)):
+                raw = "a" * (200 - len(gap)) + gap + "tail"          # 200 코드 단위에서 자르면 끝이 공백이다
+                text, polished = self.normalize(raw, 200)
+                self.assertEqual(text, "a" * (200 - len(gap)))
+                self.assertEqual(text, text.rstrip())
+                self.assertEqual(polished["todoTitleTruncated"], 1)
+                self.assertEqual(polished["todoTitleEmptyReplaced"], 0)
+
+    def test_cut_without_trailing_whitespace_is_unchanged(self):
+        text, polished = self.normalize("a" * 250, 200)
+        self.assertEqual(text, "a" * 200)
+        self.assertEqual(polished["todoTitleTruncated"], 1)
+
+    def test_empty_after_the_cut_uses_the_empty_text_rule(self):
+        # 서로게이트 쌍은 쪼개지 않으므로 한도(1)가 첫 글자(2 단위)보다 작으면 자른 결과가 비어 버린다
+        text, polished = self.normalize(EMOJI + "x", 1)
+        self.assertEqual(text, "(제목 없음)")
+        self.assertEqual(polished["todoTitleEmptyReplaced"], 1)
+        self.assertEqual(polished["todoTitleTruncated"], 0)
+
+    def test_blank_input_still_uses_the_empty_text_rule(self):
+        text, polished = self.normalize("  \n ", 200)
+        self.assertEqual((text, polished["todoTitleEmptyReplaced"], polished["todoTitleTruncated"]), ("(제목 없음)", 1, 0))
 
 
 class ConvertTest(RawCase):
@@ -444,6 +478,15 @@ class ConvertTest(RawCase):
         for text in ("카테고리 5건", "할 일 8건", "2024-02-29 ~ 2025-12-02", "완료 3건", "미완료 5건",
                      "2024: 1건", "2025: 7건", "건너뜀", "스쿼트 50개", "다듬은 건수", "매핑하지 않은 필드", "처음 보는 필드"):
             self.assertIn(text, out)
+
+    def test_outputs_are_private_to_the_owner(self):
+        old = os.umask(0)                                   # 기본 권한이 넓게 나오도록 해서 우리가 좁히는지 본다
+        self.addCleanup(os.umask, old)
+        _, _, _, outdir = self.cli(FIXTURES / "basic", expect=0)
+        self.assertEqual(stat.S_IMODE(outdir.stat().st_mode), 0o700)
+        for name in ("changes.json", "report.json"):
+            self.assertEqual(stat.S_IMODE((outdir / name).stat().st_mode), 0o600, name)
+        self.assertEqual(sorted(p.name for p in outdir.iterdir()), ["changes.json", "report.json"])
 
     def test_cli_writes_changes_and_report(self):
         code, out, err, outdir = self.cli(FIXTURES / "basic", expect=0)

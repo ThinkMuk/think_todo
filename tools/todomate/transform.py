@@ -460,7 +460,10 @@ def normalize_text(raw, limit, placeholder, polished, truncated_key, empty_key):
         polished[empty_key] += 1
         return placeholder
     if utf16_len(text) > limit:
-        text = truncate_utf16(text, limit)
+        text = truncate_utf16(text, limit).rstrip()       # 잘린 자리에 걸린 공백은 남기지 않는다
+        if not text:                                      # 앞쪽이 전부 잘려 나가거나 공백뿐이면 빈 글과 같은 규칙
+            polished[empty_key] += 1
+            return placeholder
         polished[truncated_key] += 1
     return text
 
@@ -809,14 +812,16 @@ def clear_results(out_dir):
 def write_outputs(out_dir, changes, report):
     """임시 파일에 다 쓴 뒤 이름을 바꾼다. 도중에 실패하면(Ctrl+C 포함) 쓰던 파일을 모두 지우고 예외를 다시 던진다.
     changes.json을 마지막에 바꾸므로, changes.json이 보이면 report.json은 이미 있다."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)      # raw/와 같게 본인만 읽는다
     payloads = (
         ("report.json", json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)),
         ("changes.json", json.dumps(changes, ensure_ascii=False, indent=2)),
     )
     try:
         for name, text in payloads:
-            (out_dir / (name + ".tmp")).write_bytes((text + "\n").encode("utf-8"))
+            fd = os.open(str(out_dir / (name + ".tmp")), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write((text + "\n").encode("utf-8"))
         for name, _ in payloads:
             os.replace(out_dir / (name + ".tmp"), out_dir / name)
     except BaseException:

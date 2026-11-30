@@ -25,9 +25,11 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 TOOL_DIR = HERE.parent
+FIXTURES = HERE / "fixtures"
 sys.path.insert(0, str(TOOL_DIR))
 
 import extract  # noqa: E402
+import transform  # noqa: E402
 
 # setUp이 모듈의 함수를 막기 전에 진짜 함수를 잡아 둔다(진짜 함수를 직접 시험하는 테스트용)
 REAL_TRANSPORT = extract.urllib_transport
@@ -535,7 +537,8 @@ class StorageTests(ExtractTestCase):
         self.assertEqual(self.load("TodoItem.json"), todos)
         for saved in self.load("TodoItem.json"):
             self.assertEqual(set(saved), {"name", "fields", "createTime", "updateTime"})
-        self.assertIn("건강", (self.raw / "Goal.json").read_text("utf-8"))            # ensure_ascii=False
+        goal_text = (self.raw / "Goal.json").read_bytes().decode("ascii")             # ensure_ascii=True: 비ASCII가 한 글자도 없다
+        self.assertIn("\\uac74\\uac15", goal_text)                                    # "건강"
 
         manifest = self.load("manifest.json")
         self.assertEqual(set(manifest), {"complete", "collections", "uid", "extractedAt"})
@@ -544,6 +547,23 @@ class StorageTests(ExtractTestCase):
         self.assertEqual(manifest["uid"], UID)
         expected_time = datetime.datetime.fromtimestamp(NOW, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.assertEqual(manifest["extractedAt"], expected_time)
+        self.assertEqual(sorted(p.name for p in self.raw.iterdir()), ["Goal.json", "TodoItem.json", "manifest.json"])
+
+    def test_lone_surrogate_is_saved_as_escape_instead_of_crashing_at_the_end(self):
+        """Firestore 본문에 짝 없는 서로게이트가 있어도(\\ud800) 다 받은 뒤 저장에서 죽지 않는다. 원본 그대로 이스케이프로 남긴다."""
+        data = make_data(goals=2, todos=3)
+        data["TodoItem"][0]["fields"]["content"] = {"stringValue": "깨진 \ud800 글자"}
+        data["Goal"][0]["fields"]["tags"] = {"arrayValue": {"values": [{"stringValue": "\udc00끝"}]}}
+        r = self.run_main(make_token(), FakeFirestore(data))
+        self.assertEqual(r.code, 0, r.err)
+        self.assertNotIn("내부 오류", r.err)
+
+        for name in ("Goal.json", "TodoItem.json", "manifest.json"):
+            text = (self.raw / name).read_bytes().decode("ascii")            # 파일 전체가 ASCII
+            self.assertNotIn("\ud800", text)
+        self.assertIn("\\ud800", (self.raw / "TodoItem.json").read_text("ascii"))
+        self.assertEqual(self.load("TodoItem.json"), own_sorted(data, "TodoItem"))       # 되읽으면 원본과 같다
+        self.assertEqual(self.load("Goal.json"), own_sorted(data, "Goal"))
         self.assertEqual(sorted(p.name for p in self.raw.iterdir()), ["Goal.json", "TodoItem.json", "manifest.json"])
 
     def test_failure_midway_leaves_no_manifest_final_or_temp_files(self):
@@ -602,18 +622,142 @@ class StorageTests(ExtractTestCase):
         self.assertIn("토큰 남은 수명", r.out)
         self.assertIn("클립보드를 비웠다", r.out)
 
-    def test_clipboard_is_not_cleared_on_failure_but_user_is_warned(self):
+    def test_clipboard_is_cleared_once_on_failure_too_and_no_warning_then(self):
         cleared = []
         fake = FakeFirestore(make_data(1, 1), hook=lambda i, b: (403, error_body("no", 403, "PERMISSION_DENIED")))
         r = self.run_main(make_token(), fake, clear=lambda: cleared.append(1) or True)
-        self.assertEqual(cleared, [])
+        self.assertEqual(r.code, extract.EXIT_REMOTE)
+        self.assertEqual(cleared, [1])
+        self.assertIn("클립보드를 비웠다", r.out)
+        self.assertNotIn("클립보드에 토큰이 남아 있을 수 있다", r.err)
+
+    def test_clipboard_is_cleared_on_every_failure_path_after_the_token_was_read(self):
+        def mid_401(i, b):
+            return (401, error_body("expired", 401, "UNAUTHENTICATED")) if i == 3 else None
+
+        cases = (
+            ("401", FakeFirestore(make_data(2, 612), mid_401), make_token(), extract.EXIT_TOKEN),
+            ("Ctrl-C", FakeFirestore(make_data(2, 612), lambda i, b: KeyboardInterrupt() if i == 2 else None),
+             make_token(), extract.EXIT_INTERRUPTED),
+            ("형식이 틀린 토큰", FakeFirestore(make_data(1, 1)), "이건-JWT가-아니다", extract.EXIT_INPUT),
+            ("수명 부족", FakeFirestore(make_data(1, 1)), make_token(ttl=60), extract.EXIT_TOKEN),
+            ("내부 오류", FakeFirestore(make_data(1, 1), lambda i, b: RuntimeError("boom")), make_token(),
+             extract.EXIT_INTERNAL),
+        )
+        for name, fake, token, expected in cases:
+            with self.subTest(name):
+                cleared = []
+                r = self.run_main(token, fake, clear=lambda: cleared.append(1) or True, raw=self.tmp / ("raw-" + name))
+                self.assertEqual(r.code, expected, r.err)
+                self.assertEqual(cleared, [1])
+                self.assertNotIn("클립보드에 토큰이 남아 있을 수 있다", r.err)
+
+    def test_clipboard_failure_to_clear_still_warns_once(self):
+        fake = FakeFirestore(make_data(1, 1), hook=lambda i, b: (403, error_body("no", 403, "PERMISSION_DENIED")))
+        calls = []
+        r = self.run_main(make_token(), fake, clear=lambda: calls.append(1) or False)     # 비우지 못했다(macOS가 아님 등)
+        self.assertEqual(calls, [1])                                                       # 두 번 시도하지 않는다
+        self.assertNotIn("클립보드를 비웠다", r.out)
+        self.assertEqual(r.err.count("클립보드에 토큰이 남아 있을 수 있다"), 1)
+
+    def test_clipboard_clear_that_raises_does_not_hide_the_original_error(self):
+        def broken():
+            raise OSError("pbcopy 없음")
+        fake = FakeFirestore(make_data(1, 1), hook=lambda i, b: (403, error_body("no", 403, "PERMISSION_DENIED")))
+        r = self.run_main(make_token(), fake, clear=broken)
+        self.assertEqual(r.code, extract.EXIT_REMOTE)
+        self.assertIn("403", r.err)
         self.assertIn("클립보드에 토큰이 남아 있을 수 있다", r.err)
+
+    def test_clipboard_is_left_alone_when_no_token_was_read(self):
+        """토큰을 읽기 전에 끝나면(이미 받은 덤프 거절, 프롬프트에서 Ctrl-C, 입력 실패) 클립보드는 건드리지 않는다."""
+        self.raw.mkdir()
+        (self.raw / "manifest.json").write_text('{"complete": true}', "utf-8")
+        cleared = []
+        r = self.run_main(None, FakeFirestore(make_data(1, 1)), clear=lambda: cleared.append(1) or True)
+        self.assertEqual(r.code, extract.EXIT_INPUT)
+        self.assertEqual(cleared, [])
+        self.assertNotIn("클립보드", r.out + r.err)
+
+        def interrupted(prompt):
+            raise KeyboardInterrupt
+        r = self.run_main(None, FakeFirestore(make_data(1, 1)), clear=lambda: cleared.append(1) or True,
+                          read_token=interrupted, args=["--force"])
+        self.assertEqual(r.code, extract.EXIT_INTERRUPTED)
+        self.assertEqual(cleared, [])
+        self.assertNotIn("클립보드", r.out + r.err)
 
     def test_empty_results_warn_but_still_write_dump(self):
         r = self.run_main(make_token(), FakeFirestore(make_data(0, 0)))
         self.assertEqual(r.code, 0, r.err)
         self.assertIn("경고", r.out)
         self.assertEqual(self.load("manifest.json")["collections"], {"Goal": 0, "TodoItem": 0})
+
+
+# ---------------------------------------------------------------- extract -> transform 이음매
+
+FIXTURE_UID = "fixture-uid"
+
+
+def fixture_data(name):
+    """tests/fixtures/<name>의 raw 문서를 가짜 Firestore의 데이터로 만든다. 소유자 필드가 없는 문서에는 채우고(필터가 걸리려면 있어야 한다),
+    남의 문서도 하나씩 섞는다(받기 단계가 걸러야 변환이 '다른 소유자'로 멈추지 않는다)."""
+    data = {}
+    for collection in ("Goal", "TodoItem"):
+        field = "userID" if collection == "Goal" else "writerID"
+        docs = json.loads((FIXTURES / name / (collection + ".json")).read_text("utf-8"))
+        for doc in docs:
+            doc["fields"].setdefault(field, {"stringValue": FIXTURE_UID})
+        foreign = json.loads(json.dumps(docs[0]))
+        foreign["name"] = doc_name(collection, "zz-foreign")
+        foreign["fields"][field] = {"stringValue": OTHER_UID}
+        data[collection] = docs + [foreign]
+    return data
+
+
+class ExtractToTransformTests(ExtractTestCase):
+    """extract.py가 쓴 raw/를 그대로 transform.py가 읽어 끝까지 변환해야 한다(두 도구 사이의 이음매)."""
+
+    def extract_then_transform(self, name):
+        data = fixture_data(name)
+        r = self.run_main(make_token(uid=FIXTURE_UID), FakeFirestore(data))
+        self.assertEqual(r.code, 0, r.err)
+
+        out = self.tmp / "out"
+        so, se = io.StringIO(), io.StringIO()
+        code = transform.main(["--raw", str(self.raw), "--out", str(out)], stdout=so, stderr=se)
+        self.assertEqual(code, 0, se.getvalue())
+        changes = json.loads((out / "changes.json").read_text("utf-8"))
+        report = json.loads((out / "report.json").read_text("utf-8"))
+
+        # 받기를 거치지 않고 같은 문서(이름순)를 곧바로 변환한 결과와 같다: 저장하고 다시 읽으며 잃은 것이 없다
+        direct = self.tmp / "direct"
+        direct.mkdir()
+        mine = {c: sorted((d for d in data[c] if d["name"].rsplit("/", 1)[1] != "zz-foreign"), key=lambda d: d["name"])
+                for c in data}
+        for collection, docs in mine.items():
+            (direct / (collection + ".json")).write_text(json.dumps(docs), "utf-8")
+        (direct / "manifest.json").write_text(json.dumps(
+            {"complete": True, "collections": {c: len(d) for c, d in mine.items()}, "uid": FIXTURE_UID}), "utf-8")
+        direct_changes, direct_report = transform.convert(direct)
+        self.assertEqual(changes, direct_changes)
+        self.assertEqual(report["polished"], direct_report["polished"])
+        return changes, report
+
+    def test_basic_fixture_goes_through_extract_and_transform(self):
+        changes, report = self.extract_then_transform("basic")
+        self.assertEqual((len(changes["categories"]), len(changes["todos"])), (5, 8))
+        self.assertEqual(report["polished"]["removedUnpairedSurrogates"], 0)
+
+    def test_tricky_fixture_with_lone_surrogates_goes_through_extract_and_transform(self):
+        raw_text = "".join((FIXTURES / "tricky" / n).read_text("utf-8") for n in ("Goal.json", "TodoItem.json"))
+        self.assertIn("\\ud800", raw_text)                              # 픽스처에 짝 없는 서로게이트가 실제로 있다
+        changes, report = self.extract_then_transform("tricky")
+        self.assertEqual((len(changes["categories"]), len(changes["todos"])), (5, 16))
+        self.assertGreater(report["polished"]["removedUnpairedSurrogates"], 0)      # 변환이 기존 규칙대로 지웠다
+        for record in changes["categories"] + changes["todos"]:
+            json.dumps(record).encode("ascii")
+            (record.get("name") or record.get("title")).encode("utf-8")             # 결과에 서로게이트가 남지 않았다
 
 
 # ---------------------------------------------------------------- 토큰이 새지 않는다

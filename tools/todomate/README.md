@@ -8,16 +8,17 @@ todo mate의 내 목표(Goal)와 할 일(TodoItem)을 내 서버로 한 번 옮�
 2. 변환과 미리보기: `python3 tools/todomate/transform.py [--raw DIR] [--out DIR]`
    - `tools/todomate/out/`에 `changes.json`과 `report.json`을 쓴다. 덤프가 가정과 다르면 아무것도 쓰지 않고 어디가 몇 건 어긋났는지 알려 준다.
 3. 적재: `python3 tools/todomate/load.py --server URL --username NAME [--out DIR] [--dry-run]`
-   - 먼저 `--dry-run`으로 검사와 배치 계획만 확인한 뒤, 빼고 다시 실행한다. 서버 비밀번호는 실행 중에 묻는다.
+   - 먼저 `--dry-run`으로 검사와 배치 계획만 확인한 뒤, 빼고 다시 실행한다. 서버 비밀번호는 실행 중에 묻는다. `--server`에는 주소만 적는다(경로가 있으면 비밀번호를 묻기 전에 거절한다).
+   - 서버가 올린 파일과 다른 내용을 유지하고 있으면(같거나 더 새로운 `updatedAt`, 삭제된 상태) 건수와 id 일부를 알리고 종료 코드 9로 끝난다. 전부 IGNORED여도 내용이 같을 때만 0이다.
 
 ## 1단계: 받기
 
 원본 서버(`mate-914f3` Firestore)에는 내 todo mate 로그인 토큰으로만 접근한다. 토큰은 터미널 입력창에 한 번 붙여 넣는다.
 
 1. 데스크톱 Chrome에서 https://www.todomate.net 을 열고 Google로 로그인한다.
-2. 개발자도구(F12) 콘솔에 아래 스니펫 A를 붙여 실행한다. 토큰이 클립보드에 복사되고 화면에는 길이와 남은 시간(분)만 나온다.
+2. 개발자도구(F12) 콘솔에 아래 스니펫 A를 붙여 실행한다. 토큰이 클립보드에 복사되고 화면에는 길이와 남은 시간(분)만 나온다. 처음 붙여 넣을 때 Chrome 콘솔이 `allow pasting`을 직접 입력하라고 하면 그대로 입력하고 Enter를 누른 뒤 다시 붙여 넣는다.
 3. 터미널에서 `python3 tools/todomate/extract.py`를 실행하고, 프롬프트가 나오면 붙여 넣고 Enter를 누른다. 붙여 넣은 글은 화면에 나오지 않는다.
-4. 끝나면 `tools/todomate/raw/`에 `Goal.json`, `TodoItem.json`, `manifest.json`이 생긴다(`raw/`는 git에서 제외된다). 건수, 걸린 시간, 토큰 남은 시간이 출력되고, macOS면 클립보드를 비운다.
+4. 끝나면 `tools/todomate/raw/`에 `Goal.json`, `TodoItem.json`, `manifest.json`이 생긴다(`raw/`는 git에서 제외된다). 건수, 걸린 시간, 토큰 남은 시간이 출력되고, macOS면 클립보드를 비운다. 토큰을 입력한 뒤에는 실패하거나 Ctrl-C로 멈춰도 비운다(비우지 못하면 경고한다).
 5. 개발자도구 콘솔 기록을 지운다(Cmd+K 또는 Clear console).
 
 토큰을 채팅, 파일, 셸 히스토리에 붙이지 않는다. 인자나 환경 변수로도 받지 않는다. 스크립트도 토큰을 파일, 로그, 출력에 남기지 않는다.

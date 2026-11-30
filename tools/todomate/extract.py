@@ -251,6 +251,9 @@ class Env:
         self.read_token = read_token or read_secret
         self.clear_clipboard = clear_clipboard_fn or clear_clipboard
         self.token = None                                # 읽은 뒤에만 채운다. 출력에서 가리는 데만 쓴다
+        self.input_read = False                          # 토큰 입력이 돌아온 뒤에만 True. 그 전에는 클립보드를 건드리지 않는다
+        self.clipboard_tried = False
+        self.clipboard_cleared = False
 
     def say(self, text):
         print(text, file=self.out)
@@ -261,6 +264,21 @@ class Env:
         if self.token:
             text = text.replace(self.token, "[토큰]")
         return text
+
+    def release_clipboard(self):
+        """토큰 입력을 받은 뒤라면 어떤 경로로 끝나든 클립보드를 한 번만 비운다. 실패해도 원래 오류를 가리지 않는다.
+
+        비우지 못하면 clipboard_cleared가 False로 남아 main이 경고한다.
+        """
+        if not self.input_read or self.clipboard_tried:
+            return
+        self.clipboard_tried = True
+        try:
+            self.clipboard_cleared = bool(self.clear_clipboard())
+        except Exception:
+            self.clipboard_cleared = False
+        if self.clipboard_cleared:
+            self.say("클립보드를 비웠다.")
 
     def clip(self, text):
         text = self.redact(text).strip()
@@ -397,7 +415,7 @@ class RawStore:
         self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(str(self.tmp(name)), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+            json.dump(data, f, ensure_ascii=True, indent=2)      # 짝 없는 서리게이트(\ud800)도 이스케이프로 남아 UTF-8 인코딩에서 죽지 않는다
             f.write("\n")
 
     def names(self):
@@ -436,7 +454,9 @@ def run(args, env):
     store = RawStore(raw_dir)
     env.say("todo mate 기록을 한 번 받아 %s에 저장한다. 토큰은 화면에 표시되지 않고 어디에도 저장되지 않는다." % raw_dir)
     try:
-        token = normalize_token(env.read_token(PROMPT))
+        pasted = env.read_token(PROMPT)
+        env.input_read = True
+        token = normalize_token(pasted)
         env.token = token
         uid, exp = check_claims(decode_payload(token), env.clock())
         session = Session(env, token, uid, exp)
@@ -467,12 +487,12 @@ def run(args, env):
         if counts["Goal"] == 0 and counts["TodoItem"] == 0:
             env.say("경고: 두 컬렉션 모두 0건이다. 계정이 맞는지 확인하라. 다시 받으려면 --force가 필요하다.")
         env.say("저장: %s (Goal.json, TodoItem.json, manifest.json)" % raw_dir)
-        if env.clear_clipboard():
-            env.say("클립보드를 비웠다.")
+        env.release_clipboard()
         env.say("다음: python3 tools/todomate/transform.py")
         return EXIT_OK
     finally:
         store.discard()
+        env.release_clipboard()                           # 실패·중단 경로에서도 비운다(이미 비웠으면 아무것도 안 한다)
 
 
 def main(argv=None, stdout=None, stderr=None, **deps):
@@ -502,7 +522,7 @@ def main(argv=None, stdout=None, stderr=None, **deps):
         where = "%s:%d" % (Path(frame.tb_frame.f_code.co_filename).name, frame.tb_lineno) if frame else "?"
         print("내부 오류: %s (%s). 메시지는 토큰 보호를 위해 출력하지 않는다." % (type(e).__name__, where), file=stderr)
         code = EXIT_INTERNAL
-    if env.token:
+    if env.input_read and not env.clipboard_cleared:
         print("클립보드에 토큰이 남아 있을 수 있다. 더 쓸 일이 없으면 비워라.", file=stderr)
     return code
 

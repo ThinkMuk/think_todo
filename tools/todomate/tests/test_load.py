@@ -45,6 +45,7 @@ class FakeServer:
         self.always_401_on_push = False
         self.login_override = None      # (status, obj, headers)
         self.drop_result = False        # results에서 하나를 빼고 돌려준다
+        self.mangle_response = None     # 200 응답 본문(dict)을 보내기 직전에 고치는 함수
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         self.thread.start()
@@ -140,7 +141,10 @@ class FakeServer:
                     results.append({"type": kind, "id": record["id"], "status": status})
             if self.drop_result and results:
                 results.pop()
-            self.reply(h, 200, {"results": results, "rejected": rejected, "serverSeq": self.seq})
+            body = {"results": results, "rejected": rejected, "serverSeq": self.seq}
+            if self.mangle_response:
+                self.mangle_response(body)
+            self.reply(h, 200, body)
 
     @staticmethod
     def merge_applies(existing, received):
@@ -312,6 +316,9 @@ class LoadFailureTest(LoadTestBase):
         self.assertIn("501", err)
         self.assertIn("1000", err)
         self.assertIn("멱등", err)
+        self.assertIn("하나도 저장되지 않았", err)                    # 400이면 그 배치는 통째로 저장되지 않는다(계약 5장)
+        self.assertIn("종료 코드 %d" % load.EXIT_SERVER_DIFFERS, err)  # 앞 배치의 레코드를 바꾸면 다음 실행이 어떻게 끝나는지
+        self.assertNotIn("처음부터 다시", err)                        # 옛 안내("고쳐서 처음부터 다시 돌려도 된다")는 사실과 맞지 않았다
         self.assertEqual(len(self.fake.push_sizes), 2)            # 세 번째 배치는 보내지 않았다
         self.assertEqual(len(self.fake.store), 500)
 
@@ -411,6 +418,201 @@ class LoadFailureTest(LoadTestBase):
         code, out, err = self.run_load(getpass_fn=lambda prompt="": "")
         self.assertEqual(code, load.EXIT_INPUT)
         self.assertEqual(self.fake.logins, 0)
+
+
+class RejectedComparisonTest(LoadTestBase):
+    """IGNORED가 곧 '같은 내용이 이미 있다'는 뜻은 아니다. rejected(서버가 유지한 레코드)를 보낸 레코드와 대조한다."""
+
+    def first_load(self, changes):
+        self.write_changes(changes)
+        code, out, err = self.run_load()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.fake.store[("todo", changes["todos"][0]["id"])], changes["todos"][0])
+
+    def edit_server(self, kind, record_id, **fields):
+        key = (kind, record_id)
+        self.fake.store[key] = dict(self.fake.store[key], **fields)
+
+    def test_identical_copy_on_the_server_is_a_quiet_idempotent_rerun(self):
+        changes = synthetic_changes(2, 5)
+        self.first_load(changes)
+        code, out, err = self.run_load()
+        self.assertEqual(code, 0, err)
+        self.assertIn("IGNORED 7", out)
+        self.assertIn("이미 같은 내용이 서버에 있다", out)
+        self.assertNotIn("다른 내용", out + err)
+
+    def test_server_keeping_newer_content_exits_with_the_new_code(self):
+        changes = synthetic_changes(2, 5)
+        self.first_load(changes)
+        target = changes["todos"][3]["id"]
+        self.edit_server("todo", target, title="서버에서 고친 제목", updatedAt="2026-06-01T00:00:00.000Z")
+        before = self.fake.snapshot()
+
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertEqual(load.EXIT_SERVER_DIFFERS, 9)
+        self.assertIn("다른 내용", err)
+        self.assertIn("1건", err)
+        self.assertIn(target, err)
+        self.assertIn("updatedAt", err)
+        self.assertNotIn("이미 같은 내용이 서버에 있다", out + err)
+        self.assertNotIn("서버에서 고친 제목", out + err)                   # 내용은 찍지 않고 id만 보인다
+        self.assertIn("IGNORED 7", out)                                    # 셈은 그대로 보여 준다
+        self.assertEqual(self.fake.snapshot(), before)                     # 서버 쪽은 그대로
+
+    def test_server_side_deleted_record_is_different_too(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+        target = changes["todos"][1]["id"]
+        self.edit_server("todo", target, deletedAt="2026-06-01T00:00:00.000Z")
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertIn(target, err)
+        self.assertIn("삭제", err)
+
+    def test_same_updated_at_but_edited_file_is_different(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+        changes["todos"][2]["title"] = "파일만 고쳤다(updatedAt은 그대로)"
+        changes["categories"][0]["sortOrder"] = 99
+        self.write_changes(changes)
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertIn("2건", err)
+        self.assertIn(changes["todos"][2]["id"], err)
+        self.assertIn(changes["categories"][0]["id"], err)
+
+    def test_many_differences_show_the_count_and_a_sample_only(self):
+        changes = synthetic_changes(1, 8)
+        self.first_load(changes)
+        for record in changes["todos"]:
+            self.edit_server("todo", record["id"], memo="서버 메모", updatedAt="2026-06-01T00:00:00.000Z")
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertIn("8건", err)
+        shown = [r["id"] for r in changes["todos"] if r["id"] in err]
+        self.assertEqual(len(shown), load.SAMPLE_LIMIT)
+        self.assertIn("외 3건", err)
+
+    def test_applied_records_in_the_same_run_still_land(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+        self.edit_server("todo", changes["todos"][0]["id"], title="서버 쪽", updatedAt="2026-06-01T00:00:00.000Z")
+        extra = synthetic_changes(1, 5)["todos"][3:]                       # 새 id 두 개
+        changes["todos"] += extra
+        self.write_changes(changes)
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertIn("APPLIED 2", out)
+        for record in extra:
+            self.assertEqual(self.fake.store[("todo", record["id"])], record)
+
+    def test_every_batch_is_sent_before_the_difference_is_reported(self):
+        changes = synthetic_changes(100, 1100)
+        self.first_load(changes)
+        self.edit_server("category", changes["categories"][0]["id"], name="서버 이름", updatedAt="2026-06-01T00:00:00.000Z")
+        pushes_before = len(self.fake.push_sizes)
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertEqual(len(self.fake.push_sizes) - pushes_before, 3)        # 첫 배치의 차이가 뒤 배치를 막지 않는다
+        self.assertIn("1건", err)
+
+    def test_malformed_rejected_is_an_unexpected_response(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+        some_todo = changes["todos"][0]["id"]
+
+        def drop_key(body):
+            del body["rejected"]
+
+        def null_value(body):
+            body["rejected"] = None
+
+        def not_a_list(body):
+            body["rejected"] = {"todo": some_todo}
+
+        def one_missing(body):
+            body["rejected"].pop()
+
+        def duplicate(body):
+            body["rejected"].append(dict(body["rejected"][0]))
+
+        def stranger(body):
+            body["rejected"][0]["id"] = "00000000-0000-5000-8000-000000000000"
+
+        def not_an_object(body):
+            body["rejected"][0] = "todo:" + some_todo
+
+        def no_type(body):
+            del body["rejected"][0]["type"]
+
+        cases = (("키 없음", drop_key), ("null", null_value), ("목록이 아님", not_a_list), ("하나 빠짐", one_missing),
+                 ("중복", duplicate), ("보낸 적 없는 레코드", stranger), ("객체가 아님", not_an_object), ("type 없음", no_type))
+        for name, mangle in cases:
+            with self.subTest(name):
+                self.fake.mangle_response = mangle
+                code, out, err = self.run_load()
+                self.assertEqual(code, load.EXIT_RESPONSE, err)
+                self.assertIn("rejected", err)
+                self.assertNotIn("이미 같은 내용이 서버에 있다", out)
+
+    def test_missing_rejected_is_fine_when_nothing_was_ignored(self):
+        self.write_changes(synthetic_changes(1, 3))
+        self.fake.mangle_response = lambda body: body.pop("rejected")
+        code, out, err = self.run_load()
+        self.assertEqual(code, 0, err)
+        self.assertIn("APPLIED 4", out)
+
+    def test_extra_keys_in_rejected_entries_other_than_type_count_as_different(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+
+        def add_key(body):
+            body["rejected"][0]["serverOnly"] = 1
+        self.fake.mangle_response = add_key
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+        self.assertIn("1건", err)
+
+    def test_boolean_is_not_confused_with_integer(self):
+        changes = synthetic_changes(1, 3)
+        self.first_load(changes)
+        self.edit_server("todo", changes["todos"][0]["id"], isDone=0)       # False == 0 이지만 같은 값이 아니다
+        code, out, err = self.run_load()
+        self.assertEqual(code, load.EXIT_SERVER_DIFFERS)
+
+
+class ServerAddressTest(LoadTestBase):
+    def test_server_with_a_path_is_refused_before_the_password(self):
+        self.write_changes(synthetic_changes(1, 1))
+        for suffix in ("/api", "/api/v1/sync/push", "/todo/", "//", "?x=1", "#frag", "/;a=b"):
+            with self.subTest(suffix):
+                code, out, err = self.run_load(server=self.fake.url + suffix, getpass_fn=no_password, input_fn=no_input)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertIn("경로", err)
+                self.assertIn("/api/v1", err)                             # 왜 안 되는지(뒤에 그대로 이어 붙인다)를 말해 준다
+                self.assertEqual(self.fake.logins + self.fake.push_attempts, 0)
+
+    def test_dry_run_refuses_a_path_too(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(server=self.fake.url + "/api", extra=["--dry-run"], getpass_fn=no_password)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertNotIn("--dry-run: 아무것도", out)
+
+    def test_plain_http_confirmation_is_not_asked_for_a_refused_address(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(server="http://example.invalid/api", getpass_fn=no_password, input_fn=no_input)
+        self.assertEqual(code, load.EXIT_INPUT)
+
+    def test_bare_address_with_or_without_trailing_slash_works(self):
+        self.write_changes(synthetic_changes(1, 1))
+        for suffix in ("", "/"):
+            with self.subTest(suffix):
+                self.fake.store.clear()
+                code, out, err = self.run_load(server=self.fake.url + suffix)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(len(self.fake.store), 2)
 
 
 class ConfirmationTest(LoadTestBase):
