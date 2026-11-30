@@ -29,9 +29,35 @@ enum DesignTokens {
     CategoryColor(hex: "#6FCF97", name: "초록", color: Color(hex: 0x6FCF97)),
   ]
 
-  /// 저장된 색 글자에 맞는 표시 색. 목록에 없는 색(다른 기기에서 온 값)은 중간 회색으로 보인다.
-  static func categoryColor(forHex hex: String) -> Color {
-    categoryPalette.first { $0.hex == hex }?.color ?? Color.secondary
+  /// 미분류(또는 삭제된·아직 모르는 카테고리) 색 `#8E8E93`.
+  static let uncategorized = Color(hex: 0x8E8E93)
+  /// 달력 진행 링의 빈 바탕. 흰색 12%.
+  static let ringTrack = Color.white.opacity(0.12)
+
+  /// `#RRGGBB`(대소문자 무관)만 읽는다. `#` 없음·3자리·8자리·16진수 아닌 글자는 `nil`.
+  /// `UInt32(_, radix:)`는 부호(`+`)를 받아 주므로 글자를 하나씩 직접 읽는다.
+  static func rgb(fromHex hex: String) -> UInt32? {
+    let bytes = Array(hex.utf8)
+    guard bytes.count == 7, bytes[0] == UInt8(ascii: "#") else { return nil }
+    var value: UInt32 = 0
+    for byte in bytes.dropFirst() {
+      let digit: UInt32
+      switch byte {
+      case UInt8(ascii: "0")...UInt8(ascii: "9"): digit = UInt32(byte - UInt8(ascii: "0"))
+      case UInt8(ascii: "a")...UInt8(ascii: "f"): digit = UInt32(byte - UInt8(ascii: "a")) + 10
+      case UInt8(ascii: "A")...UInt8(ascii: "F"): digit = UInt32(byte - UInt8(ascii: "A")) + 10
+      default: return nil
+      }
+      value = (value << 4) | digit
+    }
+    return value
+  }
+
+  /// 저장된 색 글자에 맞는 표시 색. `#RRGGBB`로 읽히면 팔레트에 없어도(다른 기기에서 온 값) 그 색 그대로,
+  /// `nil`이거나 읽히지 않으면 `uncategorized`.
+  static func categoryColor(forHex hex: String?) -> Color {
+    guard let hex, let rgb = rgb(fromHex: hex) else { return uncategorized }
+    return Color(hex: rgb)
   }
 
   enum Spacing {
