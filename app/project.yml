@@ -35,6 +35,10 @@ targets:
         product: ThinkTodoCore
       - package: ThinkTodoCore
         product: ThinkTodoPersistence
+      # 위젯은 iOS에만 임베드한다. macOS 앱 그룹은 `<팀 ID>.<이름>` 형식이라 팀 없는 ad-hoc 서명에서는 위젯이 앱의 저장소를 볼 수 없다.
+      - target: ThinkTodoWidget
+        embed: true
+        platformFilter: iOS
     info:
       path: ThinkTodo/Info.plist
       properties:
@@ -55,12 +59,44 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodo/ThinkTodo-macOS.entitlements
         ENABLE_PREVIEWS: YES
 
+  # 오늘 할 일 위젯(iOS 전용). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
+  ThinkTodoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ThinkTodoWidget
+        excludes:
+          - Info.plist
+      # 저장소 위치(앱과 같은 경로로 풀려야 한다)와 색 값. 앱 타깃의 파일을 그대로 함께 컴파일한다.
+      - path: ThinkTodo/SharedStoreLocation.swift
+      - path: ThinkTodo/DesignTokens.swift
+    dependencies:
+      - package: ThinkTodoCore
+        product: ThinkTodoCore
+      - package: ThinkTodoCore
+        product: ThinkTodoPersistence
+    info:
+      path: ThinkTodoWidget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo.widget
+        PRODUCT_NAME: ThinkTodoWidget
+        CODE_SIGN_IDENTITY: "-"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
+        CODE_SIGN_ENTITLEMENTS: ThinkTodoWidget/ThinkTodoWidget.entitlements
+
   ThinkTodoTests:
     type: bundle.unit-test
     platform: auto
     supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoTests
+      # 위젯의 순수 계산(보일 줄, "외 n개", 다음 자정)을 테스트하려고 이 파일 하나만 함께 컴파일한다(WidgetKit을 쓰지 않는 파일이다).
+      - path: ThinkTodoWidget/TodayEntry.swift
     dependencies:
       - target: ThinkTodo
     settings:

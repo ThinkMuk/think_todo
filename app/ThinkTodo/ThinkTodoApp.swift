@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if os(iOS)
+  import WidgetKit
+#endif
+
 @main
 struct ThinkTodoApp: App {
   /// 저장소를 열지 못하면 앱을 죽이지 않고 오류 화면을 보인다. 동기화 스케줄러는 앱에 하나만 둔다.
@@ -8,11 +12,17 @@ struct ThinkTodoApp: App {
   init() {
     startup = Result {
       let environment = try AppEnvironment()
-      // 로컬 변경과 동기화 실행 끝마다 아침 알림을 다시 계산한다(연달아 와도 모델이 한 번씩 순서대로 돈다).
+      // 로컬 변경과 동기화 실행 끝마다 아침 알림을 다시 계산하고 위젯을 다시 그리게 한다(연달아 와도 모델이 한 번씩 순서대로 돈다).
+      // 위젯은 iOS에만 있다(macOS는 WidgetKit을 링크하지 않는다). 테스트 모드는 위젯을 건드리지 않는다.
       let notifications = environment.notifications
       let scheduler = SyncScheduler(
         connection: EnvironmentSyncConnection(environment),
-        onDataChanged: { Task { await notifications.refresh() } })
+        onDataChanged: {
+          Task { await notifications.refresh() }
+          #if os(iOS)
+            if environment.mode != .test { WidgetCenter.shared.reloadAllTimelines() }
+          #endif
+        })
       return (environment, scheduler)
     }
   }
