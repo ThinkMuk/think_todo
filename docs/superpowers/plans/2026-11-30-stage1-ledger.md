@@ -45,12 +45,12 @@
 | P0   | 완료 | 첫 커밋. `.xcodeproj`는 생성물이라 git에서 제외                                        |
 | S1   | 완료 | `974b9f9`. 총괄 재실행 11개 통과(스킵 0)                                               |
 | S2   | 완료 | `ad742db`. 총괄 재실행 38개 통과(스킵 0)                                               |
-| S3 | 완료 | 총괄 재실행 287개 통과(스킵 0). 서버 묶음 리뷰 진행 |
+| S3 | 완료 | `444ae2a`. 총괄 재실행 287개 통과(스킵 0). 서버 묶음 리뷰 진행 |
 | C1   | 완료 | `468c244`. 총괄 재실행 32개 통과. Persistence 타깃은 빈 타깃이 빌드를 깨서 C3에서 추가 |
 | C2   | 완료 | `c863e59`. 총괄 재실행 61개 통과                                                       |
 | C3 | 완료 | `138bba0`. 총괄 재실행 129개 통과(10개 스위트, 경고 0) |
 | C4 | 완료 | `c0fef22`. 총괄 재실행 157개 통과(경고 0) |
-| C5 | 진행 | |
+| C5 | 완료 | 총괄 재실행 180개 통과(경고 0). 코어 묶음 리뷰 진행 |
 | M1   | 완료 | `ce3e958`. `docs/todomate-firestore.md`. 미확인 항목은 문서 9장                        |
 
 ## 확인한 사실 (묶음 1)
@@ -76,3 +76,5 @@
 - C4: 코어 리뷰에서 확인할 것 — (a) pull 병합과 `lastPulledSeq` 저장이 원자적이지 않다(병합 멱등에 기댐), (b) 형식이 틀린 미전송 레코드가 있으면 push가 400→`.offline`으로 영원히 막힌다, (c) `concurrentSyncNowRunsOnce`가 300ms sleep에 의존, (d) FakeServer가 병합 표를 직접 구현(계약 4·5장과 대조).
 - S3: 요청 본문은 Jackson 자동 바인딩이 아니라 `JsonNode`로 직접 파싱·검증한다(`PushRequestParser`, `SyncFormats`). 문자열 길이는 UTF-16 단위(앱 `TodoService`와 같음), nullable 키가 빠지면 400, 모르는 키는 무시. pull의 `limit` > 1000은 1000으로 줄이고, `since < 0`·`limit < 1`·숫자 아님은 400. push 응답 `serverSeq`는 네 테이블 `server_seq` 최댓값.
 - S3: `AuthControllerTest`의 보호 경로를 `/api/v1/unmapped`로 바꿨다(pull 컨트롤러가 생겨서).
+- C5: `AuthClient`의 `baseURL`은 서버 원점(`https://host`)이고 `/api/v1`은 클라이언트가 붙인다(A1에서 `/api/v1`까지 넣으면 경로가 겹친다). `URLSessionTransport`가 공개로 들어 있다(테스트 없음). 선제 리프레시 없음(`accessExpiresAt` 미사용), `logout`은 로컬 토큰만 지운다.
+- C5: 코어 리뷰에서 확인할 것 — 리프레시 성공 후 재시도가 또 401이면 `.unauthorized`를 던지되 토큰은 유지(`isLoggedIn`이 true로 남음), 리프레시가 5xx·전송 실패면 토큰 유지, `sessionEpoch`(리프레시 중 로그아웃·재로그인 결과 버림)에 테스트 없음.
