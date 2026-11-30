@@ -7,4 +7,6 @@ DerivedData/
 xcuserdata/
 *.xcodeproj
 tools/todomate/raw/
+tools/todomate/out/
+__pycache__/
 .DS_Store
