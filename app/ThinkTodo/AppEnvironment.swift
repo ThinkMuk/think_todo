@@ -130,12 +130,7 @@ final class AppEnvironment {
     guard origin != serverURL else { return true }
 
     await changeConnection {
-      if let origin {
-        defaults.set(origin.absoluteString, forKey: Self.serverURLKey)
-      } else {
-        defaults.removeObject(forKey: Self.serverURLKey)
-      }
-      serverURL = origin
+      applyServerURL(origin)
     }
     return true
   }
@@ -143,6 +138,7 @@ final class AppEnvironment {
   /// 키를 바꾼다. 앞뒤 공백은 떼고, `nil`이나 빈 문자열은 키를 지운다. 같은 키면 아무것도 하지 않는다.
   /// 키가 실제로 바뀌면(넣기, 바꾸기, 지우기) 받은 위치를 처음으로 되돌린다. 바뀌었으면 `true`.
   /// 키는 키체인에만 두고 `UserDefaults`나 로그, 메시지에는 두지 않는다.
+  /// 보관소가 쓰기를 받아들이지 않았으면(키체인 오류) 보관소에 있는 값이 그대로 키가 되고, 바뀌지 않았으니 `false`다.
   @discardableResult
   func setAPIKey(_ text: String?) async -> Bool {
     let key = Self.normalizedKey(text)
@@ -151,12 +147,51 @@ final class AppEnvironment {
     defer { endChange() }
     guard key != apiKey else { return false }
 
+    let before = apiKey
     await changeConnection {
-      await keyStore.save(key)
-      apiKey = key
-      hasAPIKey = key != nil
+      _ = await storeKey(key)
     }
-    return true
+    return apiKey != before
+  }
+
+  /// `setConnection`의 결과.
+  enum ConnectionChange: Equatable {
+    /// 주소도 키도 이미 그 값이다. 아무것도 하지 않았다.
+    case unchanged
+    /// 바꿨다(주소, 키, 또는 둘 다). 받은 위치는 처음으로 돌아갔다.
+    case changed
+    /// 쓸 수 없는 주소(http·https가 아니거나 호스트가 없음). 주소도 키도 바꾸지 않았다.
+    case unusableAddress
+    /// 키 보관소가 새 키를 저장하지 않았다. 주소는 바꾸지 않았고, 키는 보관소에 실제로 있는 값 그대로다.
+    case keyNotStored
+  }
+
+  /// 서버 주소와 키를 한 번의 변경으로 바꾼다. 둘 다 바꿀 때 (새 주소, 옛 키)나 (옛 주소, 새 키)로 조립되는 순간이 없다.
+  /// `url`이 `nil`이면 서버 연결을 끊고, 키가 `nil`이거나 비면 키를 지운다. 키는 앞뒤 공백을 뗀다.
+  /// 키를 먼저 쓰고 보관소에서 되읽어, 되읽은 값이 쓴 값과 다르면 주소를 바꾸지 않는다(`.keyNotStored`). 키를 먼저 쓰면
+  /// 두 쓰기 사이에서 앱이 끝나도 새 키는 옛 주소에 붙을 뿐 옛 키가 새 호스트로 가지 않는다.
+  /// 쓸 수 없는 주소면 키는 건드리지 않는다. 바뀐 것이 있으면 받은 위치를 처음으로 되돌린다.
+  func setConnection(url: URL?, key text: String?) async -> ConnectionChange {
+    let origin: URL?
+    if let url {
+      guard let normalized = Self.origin(of: url) else { return .unusableAddress }
+      origin = normalized
+    } else {
+      origin = nil
+    }
+    let key = Self.normalizedKey(text)
+    await ready()
+    await beginChange()
+    defer { endChange() }
+    guard origin != serverURL || key != apiKey else { return .unchanged }
+
+    var stored = true
+    await changeConnection {
+      if key != apiKey { stored = await storeKey(key) }
+      guard stored else { return }
+      applyServerURL(origin)
+    }
+    return stored ? .changed : .keyNotStored
   }
 
   /// 저장된 서버 주소와 키로 서버에 닿는지, 키가 맞는지 확인한다. 서버 주소가 없으면 nil.
@@ -192,6 +227,26 @@ final class AppEnvironment {
     } catch {
       // 위의 이유로 삼킨다.
     }
+  }
+
+  /// 서버 주소를 저장하고 메모리에 올린다. 기다리는 곳이 없어 이 안에서 다른 일이 끼어들지 않는다.
+  private func applyServerURL(_ origin: URL?) {
+    if let origin {
+      defaults.set(origin.absoluteString, forKey: Self.serverURLKey)
+    } else {
+      defaults.removeObject(forKey: Self.serverURLKey)
+    }
+    serverURL = origin
+  }
+
+  /// 키를 보관소에 쓰고 되읽는다. 메모리의 키는 되읽은 값을 따른다(쓰기가 실패해도 보관소와 어긋나지 않는다).
+  /// 되읽은 값이 쓰려던 값과 같으면 `true`.
+  private func storeKey(_ key: String?) async -> Bool {
+    await keyStore.save(key)
+    let stored = Self.normalizedKey(await keyStore.load())
+    apiKey = stored
+    hasAPIKey = stored != nil
+    return stored == key
   }
 
   private func beginChange() async {
@@ -255,6 +310,12 @@ final class AppEnvironment {
     // baseURL은 서버 원점이다(`/api/v1`은 코어가 붙인다).
     sync = SyncEngine(store: store, api: HTTPSyncAPI(baseURL: serverURL, apiKey: apiKey, transport: transport))
   }
+}
+
+/// 키가 출력에 섞이지 않게 한다. 기본 리플렉션은 저장 프로퍼티를 그대로 찍으므로 `dump(environment)`가 메모리의 키와
+/// 키 보관소를 보인다. 메인 액터 밖에서도 읽을 수 있게 `nonisolated`로 두고, 보여 줄 것이 없어 자식은 비운다.
+extension AppEnvironment: CustomReflectable {
+  nonisolated var customMirror: Mirror { Mirror(self, children: []) }
 }
 
 /// 테스트 중에는 어떤 요청도 밖으로 나가지 않는다.

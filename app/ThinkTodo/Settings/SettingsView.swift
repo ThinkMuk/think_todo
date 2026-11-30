@@ -37,8 +37,15 @@ struct SettingsView: View {
       } header: {
         Text("서버")
       } footer: {
-        // 주소가 링크로 바뀌어 눌리지 않도록 문자열 그대로 보인다.
-        Text(verbatim: "예: http://192.168.0.2:8080. 키는 서버에 정해 둔 값을 붙여 넣습니다. 둘 중 하나라도 비우면 서버 없이 이 기기에서만 씁니다.")
+        VStack(alignment: .leading, spacing: 4) {
+          // 주소가 링크로 바뀌어 눌리지 않도록 문자열 그대로 보인다.
+          Text(verbatim: "예: http://192.168.0.2:8080. 키는 서버에 정해 둔 값을 붙여 넣습니다. 둘 중 하나라도 비우면 서버 없이 이 기기에서만 씁니다.")
+          // 저장은 막지 않는다. 같은 집이나 사무실 밖으로 나가는 http 주소면 키가 암호화 없이 오간다.
+          if model.showsPlaintextWarning {
+            Text(verbatim: "이 주소는 암호화하지 않은 http라서 키가 네트워크에 그대로 실려 갑니다. 같은 기기나 사설망이 아니라면 https 주소를 쓰세요.")
+              .foregroundStyle(DesignTokens.accent)
+          }
+        }
       }
 
       if model.hasServer {

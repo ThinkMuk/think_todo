@@ -12,27 +12,44 @@ let otherFakeAPIKey = "second-fake-key-not-a-real-secret"
 /// `Bearer <받아들이는 키>`와 같을 때만 200, 아니면 401이다. pull 응답은 붙들어 둘 수 있다(`holdsPull`, `releasePull()`로 보낸다).
 /// pull 응답의 `nextSeq`는 `pullNextSeq`다(받은 위치가 움직였는지 보려는 용도).
 /// `health` 응답도 붙들어 둘 수 있다(`holdsHealth`, `releaseHealth()`: 연결 확인이 도는 사이 키가 바뀌는 것을 만들려는 용도).
+/// push 응답도 붙들어 둘 수 있다(`holdsPush`, `releasePush()`: 올리는 도중에 연결이 바뀌는 것을 만들려는 용도).
 actor ScriptedTransport: HTTPTransport {
+  /// push나 pull 요청 하나가 어느 호스트로 어떤 `Authorization`을 달고 나갔는지.
+  struct SyncRequest: Equatable, Sendable {
+    let path: String
+    let host: String?
+    let authorization: String?
+  }
+
   private let acceptedKey: String?
   private let pullNextSeq: Int
   private let holdsPull: Bool
+  private let holdsPush: Bool
   private let holdsHealth: Bool
   private(set) var paths: [String] = []
-  /// push와 pull 요청마다의 `Authorization` 헤더(보낸 순서).
-  private(set) var syncAuthorizations: [String?] = []
+  /// push와 pull 요청(보낸 순서).
+  private(set) var syncRequests: [SyncRequest] = []
   private var heldPull: CheckedContinuation<Void, Never>?
+  private var heldPush: CheckedContinuation<Void, Never>?
   private var heldHealth: CheckedContinuation<Void, Never>?
 
-  init(acceptedKey: String?, pullNextSeq: Int = 0, holdsPull: Bool = false, holdsHealth: Bool = false) {
+  init(
+    acceptedKey: String?, pullNextSeq: Int = 0, holdsPull: Bool = false, holdsHealth: Bool = false,
+    holdsPush: Bool = false
+  ) {
     self.acceptedKey = acceptedKey
     self.pullNextSeq = pullNextSeq
     self.holdsPull = holdsPull
+    self.holdsPush = holdsPush
     self.holdsHealth = holdsHealth
   }
 
   var pullIsHeld: Bool { heldPull != nil }
+  var pushIsHeld: Bool { heldPush != nil }
   var healthIsHeld: Bool { heldHealth != nil }
-  var syncRequestCount: Int { syncAuthorizations.count }
+  var syncRequestCount: Int { syncRequests.count }
+  /// push와 pull 요청마다의 `Authorization` 헤더(보낸 순서).
+  var syncAuthorizations: [String?] { syncRequests.map(\.authorization) }
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
     guard let url = request.url else { throw URLError(.badURL) }
@@ -44,8 +61,9 @@ actor ScriptedTransport: HTTPTransport {
     case "/api/v1/sync/pull", "/api/v1/sync/push":
       let isPull = url.path.hasSuffix("/pull")
       let authorization = request.value(forHTTPHeaderField: "Authorization")
-      syncAuthorizations.append(authorization)
+      syncRequests.append(SyncRequest(path: url.path, host: url.host(percentEncoded: false), authorization: authorization))
       if isPull, holdsPull { await withCheckedContinuation { heldPull = $0 } }
+      if !isPull, holdsPush { await withCheckedContinuation { heldPush = $0 } }
       guard let acceptedKey, authorization == "Bearer \(acceptedKey)" else {
         return (Data(), Self.response(url, status: 401))
       }
@@ -62,6 +80,11 @@ actor ScriptedTransport: HTTPTransport {
   func releasePull() {
     heldPull?.resume()
     heldPull = nil
+  }
+
+  func releasePush() {
+    heldPush?.resume()
+    heldPush = nil
   }
 
   func releaseHealth() {
@@ -86,6 +109,22 @@ actor CountingKeyStore: APIKeyStore {
   func save(_ key: String?) async {
     saveCount += 1
     self.key = key
+  }
+}
+
+/// `save`를 받고도 아무것도 저장하지 않는 키 보관소: 키체인 쓰기가 실패해 옛 값이 그대로 남는 것을 만들어 낸다.
+actor DroppingKeyStore: APIKeyStore {
+  private let key: String?
+  private(set) var saveCount = 0
+
+  init(_ key: String? = nil) {
+    self.key = key
+  }
+
+  func load() async -> String? { key }
+
+  func save(_ key: String?) async {
+    saveCount += 1
   }
 }
 
@@ -321,6 +360,41 @@ func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
     #expect(try await environment.store.lastPulledSeq() == 0)
   }
 
+  @Test func aPushStillInFlightWhenTheKeyChangesDoesNotPullFromTheOldConnection() async throws {
+    let transport = ScriptedTransport(acceptedKey: fakeAPIKey, pullNextSeq: 9, holdsPush: true)
+    let (environment, todoID) = try await makeSyncedEnvironment(transport: transport)
+    let sync = try #require(environment.sync)
+
+    // 옛 키로 올리는 중에(응답을 기다리는 사이) 키를 바꾼다. 응답이 돌아온 뒤 같은 실행이 옛 서버에서 pull을 이어 하면 안 된다.
+    let run = Task { await sync.syncNow() }
+    #expect(await waitUntil { await transport.pushIsHeld })
+    #expect(await environment.setAPIKey(otherFakeAPIKey))
+    await transport.releasePush()
+    let outcome = await run.value
+
+    #expect(outcome == .offline, "되돌려진 뒤에 도착한 응답은 쓰지 않는다")
+    #expect(await transport.syncRequests.map(\.path) == ["/api/v1/sync/push"], "옛 연결로 pull을 보내지 않는다")
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func aPushStillInFlightWhenTheServerChangesDoesNotPullFromTheOldConnection() async throws {
+    let transport = ScriptedTransport(acceptedKey: fakeAPIKey, pullNextSeq: 9, holdsPush: true)
+    let (environment, todoID) = try await makeSyncedEnvironment(transport: transport)
+    let sync = try #require(environment.sync)
+
+    let run = Task { await sync.syncNow() }
+    #expect(await waitUntil { await transport.pushIsHeld })
+    #expect(await environment.setServerURL(newServer))
+    await transport.releasePush()
+    let outcome = await run.value
+
+    #expect(outcome == .offline)
+    #expect(await transport.syncRequests.map(\.path) == ["/api/v1/sync/push"])
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
   @Test func aRunStartedWhileTheKeyIsBeingChangedDoesNotUseTheOldConnection() async throws {
     // 키를 저장하는 도중(받은 위치는 이미 되돌렸고 새 엔진은 아직 없다)에 시작한 실행이 옛 키와 옛 엔진으로 돌아
     // 옛 서버의 번호를 다시 쓰면 안 된다.
@@ -362,6 +436,128 @@ func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
     #expect(await keyStore.saveCount == 1)
   }
 
+  // MARK: - 주소와 키를 함께 바꿀 때
+
+  @Test func changingTheServerAndTheKeyTogetherIsOneChange() async throws {
+    let keyStore = CountingKeyStore()
+    await keyStore.save(fakeAPIKey)
+    let (environment, todoID) = try await makeSyncedEnvironment(keyStore: keyStore)
+    let savesBefore = await keyStore.saveCount
+
+    #expect(await environment.setConnection(url: newServer, key: "  \(otherFakeAPIKey)\n") == .changed)
+
+    #expect(environment.serverURL == newServer)
+    #expect(environment.hasAPIKey)
+    #expect(await keyStore.load() == otherFakeAPIKey, "키는 앞뒤 공백을 뗀 채 저장된다")
+    #expect(await keyStore.saveCount == savesBefore + 1)
+    #expect(environment.sync != nil)
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func theNewAddressIsNeverPairedWithTheOldKey() async throws {
+    let transport = ScriptedTransport(acceptedKey: otherFakeAPIKey)
+    let (environment, _) = try await makeSyncedEnvironment(transport: transport)
+
+    #expect(await environment.setConnection(url: newServer, key: otherFakeAPIKey) == .changed)
+    guard case .finished(let outcome) = await EnvironmentSyncConnection(environment).run() else {
+      Issue.record("새 연결로 동기화가 돌아야 한다")
+      return
+    }
+
+    #expect(outcome == .synced)
+    let requests = await transport.syncRequests
+    #expect(!requests.isEmpty)
+    #expect(requests.allSatisfy { $0.host == "192.168.0.2" && $0.authorization == "Bearer \(otherFakeAPIKey)" }, "\(requests)")
+  }
+
+  @Test func theKeyIsWrittenBeforeTheAddressIsApplied() async throws {
+    // 키를 쓰는 사이에는 연결이 없고 주소도 아직 옛 것이다. 그 사이 앱이 끝나도 옛 키가 새 호스트로 가지 않는다.
+    let keyStore = HoldingKeyStore(fakeAPIKey)
+    let (environment, _) = try await makeSyncedEnvironment(keyStore: keyStore)
+    await keyStore.holdSaves()
+
+    let change = Task { await environment.setConnection(url: newServer, key: otherFakeAPIKey) }
+    #expect(await waitUntil { await keyStore.saveIsHeld })
+    #expect(environment.sync == nil, "바꾸는 사이에는 옛 연결로 새 실행이 시작되지 않는다")
+    #expect(environment.serverURL == oldServer, "주소는 키가 저장된 뒤에야 바뀐다")
+    await keyStore.releaseSave()
+
+    #expect(await change.value == .changed)
+    #expect(environment.serverURL == newServer)
+  }
+
+  @Test func anUnusableAddressLeavesTheKeyAndTheAddressAlone() async throws {
+    let keyStore = CountingKeyStore()
+    await keyStore.save(fakeAPIKey)
+    let (environment, _) = try await makeSyncedEnvironment(keyStore: keyStore)
+    let savesBefore = await keyStore.saveCount
+
+    #expect(await environment.setConnection(url: URL(string: "ftp://192.168.0.2:8080"), key: otherFakeAPIKey) == .unusableAddress)
+
+    #expect(environment.serverURL == oldServer)
+    #expect(await keyStore.load() == fakeAPIKey)
+    #expect(await keyStore.saveCount == savesBefore, "키 보관소에 쓰지 않는다")
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func theSameAddressAndKeyChangeNothing() async throws {
+    let (environment, _) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setConnection(url: oldServer.appending(path: "api/v1"), key: " \(fakeAPIKey) ") == .unchanged)
+
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func disconnectingAndClearingTheKeyAtOnceIsOneChange() async throws {
+    let (environment, todoID) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setConnection(url: nil, key: nil) == .changed)
+
+    #expect(environment.serverURL == nil)
+    #expect(!environment.hasAPIKey)
+    #expect(environment.sync == nil)
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func aKeyTheStoreDroppedKeepsTheOldAddressAndTheStoredKey() async throws {
+    // 쓰기가 받아들여지지 않으면 보관소에는 옛 키가 그대로다. 주소만 바뀌어 (새 주소, 옛 키)가 되면 안 된다.
+    let transport = ScriptedTransport(acceptedKey: fakeAPIKey)
+    let (environment, _) = try await makeSyncedEnvironment(transport: transport, keyStore: DroppingKeyStore(fakeAPIKey))
+
+    #expect(await environment.setConnection(url: newServer, key: otherFakeAPIKey) == .keyNotStored)
+
+    #expect(environment.serverURL == oldServer)
+    #expect(environment.hasAPIKey)
+    guard case .finished(let outcome) = await EnvironmentSyncConnection(environment).run() else {
+      Issue.record("옛 연결은 그대로 동기화된다")
+      return
+    }
+    #expect(outcome == .synced)
+    let requests = await transport.syncRequests
+    #expect(!requests.isEmpty)
+    #expect(requests.allSatisfy { $0.host == "127.0.0.1" && $0.authorization == "Bearer \(fakeAPIKey)" }, "\(requests)")
+  }
+
+  @Test func theMemoryKeyFollowsWhatTheStoreActuallyHolds() async throws {
+    // 보관소가 쓰기를 받아들이지 않는다: 메모리의 키가 보관소와 어긋나지 않는다.
+    let keep = try await makeSyncedEnvironment(keyStore: DroppingKeyStore(fakeAPIKey)).environment
+    #expect(await keep.setAPIKey(otherFakeAPIKey) == false, "바뀐 것이 없다")
+    #expect(keep.hasAPIKey)
+    #expect(keep.sync != nil)
+
+    let empty = try AppEnvironment(mode: .test, keyStore: DroppingKeyStore(nil))
+    #expect(await empty.setServerURL(oldServer))
+    #expect(await empty.setAPIKey(fakeAPIKey) == false)
+    #expect(!empty.hasAPIKey, "저장되지 않은 키를 있는 것으로 보지 않는다")
+    #expect(empty.sync == nil)
+
+    let clear = try await makeSyncedEnvironment(keyStore: DroppingKeyStore(fakeAPIKey)).environment
+    #expect(await clear.setAPIKey(nil) == false, "지우지 못했다")
+    #expect(clear.hasAPIKey)
+  }
+
   // MARK: - 앱을 켠 직후
 
   @Test func theSavedKeyIsLoadedBeforeTheFirstSync() async throws {
@@ -381,6 +577,21 @@ func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
 
     #expect(outcome == .synced)
     #expect(environment.hasAPIKey)
+  }
+
+  @Test func theKeyIsNeverPartOfTheEnvironmentsOutput() async throws {
+    // 기본 리플렉션은 저장 프로퍼티를 그대로 찍는다(`apiKey`, 키 보관소). `dump`로 키가 새지 않아야 한다.
+    let (environment, _) = try await makeSyncedEnvironment()
+    #expect(environment.hasAPIKey)
+    #expect(environment.serverURL != nil)
+    #expect(environment.sync != nil)
+
+    var dumped = ""
+    dump(environment, to: &dumped)
+
+    #expect(!dumped.contains(fakeAPIKey))
+    #expect(!String(describing: environment).contains(fakeAPIKey))
+    #expect(!String(reflecting: environment).contains(fakeAPIKey))
   }
 
   @Test func theKeyNeverReachesUserDefaults() async throws {

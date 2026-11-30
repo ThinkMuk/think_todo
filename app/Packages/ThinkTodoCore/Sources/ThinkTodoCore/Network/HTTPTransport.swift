@@ -6,7 +6,9 @@ public protocol HTTPTransport: Sendable {
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-/// `URLSession`으로 실제 전송하는 구현.
+/// `URLSession`으로 실제 전송하는 구현. 리다이렉트(3xx)는 따라가지 않고 그 응답을 그대로 돌려준다.
+/// 서버 키가 `Authorization` 헤더에 실려 있으므로, 서버(또는 서버 앞의 누군가)가 가리키는 다른 주소로 요청이 다시 나가면 안 된다.
+/// 3xx는 호출하는 쪽(`HTTPSyncAPI`, `checkConnection`)이 성공이 아닌 상태로 다룬다.
 public struct URLSessionTransport: HTTPTransport {
   private let session: URLSession
 
@@ -15,9 +17,19 @@ public struct URLSessionTransport: HTTPTransport {
   }
 
   public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.data(for: request, delegate: RefusesRedirects())
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return (data, http)
+  }
+}
+
+/// 리다이렉트 요청을 `nil`로 거절하는 요청별 델리게이트. 거절하면 3xx 응답이 최종 응답으로 돌아온다.
+private final class RefusesRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest
+  ) async -> URLRequest? {
+    nil
   }
 }
 

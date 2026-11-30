@@ -98,6 +98,23 @@ private struct HoldingPullAPI: SyncAPI {
   }
 }
 
+/// push가 400으로 거절되는 응답을 돌려주기 전에 붙잡아 두는 래퍼. pull은 서버에 그대로 넘긴다.
+private struct HoldingRejectedPushAPI: SyncAPI {
+  let server: FakeServer
+  let entered: Gate
+  let release: Gate
+
+  func push(_ changes: ChangeSet) async throws -> PushResult {
+    await entered.open()
+    await release.wait()
+    throw APIError.server(status: 400)
+  }
+
+  func pull(since: Int64, limit: Int) async throws -> PullResult {
+    try await server.pull(since: since, limit: limit)
+  }
+}
+
 /// 저장소 호출 한 번의 앞에서 다른 일(초기화)을 끼워 넣을 수 있는 저장소(테스트 전용). 나머지는 `InMemoryStore`에 맡긴다.
 /// 끼워 넣은 일이 끝난 뒤에 원래 호출이 일을 하므로, "호출이 저장소에 닿기 전에 다른 호출이 먼저 끝나는" 순서를 만든다.
 private final class InterruptibleStore: LocalStore {
@@ -792,6 +809,102 @@ private final class InterruptibleStore: LocalStore {
     #expect(await server.pullLog.dropFirst(pullsBefore).map(\.since) == [0])
     #expect(try await store.fetchAll().todos.map(\.id) == [todo.id])
     #expect(try await store.lastPulledSeq() == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileAPushIsInFlightKeepsTheOldServerOutOfTheStoreAndThePosition() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "원래", date: day, categoryId: nil)
+    await a.sync()
+    await b.sync()
+    // B가 더 나중에 고쳐 서버에 올렸고, A는 그보다 앞선 시각에 고쳤다: A의 push는 서버가 B의 것을 유지해 `rejected`로 돌아온다.
+    clock.set(at(3000))
+    try await retitle(b, todo.id, to: "B의 수정")
+    await b.sync()
+    clock.set(at(2000))
+    try await retitle(a, todo.id, to: "A의 수정")
+    let pendingBefore = await a.pending()
+    let recordsBefore = await a.all()
+    #expect(await a.store.lastPulledSeq() == 1)
+
+    // 서버가 A의 push를 받아 응답을 돌려주기 전에 붙잡아 두고, 그사이 연결을 바꾼다(위치를 되돌린다).
+    let entered = Gate()
+    let release = Gate()
+    await server.interceptNextPush { _ in
+      await entered.open()
+      await release.wait()
+    }
+    let pullsBefore = await server.pullLog.count
+    let run = Task { await a.sync() }
+    await entered.wait()
+    try await a.engine.resetPullPosition()
+    await release.open()
+
+    // 옛 서버의 응답은 로컬 저장소에 아무것도 쓰지 않는다: 미전송 표시는 그대로이고(새 서버로 올라간다), 유지된 쪽도 병합하지 않고,
+    // 옛 서버에서 처음부터 받지도 않으며, 받은 위치는 0으로 남는다.
+    #expect(await run.value == .offline)
+    #expect(await a.all() == recordsBefore)
+    #expect(await a.pending() == pendingBefore)
+    #expect(await server.pullLog.count == pullsBefore, "되돌린 뒤에는 옛 서버로 pull을 보내지 않는다")
+    #expect(await a.store.lastPulledSeq() == 0)
+
+    // 되돌린 뒤 시작하는 동기화는 처음부터 받는다.
+    #expect(await a.sync() == .synced)
+    #expect(await server.pullLog.dropFirst(pullsBefore).map(\.since) == [0])
+    #expect(await a.store.lastPulledSeq() == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileAPushIsInFlightStopsTheNextBatches() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock, batchSize: 1)
+    _ = try await a.service.addTodo(title: "하나", date: day, categoryId: nil)
+    _ = try await a.service.addTodo(title: "둘", date: day, categoryId: nil)
+
+    let entered = Gate()
+    let release = Gate()
+    await server.interceptNextPush { _ in
+      await entered.open()
+      await release.wait()
+    }
+    let run = Task { await a.sync() }
+    await entered.wait()
+    try await a.engine.resetPullPosition()
+    await release.open()
+
+    #expect(await run.value == .offline)
+    #expect(await server.pushLog.count == 1, "되돌린 뒤에는 남은 배치를 옛 서버로 보내지 않는다")
+    #expect(await a.pending().todos.count == 2, "옛 서버가 받았어도 이 기기는 표시를 지우지 않는다")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetWhileARejectedPushIsInFlightDoesNotPullFromTheOldServer() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let store = InMemoryStore()
+    let service = TodoService(store: store, now: { clock.now })
+    _ = try await service.addTodo(title: "하나", date: day, categoryId: nil)
+
+    // 옛 서버가 push를 400으로 거절하는 응답을 붙잡아 두고, 그사이 연결을 바꾼다. 400 뒤에도 pull은 이어서 하지만,
+    // 되돌린 뒤라면 그 pull은 옛 서버로 나가지 않는다.
+    let entered = Gate()
+    let release = Gate()
+    let engine = SyncEngine(
+      store: store, api: HoldingRejectedPushAPI(server: server, entered: entered, release: release))
+    let run = Task { await engine.syncNow() }
+    await entered.wait()
+    try await engine.resetPullPosition()
+    await release.open()
+
+    // 거절은 옛 연결에 대한 결과다(스케줄러가 세대로 걸러낸다). 어느 쪽이든 옛 서버에서 받아 오지 않는다.
+    #expect(await run.value == .pushRejected)
+    #expect(await server.pullLog.isEmpty)
+    #expect(await store.lastPulledSeq() == 0)
+    #expect(await store.pending(limit: .max).todos.count == 1)
   }
 
   @Test func pushSplitsIntoBatches() async throws {

@@ -46,7 +46,8 @@ struct EnvironmentSyncConnection: SyncConnection {
 /// 설정 화면에서 보이게 `hasRejectedChanges`에 남는다(서버와 맞을 때까지).
 ///
 /// 세션 세대(`sessionGeneration`): 키나 서버 주소가 바뀔 때마다 올라간다. 실행은 시작할 때의 세대를 들고 있다가 끝났을 때
-/// 달라져 있으면 그 `.unauthorized`를 무시한다(옛 키나 옛 서버의 거절이 새 연결을 거절된 것으로 만들지 않게).
+/// 달라져 있으면 그 결과를 무시한다(옛 키나 옛 서버의 결과가 새 연결의 상태를 바꾸지 않게: 거절, 맞춘 시각,
+/// 마지막 결과, 형식 오류 알림 모두). 엔진이 돈 실행이 끝났다는 알림(`onDataChanged`, 끝난 실행 알림)은 세대와 상관없이 그대로다.
 @MainActor @Observable
 final class SyncScheduler {
   /// 시간에 대한 모든 것. 테스트가 시계를 바꿔 끼운다.
@@ -196,25 +197,24 @@ final class SyncScheduler {
 
   private func handle(_ attempt: SyncAttempt, startedIn generation: Int) {
     guard case .finished(let outcome) = attempt else { return }
-    // 도는 사이 키나 서버 주소가 바뀌었다면 이 결과는 지난 연결의 것이다.
-    let isCurrent = generation == sessionGeneration
+    // 도는 사이 키나 서버 주소가 바뀌었다면 이 결과는 지난 연결의 것이다. 새 연결의 상태에는 아무것도 쓰지 않는다.
+    guard generation == sessionGeneration else { return }
     switch outcome {
     case .synced:
       lastOutcome = outcome
       lastSyncedAt = timing.now()
       hasRejectedChanges = false
-      if isCurrent { keyRejected = false }
+      keyRejected = false
     case .pushRejected:
       // push가 400이면 서버가 키는 받아들인 것이다(형식 오류는 다른 문제라 `hasRejectedChanges`가 따로 알린다).
       lastOutcome = outcome
       lastSyncedAt = timing.now()
       hasRejectedChanges = true
-      if isCurrent { keyRejected = false }
+      keyRejected = false
     case .offline:
       // 서버에 닿지 못했다. 키가 맞는지는 모르므로 거절 상태를 바꾸지 않는다.
       lastOutcome = outcome
     case .unauthorized:
-      guard isCurrent else { return }
       lastOutcome = outcome
       keyRejected = true
     }

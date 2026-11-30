@@ -135,6 +135,21 @@ private func jsonObject(_ data: Data?) throws -> [String: Any] {
     }
   }
 
+  /// 3xx는 성공이 아니다: 본문이 멀쩡해 보여도 상태 코드로 정한다(전송은 리다이렉트를 따라가지 않고 3xx를 그대로 돌려준다).
+  @Test(arguments: [301, 302, 307, 308])
+  func aRedirectIsNeverSuccess(status: Int) async throws {
+    let pushBody = #"{"results":[],"rejected":[],"serverSeq":0}"#
+    let pullBody = #"{"changes":{"categories":[],"todos":[],"routines":[],"routineSkips":[]},"nextSeq":0,"hasMore":false}"#
+    let (api, _) = makeAPI([.response(status: status, body: pushBody), .response(status: status, body: pullBody)])
+
+    await #expect(throws: APIError.server(status: status)) {
+      try await api.push(ChangeSet(todos: [sampleTodo()]))
+    }
+    await #expect(throws: APIError.server(status: status)) {
+      try await api.pull(since: 0, limit: 10)
+    }
+  }
+
   @Test func malformedSuccessBodyMapsToServerStatus() async throws {
     let (api, _) = makeAPI([.response(status: 200, body: "not json")])
 

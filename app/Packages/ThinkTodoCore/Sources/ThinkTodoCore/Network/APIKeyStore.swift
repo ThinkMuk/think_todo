@@ -20,3 +20,9 @@ public actor InMemoryAPIKeyStore: APIKeyStore {
     self.key = key
   }
 }
+
+/// 키가 출력에 섞이지 않게 한다. 기본 리플렉션은 저장 프로퍼티를 그대로 찍으므로 `dump(store)`가 키를 보인다.
+/// 액터 격리 밖에서 읽을 수 있게 `nonisolated`로 두고, 보여 줄 것이 없어 자식은 비운다.
+extension InMemoryAPIKeyStore: CustomReflectable {
+  public nonisolated var customMirror: Mirror { Mirror(self, children: []) }
+}

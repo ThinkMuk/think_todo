@@ -87,6 +87,14 @@ final class Counter {
   var value = 0
 }
 
+/// 테스트가 옮기는 현재 시각(`Timing.now`는 `Sendable`이라 잠금으로 감싼다).
+final class TestNow: Sendable {
+  private let state: OSAllocatedUnfairLock<Date>
+  init(_ date: Date) { state = OSAllocatedUnfairLock(initialState: date) }
+  var value: Date { state.withLock { $0 } }
+  func set(_ date: Date) { state.withLock { $0 = date } }
+}
+
 /// 같은 메인 액터에서 도는 작업들이 하던 일을 마치게 한다.
 @MainActor
 func settle() async {
@@ -445,6 +453,61 @@ func settle() async {
     // 위의 동기화는 바뀐 뒤에 시작했으므로 이번 401은 지금 키의 거절이다.
     #expect(connection.runCount == 1)
     #expect(scheduler.keyRejected)
+  }
+
+  /// 첫 실행이 `first`로 끝난다(현재 세대). 이어서 시작한 실행이 도는 사이 연결이 바뀌고, 그 실행이 바뀐 뒤에 `stale`로 끝난다.
+  /// 옛 연결에서 시작한 두 번째 실행이 처리된 뒤의 스케줄러와, 첫 실행이 끝났을 때의 값을 돌려준다.
+  private func schedulerAfterAStaleRun(
+    first: SyncEngine.Outcome, stale: SyncEngine.Outcome
+  ) async -> (scheduler: SyncScheduler, before: (lastSyncedAt: Date?, outcome: SyncEngine.Outcome?, rejected: Bool)) {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(first), .finished(stale), .skipped]
+    let now = TestNow(fixedNow)
+    let scheduler = SyncScheduler(connection: connection, timing: .init(now: { now.value }))
+    scheduler.syncNow()
+    await settle()
+    let before = (scheduler.lastSyncedAt, scheduler.lastOutcome, scheduler.hasRejectedChanges)
+    #expect(connection.runCount == 1)
+    #expect(before.0 == fixedNow)
+
+    connection.holdsRuns = true
+    scheduler.syncNow()
+    await settle()
+    #expect(scheduler.isSyncing)
+    scheduler.connectionDidChange()
+    await settle()
+    now.set(fixedNow.addingTimeInterval(500))
+    connection.holdsRuns = false
+    connection.releaseHeldRun()
+    await settle()
+    #expect(connection.runCount == 3, "옛 연결의 결과가 처리된 뒤 바뀐 연결로 한 번 더 돈다")
+    return (scheduler, before)
+  }
+
+  @Test func aSyncedResultFromBeforeTheChangeChangesNothing() async {
+    let (scheduler, before) = await schedulerAfterAStaleRun(first: .pushRejected, stale: .synced)
+    #expect(before.rejected)
+
+    #expect(scheduler.lastSyncedAt == before.lastSyncedAt, "옛 연결과 맞춘 시각은 남기지 않는다")
+    #expect(scheduler.lastOutcome == before.outcome)
+    #expect(scheduler.hasRejectedChanges, "옛 서버와 맞았다고 새 서버의 거절 알림을 끄지 않는다")
+  }
+
+  @Test func aPushRejectedResultFromBeforeTheChangeChangesNothing() async {
+    let (scheduler, before) = await schedulerAfterAStaleRun(first: .synced, stale: .pushRejected)
+    #expect(!before.rejected)
+
+    #expect(scheduler.lastSyncedAt == before.lastSyncedAt)
+    #expect(scheduler.lastOutcome == before.outcome)
+    #expect(!scheduler.hasRejectedChanges, "옛 서버가 거절한 변경을 새 연결의 알림으로 올리지 않는다")
+  }
+
+  @Test func anOfflineResultFromBeforeTheChangeChangesNothing() async {
+    let (scheduler, before) = await schedulerAfterAStaleRun(first: .synced, stale: .offline)
+
+    #expect(scheduler.lastOutcome == before.outcome, "옛 연결의 오프라인이 새 연결의 결과를 덮지 않는다")
+    #expect(scheduler.lastSyncedAt == before.lastSyncedAt)
+    #expect(scheduler.hasRejectedChanges == before.rejected)
   }
 
   @Test func aRunStartedAfterTheChangeIsJudgedByTheNewConnection() async {

@@ -143,6 +143,107 @@ import ThinkTodoCore
     #expect(scheduler.sessionGeneration == before)
   }
 
+  // MARK: - 암호화하지 않은 주소 경고
+
+  /// 키가 암호화 없이 바깥 네트워크로 나가는 주소.
+  nonisolated private static let plaintextRemoteAddresses = [
+    "http://example.com",
+    "http://sync.example.com:8080",
+    "HTTP://Example.COM",
+    "  http://203.0.113.5:8080  ",
+    "http://8.8.8.8",
+    "http://172.15.0.1",  // 사설 대역(172.16/12) 바로 아래
+    "http://172.32.0.1",  // 사설 대역 바로 위
+    "http://169.253.0.1",
+    "http://192.169.0.1",
+    "http://11.0.0.1",
+    "http://192.168.0.2.example.com",  // 사설 주소처럼 보이는 이름
+    "http://10.0.0.1.example.com",
+    "http://localhost.example.com",
+    "http://example.local.com",
+    "http://[2001:db8::1]:8080",
+    "http://010.0.0.1",  // 8진수로 읽는 해석기에서는 8.0.0.1
+    "http://0x7f.0.0.1",
+    "http://256.0.0.1",
+  ]
+
+  /// 경고할 필요가 없는 주소: https이거나, 이 기기·사설망·링크 로컬이거나, 쓸 수 없는 값.
+  nonisolated private static let quietAddresses = [
+    "https://example.com",
+    "HTTPS://example.com:8443",
+    "http://localhost",
+    "http://localhost:8080",
+    "http://LocalHost:8080",
+    "http://127.0.0.1:8080",
+    "http://127.255.255.254",
+    "http://[::1]:8080",
+    "http://10.0.0.5:8080",
+    "http://10.255.255.255",
+    "http://172.16.0.1",
+    "http://172.31.255.255",
+    "http://192.168.0.2:8080",
+    "http://169.254.10.20",
+    "http://think-mac.local:8080",
+    "http://think-mac.local.:8080",
+    "http://[fe80::1]:8080",
+    "http://[fd00::1]:8080",
+    "https://192.168.0.2",
+    "",
+    "   ",
+    "192.168.0.2:8080",
+    "example.com",
+    "ftp://example.com",
+  ]
+
+  @Test(arguments: plaintextRemoteAddresses)
+  func aPlaintextAddressOutsideTheLocalNetworkIsFlagged(address: String) {
+    #expect(SettingsViewModel.sendsKeyInPlaintext(to: address), "\(address)")
+  }
+
+  @Test(arguments: quietAddresses)
+  func httpsLocalAndPrivateAddressesAreNotFlagged(address: String) {
+    #expect(!SettingsViewModel.sendsKeyInPlaintext(to: address), "\(address)")
+  }
+
+  @Test func theWarningFollowsTheTypedAddress() async throws {
+    let (model, _, _) = try makeModel()
+    #expect(!model.showsPlaintextWarning, "주소가 없으면 경고할 것이 없다")
+
+    model.serverText = "http://sync.example.com"
+    #expect(model.showsPlaintextWarning, "저장하기 전에도 입력한 주소로 알린다")
+
+    model.serverText = "https://sync.example.com"
+    #expect(!model.showsPlaintextWarning)
+
+    model.serverText = "http://192.168.0.2:8080"
+    #expect(!model.showsPlaintextWarning)
+  }
+
+  @Test func theWarningFollowsTheSavedAddressUntilItIsReplaced() async throws {
+    let (model, _, _) = try makeModel()
+    model.serverText = "http://sync.example.com"
+    await model.saveServer()
+    #expect(model.showsPlaintextWarning, "저장된 주소로 키가 지금 평문으로 나간다")
+
+    // 입력을 안전한 주소로 고쳤어도 저장하기 전까지는 저장된 주소가 쓰인다.
+    model.serverText = "https://sync.example.com"
+    #expect(model.showsPlaintextWarning)
+
+    await model.saveServer()
+    #expect(!model.showsPlaintextWarning)
+  }
+
+  @Test func aPlaintextAddressIsWarnedAboutButStillSaved() async throws {
+    let (model, environment, _) = try makeModel()
+
+    model.serverText = "http://sync.example.com"
+    await model.saveServer()
+
+    #expect(environment.serverURL == URL(string: "http://sync.example.com"), "경고는 저장을 막지 않는다")
+    #expect(model.errorMessage == nil)
+    #expect(model.showsPlaintextWarning)
+  }
+
   // MARK: - 키
 
   @Test func savingTheKeyGoesThroughTheScheduler() async throws {
@@ -212,7 +313,68 @@ import ThinkTodoCore
     #expect(model.unsyncedCount == 1)
   }
 
-  @Test func saveStoresTheServerFirstAndTheKeyOnlyIfTheServerWasAccepted() async throws {
+  /// 서버 주소와 키가 저장돼 있고(옛 서버, 옛 키), 올리지 못한 할 일이 하나 있는 환경. 스케줄러는 실제 연결을 쓴다.
+  /// 서버는 `otherFakeAPIKey`만 받아들인다. 전송이 모든 push·pull 요청의 호스트와 `Authorization`을 기록한다.
+  private func makeRealConnectionModel(
+    keyStore: any APIKeyStore
+  ) async throws -> (
+    model: SettingsViewModel, environment: AppEnvironment, scheduler: SyncScheduler, transport: ScriptedTransport
+  ) {
+    let transport = ScriptedTransport(acceptedKey: otherFakeAPIKey)
+    let environment = try AppEnvironment(mode: .test, transport: transport, keyStore: keyStore)
+    await environment.ready()
+    #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080")))
+    _ = try await environment.service.addTodo(title: "빨래", date: day, categoryId: nil)
+    let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
+    return (SettingsViewModel(environment: environment, scheduler: scheduler), environment, scheduler, transport)
+  }
+
+  @Test func savingTheAddressAndTheKeyTogetherNeverSendsTheOldKeyToTheNewHost() async throws {
+    let (model, _, scheduler, transport) = try await makeRealConnectionModel(keyStore: InMemoryAPIKeyStore(fakeAPIKey))
+    let before = scheduler.sessionGeneration
+
+    model.serverText = "http://192.168.0.2:8080"
+    model.keyText = otherFakeAPIKey
+    await model.save()
+    #expect(await waitUntil { scheduler.finishedRuns >= 1 && !scheduler.isSyncing })
+    await settle()
+
+    let requests = await transport.syncRequests
+    #expect(!requests.isEmpty, "새 연결로 동기화해 본다")
+    #expect(requests.allSatisfy { $0.host == "192.168.0.2" }, "옛 서버로는 아무것도 나가지 않는다: \(requests)")
+    #expect(
+      requests.allSatisfy { $0.authorization == "Bearer \(otherFakeAPIKey)" },
+      "새 주소로 나가는 요청은 새 키만 단다(옛 키가 새 호스트로 가지 않는다): \(requests.map(\.authorization))")
+    #expect(scheduler.sessionGeneration == before + 1, "연결 변경은 한 번으로 알린다")
+    #expect(scheduler.lastOutcome == .synced)
+    #expect(model.errorMessage == nil)
+    #expect(model.keyText == "")
+    #expect(model.serverText == "http://192.168.0.2:8080")
+  }
+
+  @Test func savingTheAddressAndAKeyTheStoreDroppedKeepsTheOldConnectionAndTheInput() async throws {
+    // 키 보관소가 새 키를 저장하지 않는다(키체인 쓰기 실패). 주소만 새 것이 되어 옛 키가 새 호스트로 가면 안 된다.
+    let (model, environment, scheduler, transport) = try await makeRealConnectionModel(
+      keyStore: DroppingKeyStore(fakeAPIKey))
+    let before = scheduler.sessionGeneration
+
+    model.serverText = "http://192.168.0.2:8080"
+    model.keyText = otherFakeAPIKey
+    await model.save()
+    await settle()
+
+    #expect(environment.serverURL == URL(string: "http://127.0.0.1:8080"), "키가 저장되지 않았으면 주소도 바꾸지 않는다")
+    #expect(model.hasKey, "보관소에 실제로 있는 것은 옛 키다")
+    #expect(model.errorMessage != nil)
+    #expect(!(model.errorMessage ?? "").contains(otherFakeAPIKey))
+    #expect(model.serverText == "http://192.168.0.2:8080", "입력은 남겨 다시 시도할 수 있다")
+    #expect(model.keyText == otherFakeAPIKey)
+    #expect(scheduler.sessionGeneration == before)
+    let requests = await transport.syncRequests
+    #expect(!requests.contains { $0.host == "192.168.0.2" }, "새 호스트로는 아무것도 나가지 않는다: \(requests)")
+  }
+
+  @Test func anUnusableAddressStoresNeitherTheServerNorTheKey() async throws {
     let (model, environment, _) = try makeModel()
 
     // 쓸 수 없는 주소면 키도 저장하지 않는다(입력은 그대로 남아 고칠 수 있다).

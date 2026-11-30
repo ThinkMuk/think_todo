@@ -77,7 +77,7 @@ private let testKey = "test-key-not-a-real-secret"
 
   // MARK: - serverError
 
-  @Test(arguments: [404, 500, 503])
+  @Test(arguments: [301, 302, 307, 308, 404, 500, 503])
   func healthNot200IsServerError(status: Int) async throws {
     for key in [nil, testKey] {
       let transport = ScriptedTransport([.response(status: status)])
@@ -89,7 +89,7 @@ private let testKey = "test-key-not-a-real-secret"
     }
   }
 
-  @Test(arguments: [403, 500, 502])
+  @Test(arguments: [302, 307, 403, 500, 502])
   func pullNeitherOkNorUnauthorizedIsServerError(status: Int) async throws {
     let transport = ScriptedTransport([.response(status: 200), .response(status: status)])
 
