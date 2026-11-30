@@ -1,0 +1,10 @@
+.env
+build/
+target/
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcodeproj
+tools/todomate/raw/
+.DS_Store
