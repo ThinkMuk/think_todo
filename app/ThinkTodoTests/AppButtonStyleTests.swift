@@ -1,0 +1,48 @@
+import SwiftUI
+import Testing
+
+@testable import ThinkTodo
+
+/// 눌림 견본과 실제 버튼이 함께 쓰는 순수 함수 `AppButtonStyle.appearance`의 값을 고정한다.
+@Suite struct AppButtonStyleTests {
+  typealias Palette = DesignTokens.Palette
+  typealias Kind = AppButtonStyle.Kind
+
+  private func appearance(_ kind: Kind, pressed: Bool = false, enabled: Bool = true) -> AppButtonStyle.Appearance {
+    AppButtonStyle.appearance(kind: kind, isPressed: pressed, isEnabled: enabled)
+  }
+
+  @Test func primaryUsesBrandAndPressedBrand() {
+    #expect(appearance(.primary) == .init(foreground: Palette.onBrand, background: Palette.brand, opacity: 1))
+    #expect(
+      appearance(.primary, pressed: true)
+        == .init(foreground: Palette.onBrand, background: Palette.brandPressed, opacity: 1))
+  }
+
+  @Test func disabledPrimaryIsMutedOnRaisedWithoutFading() {
+    #expect(
+      appearance(.primary, enabled: false)
+        == .init(foreground: Palette.textMuted, background: Palette.raised, opacity: 1))
+    // 비활성이면 눌려도 색이 바뀌지 않는다.
+    #expect(appearance(.primary, pressed: true, enabled: false) == appearance(.primary, enabled: false))
+  }
+
+  @Test func secondaryAndDestructiveSwitchToPressedSoftColors() {
+    #expect(appearance(.secondary).background == Palette.brandSoft)
+    #expect(appearance(.secondary, pressed: true).background == Palette.brandSoftPressed)
+    #expect(appearance(.destructive).background == Palette.dangerSoft)
+    #expect(appearance(.destructive, pressed: true).background == Palette.dangerSoftPressed)
+    #expect(appearance(.destructive).foreground == Palette.danger)
+  }
+
+  @Test func plainShowsPressThroughOpacity() {
+    #expect(appearance(.plain).background == Color.clear)
+    #expect(appearance(.plain).opacity == 1)
+    #expect(appearance(.plain, pressed: true).opacity == 0.6)
+  }
+
+  @Test(arguments: [Kind.secondary, .plain, .destructive])
+  func disabledNonPrimaryFadesToFortyPercent(_ kind: Kind) {
+    #expect(appearance(kind, enabled: false).opacity == 0.4)
+  }
+}

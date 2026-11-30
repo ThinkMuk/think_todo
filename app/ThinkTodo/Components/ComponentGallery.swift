@@ -1,0 +1,914 @@
+#if DEBUG
+// 갤러리는 디버그 빌드에만 들어간다. 릴리스 빌드에는 이 파일의 어떤 타입도 없다.
+import Foundation
+import SwiftUI
+import ThinkTodoCore
+
+// 테마와 컴포넌트를 한눈에 보는 갤러리. 앱 화면이 아니라 디자인 검토용이다.
+// 실행 인자 `-gallery`로 앱 대신 띄우고, `-gallery <섹션>`이면 그 섹션 하나만 보인다.
+// 섹션 하나는 iPhone SE(375x667pt, 상태 바를 뺀 약 640pt) 한 화면에 들어가게 나눴다.
+
+/// 갤러리에서 고를 수 있는 섹션. rawValue가 실행 인자의 섹션 이름이다.
+enum GallerySection: String, CaseIterable {
+  case colorsSurfaces, colorsText, colorsCategory
+  case type
+  case buttons, buttonStates
+  case fields, fieldsMemo
+  case rows, rowsMore
+  case calendar, calendarWidths, calendarCells
+  case actions
+  case navigation
+
+  var title: String {
+    switch self {
+    case .colorsSurfaces: "색 · 면과 선"
+    case .colorsText: "색 · 글자와 강조"
+    case .colorsCategory: "색 · 카테고리 보정"
+    case .type: "글자"
+    case .buttons: "버튼"
+    case .buttonStates: "버튼 상태"
+    case .fields: "입력"
+    case .fieldsMemo: "메모 입력"
+    case .rows: "목록 행"
+    case .rowsMore: "목록 행 · 완료와 루틴 후보"
+    case .calendar: "달력 칸"
+    case .calendarWidths: "달력 칸 · 폭별"
+    case .calendarCells: "달력 칸 · 한 칸 폭"
+    case .actions: "아이콘 동작"
+    case .navigation: "내비게이션"
+    }
+  }
+}
+
+/// 실행 인자에서 읽은 갤러리 요청.
+enum GalleryRequest: Equatable {
+  /// 전체.
+  case all
+  /// 한 섹션만.
+  case section(GallerySection)
+
+  var section: GallerySection? {
+    switch self {
+    case .all: nil
+    case .section(let section): section
+    }
+  }
+}
+
+/// 디자인 시스템 갤러리. `section`이 nil이면 전체를 늘어놓고, 있으면 그 섹션만 보인다.
+struct ComponentGallery: View {
+  private let section: GallerySection?
+
+  init(section: GallerySection? = nil) {
+    self.section = section
+  }
+
+  /// 실행 인자에 `-gallery`가 없으면 nil. 있으면 바로 뒤 인자가 섹션 이름일 때 그 섹션, 아니면(없거나 모르는 이름) 전체.
+  nonisolated static func requested(in arguments: [String]) -> GalleryRequest? {
+    guard let flag = arguments.firstIndex(of: "-gallery") else { return nil }
+    let next = arguments.index(after: flag)
+    guard next < arguments.endIndex, let section = GallerySection(rawValue: arguments[next]) else {
+      return .all
+    }
+    return .section(section)
+  }
+
+  var body: some View {
+    ScrollView {
+      if let section {
+        GallerySectionView(section: section)
+          .padding(DesignTokens.Space.md)
+      } else {
+        // 좁은 폭은 한 열, 넓은 폭은 여러 열이 된다.
+        LazyVGrid(
+          columns: [GridItem(.adaptive(minimum: 340), spacing: DesignTokens.Space.xl, alignment: .top)],
+          alignment: .leading, spacing: DesignTokens.Space.xl
+        ) {
+          ForEach(GallerySection.allCases, id: \.self) { section in
+            GallerySectionView(section: section)
+          }
+        }
+        .padding(DesignTokens.Space.md)
+      }
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
+    .preferredColorScheme(.dark)
+    .tint(DesignTokens.Palette.navTint)
+  }
+}
+
+/// 실행 인자에 `-gallery`가 있으면 앱 화면 대신 갤러리를 보인다.
+private struct GalleryLauncher: ViewModifier {
+  func body(content: Content) -> some View {
+    if let request = ComponentGallery.requested(in: ProcessInfo.processInfo.arguments) {
+      ComponentGallery(section: request.section)
+    } else {
+      content
+    }
+  }
+}
+
+extension View {
+  /// `-gallery` 실행 인자가 있으면 이 화면을 갤러리로 바꾼다.
+  func launchesGalleryOnRequest() -> some View {
+    modifier(GalleryLauncher())
+  }
+}
+
+#Preview("갤러리") {
+  ComponentGallery()
+}
+
+#Preview("넓은 폭") {
+  ComponentGallery()
+    .frame(width: 1100, height: 800)
+}
+
+#Preview("달력 칸 · 넓은 폭") {
+  ComponentGallery(section: .calendarWidths)
+    .frame(width: 1100, height: 800)
+}
+
+// MARK: - 섹션 틀
+
+/// 섹션 제목 + 내용.
+private struct GallerySectionView: View {
+  let section: GallerySection
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      Text(section.title)
+        .font(DesignTokens.Typography.title)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .accessibilityAddTraits(.isHeader)
+      content
+    }
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    switch section {
+    case .colorsSurfaces: ColorsSurfacesSection()
+    case .colorsText: ColorsTextSection()
+    case .colorsCategory: ColorsCategorySection()
+    case .type: TypeSection()
+    case .buttons: ButtonsSection()
+    case .buttonStates: ButtonStatesSection()
+    case .fields: FieldsSection()
+    case .fieldsMemo: FieldsMemoSection()
+    case .rows: RowsSection()
+    case .rowsMore: RowsMoreSection()
+    case .calendar: CalendarSection()
+    case .calendarWidths: CalendarWidthsSection()
+    case .calendarCells: CalendarCellsSection()
+    case .actions: ActionsSection()
+    case .navigation: NavigationSection()
+    }
+  }
+}
+
+/// 작은 설명 글자.
+private struct GalleryCaption: View {
+  private let text: String
+
+  init(_ text: String) {
+    self.text = text
+  }
+
+  var body: some View {
+    Text(text)
+      .font(DesignTokens.Typography.micro)
+      .foregroundStyle(DesignTokens.Palette.textSecondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// `#RRGGBB`.
+private func hexText(_ hex: UInt32) -> String {
+  String(format: "#%06X", hex)
+}
+
+// MARK: - 색
+
+/// 팔레트 견본 하나.
+private struct Swatch: Identifiable {
+  let name: String
+  let hex: UInt32
+  let color: Color
+  var id: String { name }
+}
+
+private struct SwatchCell: View {
+  let swatch: Swatch
+
+  var body: some View {
+    HStack(spacing: DesignTokens.Space.xs) {
+      RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
+        .fill(swatch.color)
+        .overlay(
+          RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
+            .strokeBorder(DesignTokens.Palette.line, lineWidth: 1)
+        )
+        .frame(width: 40, height: 40)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(swatch.name)
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Palette.textPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        Text(hexText(swatch.hex))
+          .font(DesignTokens.Typography.micro)
+          .monospacedDigit()
+          .foregroundStyle(DesignTokens.Palette.textSecondary)
+      }
+      Spacer(minLength: 0)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// 면과 선 12색.
+private struct ColorsSurfacesSection: View {
+  private var swatches: [Swatch] {
+    typealias Hex = DesignTokens.Palette.Hex
+    typealias Palette = DesignTokens.Palette
+    return [
+      Swatch(name: "canvas", hex: Hex.canvas, color: Palette.canvas),
+      Swatch(name: "surface", hex: Hex.surface, color: Palette.surface),
+      Swatch(name: "raised", hex: Hex.raised, color: Palette.raised),
+      Swatch(name: "line", hex: Hex.line, color: Palette.line),
+      Swatch(name: "lineStrong", hex: Hex.lineStrong, color: Palette.lineStrong),
+      Swatch(name: "selectedFill", hex: Hex.selectedFill, color: Palette.selectedFill),
+      Swatch(name: "brand", hex: Hex.brand, color: Palette.brand),
+      Swatch(name: "brandPressed", hex: Hex.brandPressed, color: Palette.brandPressed),
+      Swatch(name: "brandSoft", hex: Hex.brandSoft, color: Palette.brandSoft),
+      Swatch(name: "brandSoftPressed", hex: Hex.brandSoftPressed, color: Palette.brandSoftPressed),
+      Swatch(name: "dangerSoft", hex: Hex.dangerSoft, color: Palette.dangerSoft),
+      Swatch(name: "dangerSoftPressed", hex: Hex.dangerSoftPressed, color: Palette.dangerSoftPressed),
+    ]
+  }
+
+  var body: some View {
+    LazyVGrid(
+      columns: Array(repeating: GridItem(.flexible(), spacing: DesignTokens.Space.xs), count: 2),
+      alignment: .leading, spacing: DesignTokens.Space.xs
+    ) {
+      ForEach(swatches) { SwatchCell(swatch: $0) }
+    }
+  }
+}
+
+/// 글자색 견본: 그 글자가 놓이는 면 위에서, 대비 비율과 함께.
+private struct ColorsTextSection: View {
+  private struct Sample: Identifiable {
+    let name: String
+    let foreground: UInt32
+    let foregroundColor: Color
+    let backgroundName: String
+    let background: UInt32
+    let backgroundColor: Color
+    var id: String { name }
+  }
+
+  private var samples: [Sample] {
+    typealias Hex = DesignTokens.Palette.Hex
+    typealias Palette = DesignTokens.Palette
+    return [
+      Sample(
+        name: "textPrimary", foreground: Hex.textPrimary, foregroundColor: Palette.textPrimary,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "textSecondary", foreground: Hex.textSecondary, foregroundColor: Palette.textSecondary,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "textMuted", foreground: Hex.textMuted, foregroundColor: Palette.textMuted,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "brandBright", foreground: Hex.brandBright, foregroundColor: Palette.brandBright,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "done", foreground: Hex.done, foregroundColor: Palette.done,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "danger", foreground: Hex.danger, foregroundColor: Palette.danger,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "highlight", foreground: Hex.highlight, foregroundColor: Palette.highlight,
+        backgroundName: "surface", background: Hex.surface, backgroundColor: Palette.surface),
+      Sample(
+        name: "onBrand", foreground: Hex.onBrand, foregroundColor: Palette.onBrand,
+        backgroundName: "brand", background: Hex.brand, backgroundColor: Palette.brand),
+      Sample(
+        name: "onHighlight", foreground: Hex.onHighlight, foregroundColor: Palette.onHighlight,
+        backgroundName: "highlight", background: Hex.highlight, backgroundColor: Palette.highlight),
+    ]
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+      ForEach(samples) { sample in
+        HStack(spacing: DesignTokens.Space.sm) {
+          Text("가나다 Aa 123")
+            .font(DesignTokens.Typography.body)
+            .foregroundStyle(sample.foregroundColor)
+            .lineLimit(1)
+            .padding(.horizontal, DesignTokens.Space.sm)
+            .frame(width: 150, height: 40, alignment: .leading)
+            .background(sample.backgroundColor, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.chip))
+          VStack(alignment: .leading, spacing: 0) {
+            Text(sample.name)
+              .font(DesignTokens.Typography.caption)
+              .foregroundStyle(DesignTokens.Palette.textPrimary)
+            Text(
+              "\(hexText(sample.foreground)) · \(sample.backgroundName) 위 "
+                + String(
+                  format: "%.1f:1",
+                  DesignTokens.ColorMath.contrastRatio(sample.foreground, sample.background))
+            )
+            .font(DesignTokens.Typography.micro)
+            .monospacedDigit()
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
+          }
+          Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+}
+
+/// 카테고리 색 보정: 저장된 원색 점과, 읽히게 보정한 섹션 제목을 나란히.
+private struct ColorsCategorySection: View {
+  private let items: [(name: String, hex: String, done: Int, total: Int)] = [
+    ("짙은 초록", "#43654B", 1, 3),
+    ("남색", "#1A2B3C", 0, 2),
+    ("검정", "#000000", 4, 5),
+    ("빨강", "#EB5757", 2, 2),
+    ("노랑", "#F2C94C", 3, 7),
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+      GalleryCaption("왼쪽은 저장된 원색, 오른쪽은 면(surface) 위에서 읽히게 보정한 제목")
+      SurfaceCard {
+        VStack(spacing: DesignTokens.Space.sm) {
+          ForEach(items, id: \.hex) { item in
+            HStack(spacing: DesignTokens.Space.sm) {
+              HStack(spacing: DesignTokens.Space.xs) {
+                Circle()
+                  .fill(DesignTokens.categoryColor(forHex: item.hex))
+                  .overlay(Circle().strokeBorder(DesignTokens.Palette.line, lineWidth: 1))
+                  .frame(width: 14, height: 14)
+                Text(item.hex)
+                  .font(DesignTokens.Typography.micro)
+                  .monospacedDigit()
+                  .foregroundStyle(DesignTokens.Palette.textSecondary)
+              }
+              .frame(width: 92, alignment: .leading)
+              Image(systemName: "arrow.right")
+                .font(DesignTokens.Typography.micro)
+                .foregroundStyle(DesignTokens.Palette.textMuted)
+                .accessibilityHidden(true)
+              CategorySectionHeader(
+                name: item.name, colorHex: item.hex, done: item.done, total: item.total,
+                background: DesignTokens.Palette.Hex.surface)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// MARK: - 글자
+
+private struct TypeSection: View {
+  private struct Sample: Identifiable {
+    let name: String
+    let detail: String
+    let font: Font
+    let text: String
+    var id: String { name }
+  }
+
+  private var samples: [Sample] {
+    typealias Typography = DesignTokens.Typography
+    return [
+      Sample(name: "display", detail: "largeTitle bold", font: Typography.display, text: "오늘 3개 남음"),
+      Sample(name: "title", detail: "title2 bold", font: Typography.title, text: "이번 주 할 일"),
+      Sample(name: "heading", detail: "headline bold", font: Typography.heading, text: "공부 · 2/5"),
+      Sample(name: "body", detail: "body", font: Typography.body, text: "영어 단어 30개 외우기"),
+      Sample(name: "bodyStrong", detail: "body semibold", font: Typography.bodyStrong, text: "수학 문제집 3장 풀기"),
+      Sample(name: "label", detail: "subheadline semibold", font: Typography.label, text: "섹션 제목, 중간 버튼 글자"),
+      Sample(name: "caption", detail: "footnote", font: Typography.caption, text: "어제 만든 할 일 · 메모 있음"),
+      Sample(name: "micro", detail: "caption2 semibold", font: Typography.micro, text: "14 오늘 · 2/5"),
+      Sample(name: "number", detail: "title rounded bold, 고정폭 숫자", font: Typography.number, text: "12 / 30"),
+    ]
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+      ForEach(samples) { sample in
+        VStack(alignment: .leading, spacing: 0) {
+          Text("\(sample.name) · \(sample.detail)")
+            .font(DesignTokens.Typography.micro)
+            .foregroundStyle(DesignTokens.Palette.textMuted)
+          Text(sample.text)
+            .font(sample.font)
+            .monospacedDigit()
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+}
+
+// MARK: - 버튼
+
+/// 4종 버튼 한 줄(같은 크기).
+@MainActor
+private func buttonRow(_ size: AppButtonStyle.Size, label: String, disabled: Bool = false) -> some View {
+  VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+    GalleryCaption(label)
+    HStack(spacing: DesignTokens.Space.xs) {
+      Button("저장") {}.buttonStyle(.app(.primary, size: size))
+      Button("보조") {}.buttonStyle(.app(.secondary, size: size))
+      Button("글자") {}.buttonStyle(.app(.plain, size: size))
+      Button("삭제") {}.buttonStyle(.app(.destructive, size: size))
+    }
+    .disabled(disabled)
+  }
+}
+
+private struct ButtonsSection: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      buttonRow(.large, label: "큰 버튼 · 높이 54")
+      buttonRow(.medium, label: "중간 버튼 · 높이 44")
+      buttonRow(.compact, label: "작은 버튼 · 높이 36 (터치 영역 44)")
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("너비 가득 · 취소 / 저장")
+        HStack(spacing: DesignTokens.Space.xs) {
+          Button("취소") {}.buttonStyle(.app(.secondary, fullWidth: true))
+          Button("저장") {}.buttonStyle(.app(.primary, fullWidth: true))
+        }
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("아이콘 버튼 · 보이는 원 36, 터치 영역 44 (neutral / brand / danger)")
+        HStack(spacing: DesignTokens.Space.sm) {
+          IconButton(.reorder, tone: .neutral) {}
+          IconButton(.routineAdd, tone: .brand) {}
+          IconButton(.delete, tone: .danger) {}
+        }
+      }
+    }
+  }
+}
+
+/// 눌림 상태를 그린 정적 견본(실제로 누를 수 없으니 그림만 같다). 색은 실제 버튼과 같은 `AppButtonStyle.appearance`에서 받는다.
+private struct PressedButtonSample: View {
+  let kind: AppButtonStyle.Kind
+  let title: String
+
+  var body: some View {
+    let appearance = AppButtonStyle.appearance(kind: kind, isPressed: true, isEnabled: true)
+    Text(title)
+      .font(DesignTokens.Typography.bodyStrong)
+      .foregroundStyle(appearance.foreground)
+      .lineLimit(1)
+      .fixedSize(horizontal: true, vertical: false)
+      .padding(.horizontal, DesignTokens.Space.lg)
+      .frame(height: DesignTokens.Size.controlLarge)
+      .background(appearance.background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+      .opacity(appearance.opacity)
+      .scaleEffect(kind == .primary ? 0.98 : 1)
+  }
+}
+
+private struct ButtonStatesSection: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      buttonRow(.large, label: "비활성 · 큰 버튼 (주 버튼은 raised 면, 나머지는 투명도 0.4)", disabled: true)
+      buttonRow(.compact, label: "비활성 · 작은 버튼", disabled: true)
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("눌림 · 정적 견본 (주 버튼은 0.98배, 글자 버튼은 투명도 0.6)")
+        HStack(spacing: DesignTokens.Space.xs) {
+          PressedButtonSample(kind: .primary, title: "저장")
+          PressedButtonSample(kind: .secondary, title: "보조")
+          PressedButtonSample(kind: .plain, title: "글자")
+          PressedButtonSample(kind: .destructive, title: "삭제")
+        }
+        .accessibilityHidden(true)
+      }
+      GalleryCaption("눌림은 실제로 누를 수 없어서, 눌렸을 때와 같은 색을 쓴 그림이다.")
+    }
+  }
+}
+
+// MARK: - 입력
+
+private struct FieldsSection: View {
+  @State private var quickEmpty = ""
+  @State private var quickFilled = "영어 단어 30개 외우기"
+  @State private var titleEmpty = ""
+  @State private var titleFilled = "아침 운동"
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("할 일 추가 · 빈 것 (추가 버튼 비활성)")
+        QuickAddField(text: $quickEmpty, onSubmit: { quickEmpty = "" })
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("할 일 추가 · 글자 있는 것")
+        QuickAddField(text: $quickFilled, onSubmit: { quickFilled = "" })
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("밑줄 입력 · 빈 것")
+        UnderlineField("제목", text: $titleEmpty)
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("밑줄 입력 · 글자 있는 것")
+        UnderlineField("제목", text: $titleFilled)
+      }
+    }
+  }
+}
+
+private struct FieldsMemoSection: View {
+  @State private var memoEmpty = ""
+  @State private var memoFilled =
+    "시험 범위는 3장부터 6장까지.\n연습 문제를 먼저 풀고 틀린 것만 노트에 다시 정리한다.\n금요일까지 끝내기.\n모르는 개념은 교수님 면담 때 물어보기."
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("메모 · 빈 것 (최소 3줄)")
+        MemoField(text: $memoEmpty)
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("메모 · 글자 있는 것 (줄이 늘면 같이 커진다)")
+        MemoField(text: $memoFilled)
+      }
+    }
+  }
+}
+
+// MARK: - 행
+
+/// 갤러리용 할 일 행: 체크 + 제목(+ 메모 표시).
+private struct SampleTodoRow: View {
+  let title: String
+  var isDone = false
+  var hasMemo = false
+  var isSelected = false
+  var colorHex: String?
+
+  var body: some View {
+    ListRowFrame(isSelected: isSelected) {
+      // 선택된 행은 체크가 selectedFill 위에 놓이므로 그 면을 기준으로 색을 보정한다.
+      CheckToggle(
+        isDone: isDone, colorHex: colorHex,
+        background: isSelected ? DesignTokens.Palette.Hex.selectedFill : DesignTokens.Palette.Hex.surface,
+        action: {})
+    } content: {
+      HStack(spacing: DesignTokens.Space.xs) {
+        Text(title)
+          .font(DesignTokens.Typography.body)
+          .foregroundStyle(isDone ? DesignTokens.Palette.textSecondary : DesignTokens.Palette.textPrimary)
+          .strikethrough(isDone)
+          .lineLimit(2)
+        if hasMemo { MemoIndicator() }
+      }
+    }
+  }
+}
+
+/// 카드 안 맨 위의 카테고리 제목(행 내용과 왼쪽 선이 같다: 둘 다 카드 여백 바로 안쪽에서 시작한다).
+@MainActor
+private func cardHeader(name: String?, colorHex: String?, done: Int, total: Int) -> some View {
+  CategorySectionHeader(
+    name: name, colorHex: colorHex, done: done, total: total,
+    background: DesignTokens.Palette.Hex.surface
+  )
+  .padding(.bottom, DesignTokens.Space.xxs)
+}
+
+/// 체크(44)와 간격(sm) 뒤, 곧 제목 글자부터 시작하는 구분선 들여쓰기.
+private let rowHairlineInset = DesignTokens.Size.hitTarget + DesignTokens.Space.sm
+
+/// 목록 행을 담는 카드. 행 선택 면이 행 내용보다 8pt 더 나오므로 카드 여백은 md(16)다.
+private let rowsCardPadding = DesignTokens.Space.md
+
+private struct RowsSection: View {
+  var body: some View {
+    VStack(spacing: DesignTokens.Space.md) {
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          cardHeader(name: "공부", colorHex: "#56CCF2", done: 2, total: 5)
+          SampleTodoRow(title: "영어 단어 30개 외우기", colorHex: "#56CCF2")
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "수학 문제집 3장 풀기", isDone: true, colorHex: "#56CCF2")
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "독서 모임 준비", hasMemo: true, colorHex: "#56CCF2")
+        }
+      }
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          cardHeader(name: nil, colorHex: nil, done: 0, total: 2)
+          SampleTodoRow(title: "장보기", isSelected: true)
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "약국에서 비타민과 마스크를 사고 우체국에 들러 택배 찾아오기")
+        }
+      }
+    }
+  }
+}
+
+private struct RowsMoreSection: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          cardHeader(name: "운동", colorHex: "#43654B", done: 3, total: 3)
+          SampleTodoRow(title: "러닝 30분", isDone: true, colorHex: "#43654B")
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "스트레칭 10분", isDone: true, colorHex: "#43654B")
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "푸시업 20개", isDone: true, colorHex: "#43654B")
+        }
+      }
+      GalleryCaption("루틴 후보 행 · 오늘은 쉬기(글자) / 추가(보조)")
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          candidateRow("스트레칭")
+          Hairline(leadingInset: rowHairlineInset)
+          candidateRow("영어 단어")
+        }
+      }
+    }
+  }
+
+  private func candidateRow(_ title: String) -> some View {
+    ListRowFrame {
+      Image(systemName: "repeat")
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textMuted)
+        .frame(width: DesignTokens.Size.hitTarget)
+        .accessibilityHidden(true)
+    } content: {
+      Text(title)
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .lineLimit(2)
+    } trailing: {
+      HStack(spacing: DesignTokens.Space.xxs) {
+        Button(AppAction.routineSkip.title) {}
+          .buttonStyle(.app(.plain, size: .compact))
+        Button(AppAction.routineAdd.title) {}
+          .buttonStyle(.app(.secondary, size: .compact))
+      }
+    }
+  }
+}
+
+// MARK: - 달력 칸
+
+/// 갤러리가 쓰는 한 주 견본.
+private struct CalendarSample: Identifiable {
+  let day: Int
+  let progress: DayProgress?
+  var isToday = false
+  var isSelected = false
+  var isOutsideMonth = false
+  var id: Int { day }
+
+  /// 7칸: 다른 달 / 할 일 없음 / 진행 중 / 다 함 / 오늘 / 고른 날(두 자리 개수) / 어두운 카테고리 색.
+  static var week: [CalendarSample] {
+    [
+      CalendarSample(
+        day: 30, progress: DayProgress(total: 2, segments: [.init(colorHex: "#56CCF2", done: 1)]),
+        isOutsideMonth: true),
+      CalendarSample(day: 1, progress: nil),
+      CalendarSample(
+        day: 2,
+        progress: DayProgress(
+          total: 5, segments: [.init(colorHex: "#56CCF2", done: 1), .init(colorHex: "#EB5757", done: 1)])),
+      CalendarSample(
+        day: 3,
+        progress: DayProgress(
+          total: 4,
+          segments: [
+            .init(colorHex: "#56CCF2", done: 2), .init(colorHex: "#F2994A", done: 1),
+            .init(colorHex: nil, done: 1),
+          ])),
+      CalendarSample(
+        day: 14, progress: DayProgress(total: 3, segments: [.init(colorHex: "#BB6BD9", done: 1)]),
+        isToday: true),
+      CalendarSample(day: 25, progress: DayProgress(total: 12, segments: []), isSelected: true),
+      CalendarSample(
+        day: 28, progress: DayProgress(total: 2, segments: [.init(colorHex: "#1A2B3C", done: 1)])),
+    ]
+  }
+}
+
+extension CalendarDayCell.Variant {
+  /// 줄 아래 범례.
+  fileprivate var legend: String {
+    switch self {
+    case .countInRing: "링 안 = 남은 개수(다 하면 체크) · 날짜는 링 아래"
+    case .ratioBelow: "링 안 = 날짜 · 링 아래 = 완료/전체"
+    case .cornerBadge: "링 안 = 날짜 · 오른쪽 위 노란 배지 = 남은 개수"
+    }
+  }
+}
+
+/// 한 주(7칸)를 폭 균등으로 놓은 줄.
+private struct CalendarWeekRow: View {
+  let variant: CalendarDayCell.Variant
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(CalendarSample.week) { sample in
+        CalendarDayCell(
+          day: sample.day, progress: sample.progress, variant: variant, isToday: sample.isToday,
+          isSelected: sample.isSelected, isOutsideMonth: sample.isOutsideMonth
+        )
+        .frame(maxWidth: .infinity)
+        .frame(height: variant.preferredHeight)
+      }
+    }
+  }
+}
+
+private struct CalendarSection: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+      ForEach(CalendarDayCell.Variant.allCases, id: \.self) { variant in
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          Text(variant.title)
+            .font(DesignTokens.Typography.label)
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+          CalendarWeekRow(variant: variant)
+          GalleryCaption(variant.legend)
+        }
+      }
+      GalleryCaption("칸 순서: 30 다른 달 · 1 할 일 없음 · 2 진행 2/5 · 3 다 함 4/4 · 14 오늘 1/3 · 25 고른 날 0/12 · 28 어두운 색 1/2")
+    }
+  }
+}
+
+/// 같은 주 줄을 컨테이너 폭별로. 폭이 모자란 큰 컨테이너는 뺀다.
+private struct CalendarWidthsSection: View {
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      blocks(fixedWidths: [320, 560, 900])
+      blocks(fixedWidths: [320, 560])
+      blocks(fixedWidths: [320])
+    }
+  }
+
+  private func blocks(fixedWidths: [CGFloat]) -> some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      ForEach(fixedWidths, id: \.self) { width in
+        block(label: "폭 \(Int(width)) · 칸 " + String(format: "%.1f", Double(width) / 7), width: width)
+      }
+      block(label: "화면 폭에 맞춤 · 칸 = 폭 ÷ 7", width: nil)
+    }
+  }
+
+  /// 위에서부터 A, B, C.
+  private func block(label: String, width: CGFloat?) -> some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption(label + " · 위에서부터 A, B, C")
+      ForEach(CalendarDayCell.Variant.allCases, id: \.self) { variant in
+        CalendarWeekRow(variant: variant)
+      }
+    }
+    .frame(width: width)
+  }
+}
+
+/// 칸 하나를 폭 46 / 80 / 128로. 칸 가장자리에 1pt 테두리만 둘러 칸 안 정렬이 보이게 한다(면은 깔지 않는다).
+private struct CalendarCellsSection: View {
+  private let widths: [CGFloat] = [46, 80, 128]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      HStack(spacing: DesignTokens.Space.md) {
+        ForEach(widths, id: \.self) { width in
+          Text("폭 \(Int(width))")
+            .font(DesignTokens.Typography.micro)
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
+            .frame(width: width)
+        }
+      }
+      ForEach(CalendarDayCell.Variant.allCases, id: \.self) { variant in
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption(variant.title)
+          cells(
+            variant, day: 14, isToday: true, isSelected: false,
+            progress: DayProgress(
+              total: 5, segments: [.init(colorHex: "#56CCF2", done: 1), .init(colorHex: "#EB5757", done: 1)]))
+          cells(
+            variant, day: 25, isToday: false, isSelected: true,
+            progress: DayProgress(total: 12, segments: []))
+        }
+      }
+    }
+  }
+
+  private func cells(
+    _ variant: CalendarDayCell.Variant, day: Int, isToday: Bool, isSelected: Bool, progress: DayProgress
+  ) -> some View {
+    HStack(spacing: DesignTokens.Space.md) {
+      ForEach(widths, id: \.self) { width in
+        CalendarDayCell(
+          day: day, progress: progress, variant: variant, isToday: isToday, isSelected: isSelected
+        )
+        .frame(width: width, height: variant.preferredHeight)
+        .overlay(
+          RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
+            .strokeBorder(DesignTokens.Palette.line, lineWidth: 1)
+        )
+      }
+    }
+  }
+}
+
+// MARK: - 아이콘 동작
+
+private struct ActionsSection: View {
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: DesignTokens.Space.sm) {
+        header("아이콘").frame(width: DesignTokens.Size.hitTarget)
+        header("글자").frame(width: 92, alignment: .leading)
+        header("접근성 레이블 · 심벌")
+      }
+      Hairline()
+      ForEach(AppAction.allCases, id: \.self) { action in
+        HStack(spacing: DesignTokens.Space.sm) {
+          IconButton(action) {}
+          Text(action.title)
+            .font(DesignTokens.Typography.label)
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+            .frame(width: 92, alignment: .leading)
+          VStack(alignment: .leading, spacing: 0) {
+            Text(action.accessibilityLabel)
+              .font(DesignTokens.Typography.caption)
+              .foregroundStyle(DesignTokens.Palette.textSecondary)
+            Text(action.symbolName)
+              .font(DesignTokens.Typography.micro)
+              .foregroundStyle(DesignTokens.Palette.textMuted)
+          }
+          Spacer(minLength: 0)
+        }
+        Hairline()
+      }
+    }
+  }
+
+  private func header(_ text: String) -> some View {
+    Text(text)
+      .font(DesignTokens.Typography.micro)
+      .foregroundStyle(DesignTokens.Palette.textMuted)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.bottom, DesignTokens.Space.xxs)
+  }
+}
+
+// MARK: - 내비게이션
+
+private struct NavigationSection: View {
+  private let sidebarItems: [(title: String, systemImage: String)] = [
+    ("오늘", "checklist"), ("달력", "calendar"), ("카테고리", "folder"), ("루틴", "repeat"),
+    ("설정", "gearshape"),
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("탭 바 · 오늘을 고른 모습 (고른 탭 brandBright, 나머지 textMuted)")
+        TabBarSample(selected: 0)
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("사이드바 · 오늘을 고른 모습")
+        SurfaceCard(.surface, padding: DesignTokens.Space.xs) {
+          VStack(spacing: DesignTokens.Space.xxs) {
+            ForEach(Array(sidebarItems.enumerated()), id: \.offset) { index, item in
+              SidebarRowLabel(item.title, systemImage: item.systemImage, isSelected: index == 0)
+            }
+          }
+        }
+      }
+      GalleryCaption(
+        "대표색(brand)은 다크 바탕에서 2.7:1이라 꽉 찬 면에만 쓴다. 선택 표시는 brandBright, 노랑은 오늘과 배지 전용이다.")
+    }
+  }
+}
+#endif

@@ -49,5 +49,9 @@ struct ThinkTodoApp: App {
     }
     .preferredColorScheme(DesignTokens.colorScheme)
     .tint(DesignTokens.accent)
+    #if DEBUG
+      // 실행 인자 `-gallery [섹션]`이면 앱 대신 디자인 갤러리를 띄운다.
+      .launchesGalleryOnRequest()
+    #endif
   }
 }

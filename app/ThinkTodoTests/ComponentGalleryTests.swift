@@ -1,0 +1,86 @@
+import Testing
+
+@testable import ThinkTodo
+
+#if os(macOS)
+  import AppKit
+#else
+  import UIKit
+#endif
+
+@Suite struct ComponentGalleryTests {
+  // 갤러리는 DEBUG 빌드에만 있어서 갤러리를 쓰는 테스트도 DEBUG에서만 컴파일한다.
+  #if DEBUG
+    // MARK: 실행 인자 해석
+
+    @Test func noGalleryFlagMeansNoRequest() {
+      #expect(ComponentGallery.requested(in: []) == nil)
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "-AppleLanguages", "(ko)"]) == nil)
+      // 섹션 이름만 있고 플래그가 없으면 갤러리를 띄우지 않는다.
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "calendar"]) == nil)
+    }
+
+    @Test func galleryFlagAloneMeansEverything() {
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery"]) == .all)
+    }
+
+    @Test func galleryFlagWithSectionNameMeansThatSection() {
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery", "calendar"]) == .section(.calendar))
+      #expect(ComponentGallery.requested(in: ["-gallery", "colorsSurfaces"]) == .section(.colorsSurfaces))
+    }
+
+    @Test func everySectionNameIsParsed() {
+      for section in GallerySection.allCases {
+        #expect(ComponentGallery.requested(in: ["-gallery", section.rawValue]) == .section(section))
+      }
+    }
+
+    @Test func unknownOrFlagLikeNameFallsBackToEverything() {
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery", "nonexistent"]) == .all)
+      #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery", "-AppleLanguages", "(ko)"]) == .all)
+    }
+
+    @Test func requestExposesItsSection() {
+      #expect(GalleryRequest.all.section == nil)
+      #expect(GalleryRequest.section(.type).section == .type)
+    }
+
+    @Test func sectionRawValuesAreUniqueAndTitled() {
+      let names = GallerySection.allCases.map(\.rawValue)
+      #expect(Set(names).count == names.count)
+      for section in GallerySection.allCases {
+        #expect(!section.title.isEmpty)
+      }
+    }
+  #endif
+
+  // MARK: 아이콘 동작
+
+  @Test(arguments: AppAction.allCases)
+  func actionFieldsAreNotEmpty(_ action: AppAction) {
+    #expect(!action.symbolName.isEmpty)
+    #expect(!action.title.isEmpty)
+    #expect(!action.accessibilityLabel.isEmpty)
+  }
+
+  // MARK: SF Symbol
+
+  /// 이 플랫폼에 그 이름의 심벌이 있는가. 이름 오타로 빈 아이콘이 나오는 것을 막는다.
+  private func symbolExists(_ name: String) -> Bool {
+    #if os(macOS)
+      NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
+    #else
+      UIImage(systemName: name) != nil
+    #endif
+  }
+
+  @Test(arguments: AppAction.allCases)
+  func actionSymbolsExist(_ action: AppAction) {
+    #expect(symbolExists(action.symbolName), "\(action.symbolName)")
+  }
+
+  @Test(arguments: ["checklist", "calendar", "folder", "gearshape", "note.text", "repeat", "checkmark", "arrow.right"])
+  func componentSymbolsExist(_ name: String) {
+    #expect(symbolExists(name), "\(name)")
+  }
+}
