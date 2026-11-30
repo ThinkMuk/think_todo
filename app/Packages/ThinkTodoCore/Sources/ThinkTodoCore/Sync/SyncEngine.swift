@@ -23,6 +23,11 @@ public actor SyncEngine {
   /// push 한 번에 보낼 레코드 수이자 pull 한 번에 받을 `limit`. 1...500으로 맞춘다.
   private let batchSize: Int
   private var inFlight: Task<Outcome, Never>?
+  /// `resetPullPosition()`마다 올라간다. 도는 pull이 시작할 때의 값을 들고 있다가 달라졌으면 그 응답을 쓰지 않는다.
+  private var pullGeneration = 0
+
+  /// 받은 위치를 되돌리는 사이에 도는 pull이 끝난 경우. 되돌리기 전 기준의 응답이라 병합도 저장도 하지 않는다.
+  private struct PullPositionWasReset: Error {}
 
   public init(store: any LocalStore, api: any SyncAPI, batchSize: Int = 500) {
     self.store = store
@@ -38,6 +43,20 @@ public actor SyncEngine {
     let task = Task { await self.runAndFinish() }
     inFlight = task
     return await task.value
+  }
+
+  /// 받은 위치(`lastPulledSeq`)를 0으로 되돌려 다음 pull이 처음부터(`since` 0) 받게 한다.
+  /// 로그아웃이나 서버 주소 변경처럼 서버가 기억하는 번호와 기기가 기억하는 번호가 더는 맞지 않을 때 쓴다.
+  ///
+  /// 로컬 레코드와 미전송 표시는 건드리지 않는다. 전체를 다시 받아도 병합이 멱등이고, 같거나 오래된 수신은 로컬을
+  /// 바꾸지 않으므로(4장 4·5번) 미전송 수정과 삭제가 지워지지 않는다.
+  ///
+  /// 도는 동기화를 기다리지 않는다(응답이 없는 서버 때문에 로그아웃이나 주소 변경이 막히지 않게). 대신 도는 pull은
+  /// 응답을 받은 뒤 되돌려졌는지 보고, 그랬다면 병합도 번호 저장도 하지 않고 `.offline`으로 끝난다. 호출하는 쪽은 먼저
+  /// 로그인을 끊어서 이 호출 뒤에 시작하는 동기화가 옛 번호를 쓰지 않게 한다.
+  public func resetPullPosition() async throws {
+    pullGeneration += 1
+    try await store.setLastPulledSeq(0)
   }
 
   // MARK: - 내부
@@ -87,13 +106,18 @@ public actor SyncEngine {
 
   /// 쪽마다 병합이 끝난 뒤에 `lastPulledSeq`를 저장한다. 병합이 멱등(4장 5번)이라, 둘 사이에서 실패해도
   /// 마지막으로 확정된 번호에서 다시 받으면 같은 결과가 된다.
+  /// 도는 사이 `resetPullPosition()`이 불리면 그 뒤의 응답은 쓰지 않는다(되돌린 0을 옛 번호로 덮지 않게).
   private func pull() async throws {
+    let generation = pullGeneration
     var since = try await store.lastPulledSeq()
     while true {
       let page = try await api.pull(since: since, limit: batchSize)
+      guard generation == pullGeneration else { throw PullPositionWasReset() }
       if !page.changes.isEmpty { try await store.mergeRemote(page.changes) }
       // 번호가 안 늘면 받을 것이 없다. `hasMore`가 참이어도(서버 이상) 같은 요청을 되풀이하지 않는다.
       guard page.nextSeq > since else { break }
+      // 병합하는 사이에 되돌려졌을 수 있다. 저장 직전에 한 번 더 본다.
+      guard generation == pullGeneration else { throw PullPositionWasReset() }
       try await store.setLastPulledSeq(page.nextSeq)
       since = page.nextSeq
       if !page.hasMore { break }

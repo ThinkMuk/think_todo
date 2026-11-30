@@ -61,7 +61,8 @@ final class SettingsViewModel {
 
   // MARK: - 서버 주소
 
-  /// 입력한 주소를 저장한다. 비어 있으면 서버 연결을 끊는다(앱은 로컬로만 쓴다). 서버가 바뀌면 토큰은 지워진다.
+  /// 입력한 주소를 저장한다. 비어 있으면 서버 연결을 끊는다(앱은 로컬로만 쓴다). 서버가 바뀌면 토큰은 지워지고
+  /// 받은 위치도 처음으로 돌아간다(다른 서버의 번호는 뜻이 없다). 로컬 데이터와 올리지 못한 변경은 그대로다.
   func saveServer() async {
     guard !isSavingServer else { return }
     isSavingServer = true
@@ -106,7 +107,8 @@ final class SettingsViewModel {
     return true
   }
 
-  /// 토큰만 지운다. 로컬 데이터는 그대로 두고, 다시 로그인하면 이어서 동기화한다.
+  /// 토큰을 지우고 받은 위치를 처음으로 되돌린다. 로컬 데이터와 올리지 못한 변경은 그대로 두고, 다시 로그인하면
+  /// 서버의 전체를 처음부터 받아 병합한다.
   /// 스케줄러를 거쳐서, 도는 동기화가 그 때문에 401로 끝나도 로그인 화면을 요청하지 않게 한다.
   func logout() async {
     await scheduler.logout()

@@ -99,6 +99,96 @@ func waitUntil(_ condition: @MainActor () async -> Bool) async -> Bool {
     #expect(await tokenStore.load() == seeded)
   }
 
+  // MARK: - 받은 위치
+
+  /// 서버에서 7번까지 받았고, 로컬에는 올리지 못한 할 일이 하나 있는 환경.
+  private func makeSyncedEnvironment(tokenStore: any TokenStore = InMemoryTokenStore()) async throws
+    -> (environment: AppEnvironment, todoID: UUID)
+  {
+    let environment = try AppEnvironment(mode: .test, tokenStore: tokenStore)
+    #expect(await environment.setServerURL(oldServer))
+    let todo = try await environment.service.addTodo(
+      title: "빨래", date: CalendarDate(year: 2026, month: 12, day: 1), categoryId: nil)
+    try await environment.store.setLastPulledSeq(7)
+    return (environment, todo.id)
+  }
+
+  private func expectLocalDataKept(_ environment: AppEnvironment, todoID: UUID) async throws {
+    #expect(try await environment.store.fetchAll().todos.map(\.id) == [todoID])
+    #expect(try await environment.store.pending(limit: 100).todos.map(\.id) == [todoID])
+  }
+
+  @Test func changingTheServerResetsThePullPositionAndKeepsLocalData() async throws {
+    let (environment, todoID) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setServerURL(newServer))
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func disconnectingFromTheServerResetsThePullPosition() async throws {
+    let (environment, todoID) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setServerURL(nil))
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func savingTheSameServerKeepsThePullPosition() async throws {
+    let (environment, _) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setServerURL(oldServer))
+    // 경로가 달라도 원점이 같으면 같은 서버다.
+    #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080/api/v1")))
+
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func aRejectedServerAddressKeepsThePullPosition() async throws {
+    let (environment, _) = try await makeSyncedEnvironment()
+
+    #expect(await environment.setServerURL(URL(string: "ftp://127.0.0.1:8080")) == false)
+
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func logoutResetsThePullPositionAndKeepsTokensClearedAndLocalData() async throws {
+    let tokenStore = InMemoryTokenStore()
+    let (environment, todoID) = try await makeSyncedEnvironment(tokenStore: tokenStore)
+    await tokenStore.save(seeded)
+
+    await environment.logout()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    #expect(await tokenStore.load() == nil)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
+  @Test func logoutWithoutAServerResetsThePullPositionToo() async throws {
+    let environment = try AppEnvironment(mode: .test)
+    try await environment.store.setLastPulledSeq(7)
+    #expect(environment.auth == nil)
+
+    await environment.logout()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+  }
+
+  @Test func theSchedulersLogoutConnectionResetsThePullPosition() async throws {
+    // 서버가 토큰을 거절해 스케줄러가 로그아웃시키는 경로도 같은 `logout()`을 지난다.
+    let tokenStore = InMemoryTokenStore()
+    let (environment, todoID) = try await makeSyncedEnvironment(tokenStore: tokenStore)
+    await tokenStore.save(seeded)
+
+    await EnvironmentSyncConnection(environment).logout()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    #expect(await tokenStore.load() == nil)
+    try await expectLocalDataKept(environment, todoID: todoID)
+  }
+
   @Test func aRefreshStillInFlightForTheOldServerCannotStoreItsTokens() async throws {
     let transport = ScriptedTransport(holdsRefresh: true)
     let tokenStore = InMemoryTokenStore()

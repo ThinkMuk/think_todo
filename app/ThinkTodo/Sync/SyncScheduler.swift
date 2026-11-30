@@ -14,7 +14,7 @@ enum SyncAttempt {
 protocol SyncConnection {
   /// 서버 주소가 없거나 로그인하지 않았으면 `.skipped`.
   func run() async -> SyncAttempt
-  /// 저장된 토큰을 지운다. 로컬 데이터는 건드리지 않는다.
+  /// 저장된 토큰을 지우고 받은 위치를 처음으로 되돌린다. 로컬 데이터는 건드리지 않는다.
   func logout() async
 }
 
@@ -33,7 +33,7 @@ struct EnvironmentSyncConnection: SyncConnection {
   }
 
   func logout() async {
-    await environment.auth?.logout()
+    await environment.logout()
   }
 }
 

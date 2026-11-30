@@ -9,7 +9,7 @@ import ThinkTodoCore
   private let day = CalendarDate(year: 2026, month: 12, day: 1)
 
   private func makeModel(
-    connection: FakeSyncConnection = FakeSyncConnection(), clock: ManualClock = ManualClock(),
+    connection: any SyncConnection = FakeSyncConnection(), clock: ManualClock = ManualClock(),
     environment: AppEnvironment? = nil
   ) throws -> (model: SettingsViewModel, environment: AppEnvironment, scheduler: SyncScheduler) {
     let environment = try environment ?? AppEnvironment(mode: .test)
@@ -114,6 +114,67 @@ import ThinkTodoCore
     await model.saveServer()
 
     #expect(scheduler.sessionGeneration != before, "주소를 바꾸는 사이 끝난 옛 서버의 401이 새 연결을 건드리지 않는다")
+  }
+
+  // MARK: - 받은 위치
+
+  /// 서버에서 7번까지 받았고 올리지 못한 할 일이 하나 있는 환경과, 그 위의 설정 모델.
+  private func makeSyncedModel() async throws -> (model: SettingsViewModel, environment: AppEnvironment) {
+    let environment = try AppEnvironment(mode: .test)
+    let (model, _, _) = try makeModel(connection: EnvironmentSyncConnection(environment), environment: environment)
+    model.serverText = "http://127.0.0.1:8080"
+    await model.saveServer()
+    _ = try await environment.service.addTodo(title: "빨래", date: day, categoryId: nil)
+    try await environment.store.setLastPulledSeq(7)
+    return (model, environment)
+  }
+
+  @Test func savingAChangedServerResetsThePullPositionAndKeepsLocalData() async throws {
+    let (model, environment) = try await makeSyncedModel()
+
+    model.serverText = "http://192.168.0.2:8080"
+    await model.saveServer()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    #expect(try await environment.store.pending(limit: 100).todos.count == 1, "올리지 못한 변경은 그대로 둔다")
+  }
+
+  @Test func savingTheSameServerKeepsThePullPosition() async throws {
+    let (model, environment) = try await makeSyncedModel()
+
+    model.serverText = "http://127.0.0.1:8080/api/v1"
+    await model.saveServer()
+
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func aRejectedServerAddressKeepsThePullPosition() async throws {
+    let (model, environment) = try await makeSyncedModel()
+
+    model.serverText = "192.168.0.2:8080"
+    await model.saveServer()
+
+    #expect(model.errorMessage != nil)
+    #expect(try await environment.store.lastPulledSeq() == 7)
+  }
+
+  @Test func emptyServerResetsThePullPosition() async throws {
+    let (model, environment) = try await makeSyncedModel()
+
+    model.serverText = "   "
+    await model.saveServer()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+  }
+
+  @Test func logoutResetsThePullPositionAndKeepsLocalData() async throws {
+    let (model, environment) = try await makeSyncedModel()
+
+    await model.logout()
+
+    #expect(try await environment.store.lastPulledSeq() == 0)
+    #expect(try await environment.store.pending(limit: 100).todos.count == 1, "올리지 못한 변경은 그대로 둔다")
+    #expect(model.unsyncedCount == 1)
   }
 
   @Test func twoSavesAtOnceRunOnlyOnce() async throws {

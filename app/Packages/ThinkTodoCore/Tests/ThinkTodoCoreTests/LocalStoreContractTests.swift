@@ -364,4 +364,20 @@ private func skip(_ n: Int, updatedAt: Date, deletedAt: Date? = nil) -> RoutineS
     try await store.setLastPulledSeq(5_000_000_000)  // Int32를 넘는 값
     #expect(try await store.lastPulledSeq() == 5_000_000_000)
   }
+
+  @Test(arguments: StoreKind.allCases)
+  func lastPulledSeqCanGoBackToZeroWithoutTouchingRecords(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    let pendingTodo = todo(1, updatedAt: at(10))
+    let pushedTodo = todo(2, updatedAt: at(20))
+    try await store.saveLocal(ChangeSet(todos: [pendingTodo, pushedTodo]))
+    try await store.markPushed(ChangeSet(todos: [pushedTodo]))
+    try await store.setLastPulledSeq(42)
+
+    try await store.setLastPulledSeq(0)
+
+    #expect(try await store.lastPulledSeq() == 0)
+    #expect(Set(try await store.fetchAll().todos.map(\.id)) == [pendingTodo.id, pushedTodo.id])
+    #expect(try await store.pending(limit: 100).todos.map(\.id) == [pendingTodo.id])
+  }
 }

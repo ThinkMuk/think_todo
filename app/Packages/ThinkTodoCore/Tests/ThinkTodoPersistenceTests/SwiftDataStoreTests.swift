@@ -105,6 +105,20 @@ private struct TempStoreLocation {
     #expect(try await reopened.lastPulledSeq() == 0)
   }
 
+  @Test func lastPulledSeqResetToZeroSurvivesReopen() async throws {
+    let location = TempStoreLocation()
+    defer { location.remove() }
+
+    do {
+      let store = try SwiftDataStore(url: location.url)
+      try await store.setLastPulledSeq(5_000_000_000)
+      try await store.setLastPulledSeq(0)
+    }
+
+    let reopened = try SwiftDataStore(url: location.url)
+    #expect(try await reopened.lastPulledSeq() == 0)
+  }
+
   @Test func memoryStoresDoNotShareData() async throws {
     let first = try SwiftDataStore(url: nil)
     let second = try SwiftDataStore(url: nil)

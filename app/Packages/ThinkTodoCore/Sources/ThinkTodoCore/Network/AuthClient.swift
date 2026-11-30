@@ -35,6 +35,8 @@ public actor AuthClient {
     await tokenStore.save(issued)
   }
 
+  /// 토큰만 지운다. 저장소를 모르는 쪽이라 받은 위치(`lastPulledSeq`)를 되돌리는 일은 부르는 쪽이 한다
+  /// (앱은 `AppEnvironment.logout()`).
   public func logout() async {
     sessionEpoch += 1
     await tokenStore.save(nil)

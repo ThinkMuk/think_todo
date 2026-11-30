@@ -99,7 +99,8 @@ final class AppEnvironment {
   /// 서버 주소를 바꾼다. `nil`은 서버 연결을 끊는다. 같은 주소면 아무것도 하지 않는다.
   /// 쓸 수 없는 주소(http·https가 아니거나 호스트가 없음)는 아무것도 바꾸지 않고 `false`를 돌려준다.
   ///
-  /// 주소가 실제로 바뀌면 저장된 토큰을 지운다. 토큰은 이전 서버가 발급한 것이라, 두면 리프레시 토큰이 새 호스트로 나간다.
+  /// 주소가 실제로 바뀌면 저장된 토큰을 지우고 받은 위치도 처음으로 되돌린다(`logout()`). 토큰은 이전 서버가 발급한 것이라,
+  /// 두면 리프레시 토큰이 새 호스트로 나간다. 받은 번호도 이전 서버의 것이라 새 서버에서는 뜻이 없다.
   /// 옛 `AuthClient`를 먼저 로그아웃시킨다: 옛 서버로 가던 리프레시가 늦게 끝나도 새 연결의 토큰 보관소에 쓰지 못한다.
   @discardableResult
   func setServerURL(_ url: URL?) async -> Bool {
@@ -112,7 +113,8 @@ final class AppEnvironment {
     }
     guard origin != serverURL else { return true }
 
-    await auth?.logout()
+    // 옛 엔진이 아직 `sync`에 있을 때 되돌린다: 옛 서버 응답을 기다리는 옛 엔진이 그 번호를 다시 쓰지 못하게 한다.
+    await logout()
     await tokenStore.save(nil)
     if let origin {
       defaults.set(origin.absoluteString, forKey: Self.serverURLKey)
@@ -122,6 +124,26 @@ final class AppEnvironment {
     serverURL = origin
     assembleServerConnection()
     return true
+  }
+
+  /// 로그아웃한다: 토큰을 지우고, 받은 위치(`lastPulledSeq`)를 처음으로 되돌려 다음 로그인 뒤 첫 pull이 서버의 전체를 받게 한다.
+  /// 로컬 레코드와 올리지 못한 변경은 그대로다. 서버가 없어도 위치는 되돌린다.
+  func logout() async {
+    await auth?.logout()
+    await resetPullPosition()
+  }
+
+  /// 되돌리지 못해도(저장소에 쓰지 못함) 로그아웃과 주소 변경은 끝낸다. 번호가 남을 뿐 데이터는 잃지 않는다.
+  private func resetPullPosition() async {
+    do {
+      if let sync {
+        try await sync.resetPullPosition()
+      } else {
+        try await store.setLastPulledSeq(0)
+      }
+    } catch {
+      // 위의 이유로 삼킨다.
+    }
   }
 
   /// 모드에 맞는 알림 센터. 어떤 모드로 만들어도 XCTest 아래(macOS 테스트는 실제 앱이 호스트로 뜬다)에서는 가짜를 쓴다.

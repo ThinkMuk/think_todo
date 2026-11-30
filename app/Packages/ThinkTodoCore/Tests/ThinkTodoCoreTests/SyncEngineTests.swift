@@ -81,6 +81,23 @@ private actor Gate {
   }
 }
 
+/// pull 응답을 서버가 만든 뒤 돌려주기 전에 붙잡아 두는 래퍼(응답이 오는 사이 기기에서 일어나는 일을 흉내 낸다).
+/// `release`가 열린 뒤의 호출은 붙잡지 않는다.
+private struct HoldingPullAPI: SyncAPI {
+  let server: FakeServer
+  let entered: Gate
+  let release: Gate
+
+  func push(_ changes: ChangeSet) async throws -> PushResult { try await server.push(changes) }
+
+  func pull(since: Int64, limit: Int) async throws -> PullResult {
+    let result = try await server.pull(since: since, limit: limit)
+    await entered.open()
+    await release.wait()
+    return result
+  }
+}
+
 @Suite struct SyncEngineTests {
   // MARK: - 기기 둘이 서버 하나로 수렴한다
 
@@ -588,6 +605,108 @@ private actor Gate {
     let pulls = await server.pullLog.dropFirst(pullsBefore)
     #expect(pulls.map(\.since) == [0, 2, 4, 4])
     #expect(pulls.allSatisfy { $0.limit == 2 })
+  }
+
+  // MARK: - 받은 위치 되돌리기
+
+  @Test func resetPullPositionMakesTheNextPullStartFromZero() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let first = try await a.service.addTodo(title: "하나", date: day, categoryId: nil)
+    let second = try await a.service.addTodo(title: "둘", date: day, categoryId: nil)
+    await a.sync()
+    await b.sync()
+    #expect(await b.store.lastPulledSeq() == 2)
+
+    // B가 오프라인에서 하나를 고치고 둘을 지웠다: 둘 다 미전송이다.
+    clock.set(at(2000))
+    try await retitle(b, first.id, to: "B의 수정")
+    try await b.service.delete(todo: second.id)
+    let recordsBefore = await b.all()
+    let pendingBefore = await b.pending()
+    #expect(Set(pendingBefore.todos.map(\.id)) == [first.id, second.id])
+
+    try await b.engine.resetPullPosition()
+
+    // 번호만 0이 된다. 로컬 레코드와 미전송 표시는 그대로다.
+    #expect(await b.store.lastPulledSeq() == 0)
+    #expect(await b.all() == recordsBefore)
+    #expect(await b.pending() == pendingBefore)
+
+    let pullsBefore = await server.pullLog.count
+    #expect(await b.sync() == .synced)
+    let pulls = await server.pullLog.dropFirst(pullsBefore)
+    #expect(pulls.map(\.since) == [0], "초기화 뒤 첫 pull은 처음부터 받는다")
+
+    // 다시 받은 서버의 예전 레코드가 B의 변경을 덮지 않았고, B의 변경은 서버에 올라갔다.
+    #expect(await b.todo(first.id)?.title == "B의 수정")
+    #expect(await b.todo(second.id)?.deletedAt != nil)
+    #expect(await b.all().todos.count == 2)
+    #expect(await b.pending().isEmpty)
+    #expect(await serverTodo(server, first.id)?.title == "B의 수정")
+    #expect(await serverTodo(server, second.id)?.deletedAt != nil)
+    #expect(await b.store.lastPulledSeq() == server.serverSeq)
+  }
+
+  @Test func fullRePullKeepsPendingChangesThatCouldNotBePushed() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let b = Device(server: server, clock: clock)
+    let first = try await a.service.addTodo(title: "하나", date: day, categoryId: nil)
+    let second = try await a.service.addTodo(title: "둘", date: day, categoryId: nil)
+    await a.sync()
+    await b.sync()
+
+    clock.set(at(2000))
+    try await retitle(b, first.id, to: "B의 수정")
+    try await b.service.delete(todo: second.id)
+    let recordsBefore = await b.all()
+    let pendingBefore = await b.pending()
+
+    // 서버가 push를 계속 거절해 미전송이 남은 채로 처음부터 다시 받는다.
+    await server.failEveryPush()
+    try await b.engine.resetPullPosition()
+    let pullsBefore = await server.pullLog.count
+    #expect(await b.sync() == .pushRejected)
+
+    let pulls = await server.pullLog.dropFirst(pullsBefore)
+    #expect(pulls.first?.since == 0)
+    // 서버가 돌려준 예전 버전(같거나 더 오래됨)은 무시되고, 로컬의 수정과 삭제는 미전송으로 남는다.
+    #expect(await b.all() == recordsBefore)
+    #expect(await b.pending() == pendingBefore)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func resetDuringAPullResponseKeepsThePositionAtZero() async throws {
+    let server = FakeServer()
+    let clock = SyncTestClock(at(1000))
+    let a = Device(server: server, clock: clock)
+    let todo = try await a.service.addTodo(title: "책 읽기", date: day, categoryId: nil)
+    await a.sync()
+    #expect(await server.serverSeq == 1)
+
+    // 기기 B의 pull이 서버 응답을 받아 오는 중에 위치를 되돌린다(로그아웃, 주소 변경).
+    let store = InMemoryStore()
+    let entered = Gate()
+    let release = Gate()
+    let engine = SyncEngine(store: store, api: HoldingPullAPI(server: server, entered: entered, release: release))
+    let run = Task { await engine.syncNow() }
+    await entered.wait()
+    try await engine.resetPullPosition()
+    await release.open()
+
+    // 되돌리기 전 기준의 응답은 번호를 올리지도 병합되지도 않는다. 끝난 동기화는 다음 기회에 다시 한다.
+    #expect(await run.value == .offline)
+    #expect(await store.lastPulledSeq() == 0)
+    #expect(await store.fetchAll().isEmpty)
+
+    // 다음 동기화는 처음부터 받는다.
+    #expect(await engine.syncNow() == .synced)
+    #expect(await store.fetchAll().todos.map(\.id) == [todo.id])
+    #expect(await store.lastPulledSeq() == 1)
   }
 
   @Test func pushSplitsIntoBatches() async throws {
