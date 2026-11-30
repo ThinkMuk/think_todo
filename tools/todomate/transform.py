@@ -7,8 +7,10 @@ load.py가 자기 서버에 넣는다. 주기 실행·증분 동기화는 만들
 다시 돌리기 위한 안전장치다.
 
 사용법: python3 tools/todomate/transform.py [--raw DIR] [--out DIR]
-종료 코드: 0 성공 / 2 입력 문제(manifest 없음·미완성·건수 불일치, 파일 없음) / 3 가정 위반 / 4 내부 오류.
-가정이 틀리거나 입력이 이상하면 out 폴더에 아무것도 쓰지 않는다(이전 실행의 결과가 남아 있으면 건드리지 않고 알린다).
+종료 코드: 0 성공 / 2 입력 문제(manifest 없음·미완성·건수 불일치, 파일 없음) / 3 가정 위반 / 4 내부 오류(계약 위반, 결과 파일 쓰기 실패).
+실행을 시작하면 out 폴더의 이전 changes.json·report.json(과 임시 파일)부터 지운다. 변환이 어떤 이유로든 실패하면 새 결과는
+쓰지 않으니 out 폴더에는 이번 덤프의 결과가 아닌 파일이 남지 않는다(낡은 결과를 적재하는 사고를 막는다).
+성공하면 임시 파일에 쓴 뒤 이름을 바꿔서, 반쯤 쓴 파일이 남지 않는다.
 
 ================================ 가정 블록 ================================
 docs/todomate-firestore.md의 필드 지식은 선례 코드에서 온 미검증 가정이다. 실제 덤프가 아래와 다르면 아무것도
@@ -27,9 +29,9 @@ import uuid5
 RULES = {
     "A1": "date: 정수(integerValue)이고 86400000(하루 ms)의 배수여야 한다(UTC 자정). date가 없거나 null인 문서는 '날짜 없는 할 일'로 건너뛴다",
     "A2": "date의 연도가 0001~9999 범위 밖이다",
-    "B1": "isDone/completed: 모든 TodoItem에 bool이 하나 이상 있어야 하고 bool이 아닌 값이 있으면 안 된다(null은 없는 것으로 본다)",
-    "B2": "isDone와 completed가 둘 다 있는데 값이 다르다",
-    "C1": "TodoItem.content: 문자열이어야 한다(모든 TodoItem)",
+    "B1": "isDone/completed: 날짜 있는 TodoItem에 bool이 하나 이상 있어야 하고 bool이 아닌 값이 있으면 안 된다(null은 없는 것으로 본다). 날짜 없는 문서는 검사하지 않는다",
+    "B2": "isDone와 completed가 둘 다 있는데 값이 다르다(날짜 있는 TodoItem 대상)",
+    "C1": "TodoItem.content: 문자열이어야 한다(날짜 없는 문서 포함 모든 TodoItem)",
     "C2": "Goal.title: 문자열이어야 한다(모든 Goal)",
     "C3": "선택 키의 타입: memo/goalID는 문자열 또는 null, createTime/doneTime은 정수(ms) 또는 null, Goal.priority는 유한한 숫자 또는 null (날짜 있는 할 일과 모든 Goal 대상)",
     "D1": "컬렉션 안에서 문서 id가 중복되었다",
@@ -395,7 +397,14 @@ def check_todo(doc, uid, viol):
     if not is_kind(f.get("content"), "stringValue"):
         viol.add("C1", doc.id)
 
-    # 완료 필드 (b): 날짜 없는 문서도 포함해 모든 TodoItem
+    check_owner_and_id(doc, "writerID", uid, viol)
+
+    # 날짜 (a)(e)
+    date = f.get("date")
+    if not is_present(date):
+        return                                     # 날짜 없는 할 일: 건너뛴다. 아래 검사는 옮기는 문서만 대상으로 한다
+
+    # 완료 필드 (b): 날짜가 있는 문서만. 날짜 값이 틀린 문서도 여기서 함께 검사해 위반을 한 번에 알린다
     values, bad = [], False
     for key in ("isDone", "completed"):
         field = f.get(key)
@@ -412,12 +421,6 @@ def check_todo(doc, uid, viol):
     else:
         doc.is_done = values[0]
 
-    check_owner_and_id(doc, "writerID", uid, viol)
-
-    # 날짜 (a)(e)
-    date = f.get("date")
-    if not is_present(date):
-        return                                     # 날짜 없는 할 일: 건너뛴다. 아래 검사는 옮기는 문서만 대상으로 한다
     if date[0] != "integerValue" or date[1] % DAY_MS != 0:
         viol.add("A1", doc.id, shorten(date[1]) if date[0] == "integerValue" else date[0])
         return
@@ -783,19 +786,42 @@ def _check_todo_record(r, where, problems):
 
 # ------------------------------------------------------------------ 출력
 
+RESULT_NAMES = ("changes.json", "report.json")
+
+
+def clear_results(out_dir):
+    """out 폴더의 changes.json·report.json과 그 임시 파일(.tmp)을 지우고, 지운 파일 이름과 못 지운 파일 이름을 돌려준다.
+    폴더나 파일이 원래 없으면 아무것도 하지 않는다(폴더를 만들지 않는다). 우리가 만드는 이름만 지운다."""
+    removed, failed = [], []
+    for name in RESULT_NAMES:
+        for candidate in (name, name + ".tmp"):
+            try:
+                (out_dir / candidate).unlink()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            except OSError:
+                failed.append(candidate)
+            else:
+                removed.append(candidate)
+    return removed, failed
+
+
 def write_outputs(out_dir, changes, report):
+    """임시 파일에 다 쓴 뒤 이름을 바꾼다. 도중에 실패하면(Ctrl+C 포함) 쓰던 파일을 모두 지우고 예외를 다시 던진다.
+    changes.json을 마지막에 바꾸므로, changes.json이 보이면 report.json은 이미 있다."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    payloads = {
-        "changes.json": json.dumps(changes, ensure_ascii=False, indent=2),
-        "report.json": json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
-    }
-    temps = {}
-    for name, text in payloads.items():
-        tmp = out_dir / (name + ".tmp")
-        tmp.write_bytes((text + "\n").encode("utf-8"))
-        temps[name] = tmp
-    for name, tmp in temps.items():
-        os.replace(tmp, out_dir / name)
+    payloads = (
+        ("report.json", json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)),
+        ("changes.json", json.dumps(changes, ensure_ascii=False, indent=2)),
+    )
+    try:
+        for name, text in payloads:
+            (out_dir / (name + ".tmp")).write_bytes((text + "\n").encode("utf-8"))
+        for name, _ in payloads:
+            os.replace(out_dir / (name + ".tmp"), out_dir / name)
+    except BaseException:
+        clear_results(out_dir)
+        raise
 
 
 def _format_stats(bucket):
@@ -868,9 +894,14 @@ def main(argv=None, stdout=None, stderr=None):
     args = parser.parse_args(argv)
     out_dir = Path(args.out)
 
+    # 시작하자마자 이전 결과를 지운다: 이후 어떤 이유로(예상 못 한 예외 포함) 실패해도 낡은 결과가 out 폴더에 남지 않는다.
+    removed, failed = clear_results(out_dir)
+
     def stale_note():
-        if (out_dir / "changes.json").exists() or (out_dir / "report.json").exists():
-            print("주의: %s에 이전 실행의 결과가 남아 있다. 이번 덤프의 결과가 아니니 적재하지 마라." % out_dir, file=stderr)
+        if removed:
+            print("이전 실행의 결과(%s)를 지웠다. 이번 실행은 실패했으니 적재할 결과가 없다." % ", ".join(removed), file=stderr)
+        if failed:
+            print("경고: %s을(를) 지우지 못했다. 이번 덤프의 결과가 아니니 적재하지 마라(직접 지워라)." % ", ".join(failed), file=stderr)
 
     try:
         changes, report = convert(args.raw)
@@ -892,7 +923,12 @@ def main(argv=None, stdout=None, stderr=None):
             print("  " + p, file=stderr)
         stale_note()
         return 4
-    write_outputs(out_dir, changes, report)
+    try:
+        write_outputs(out_dir, changes, report)
+    except OSError as e:
+        print("내부 오류: 결과 파일을 쓰지 못했다(%s). 쓰던 파일은 지웠다." % e, file=stderr)
+        stale_note()
+        return 4
     print(render_preview(changes, report), file=stdout)
     print("쓴 파일: %s, %s" % (out_dir / "changes.json", out_dir / "report.json"), file=stdout)
     return 0

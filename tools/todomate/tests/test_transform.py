@@ -514,10 +514,47 @@ class AssumptionViolationTest(RawCase):
             f["completed"] = {"booleanValue": False}
         self.assert_stops(self.raw_variant(mutate=mutate), 3, "fixture-todo-06", "completed")
 
-    def test_completion_field_is_required_on_every_todo_item_even_without_date(self):
+    def test_dateless_todo_without_completion_field_does_not_stop(self):
+        # 반복 설정 문서 등 날짜 없는 문서는 어차피 옮기지 않으므로 완료 필드가 없어도 변환을 멈추지 않는다
         def mutate(goals, todos):
-            find_doc(todos, "fixture-nodate-02")["fields"].pop("isDone")
-        self.assert_stops(self.raw_variant(mutate=mutate), 3, "fixture-nodate-02")
+            find_doc(todos, "fixture-recurring-01")["fields"].pop("isDone")   # 키 없음
+            find_doc(todos, "fixture-nodate-02")["fields"].pop("isDone")      # date가 null인 문서
+        changes, report = transform.convert(self.raw_variant(mutate=mutate))
+        self.assertEqual(report["skipped"]["todoWithoutDate"], 2)
+        self.assertEqual(report["output"]["todos"], 8)
+        ids = [t["id"] for t in changes["todos"]]
+        self.assertNotIn(tid("fixture-recurring-01"), ids)
+        self.assertNotIn(tid("fixture-nodate-02"), ids)
+        self.assertEqual(changes["routines"], [])
+
+    def test_dateless_todo_with_non_bool_completion_field_does_not_stop(self):
+        def mutate(goals, todos):
+            find_doc(todos, "fixture-recurring-01")["fields"]["isDone"] = {"stringValue": "no"}
+            find_doc(todos, "fixture-nodate-02")["fields"]["completed"] = {"integerValue": "1"}
+        changes, report = transform.convert(self.raw_variant(mutate=mutate))
+        self.assertEqual(report["skipped"]["todoWithoutDate"], 2)
+        self.assertEqual(report["output"]["todos"], 8)
+
+    def test_dateless_todo_with_disagreeing_completion_fields_does_not_stop(self):
+        def mutate(goals, todos):
+            f = find_doc(todos, "fixture-recurring-01")["fields"]
+            f["isDone"] = {"booleanValue": True}
+            f["completed"] = {"booleanValue": False}
+        _, report = transform.convert(self.raw_variant(mutate=mutate))
+        self.assertEqual(report["skipped"]["todoWithoutDate"], 2)
+
+    def test_completion_field_is_still_required_when_date_is_present(self):
+        def mutate(goals, todos):
+            find_doc(todos, "fixture-todo-01")["fields"]["isDone"] = {"stringValue": "true"}
+        self.assert_stops(self.raw_variant(mutate=mutate), 3, "fixture-todo-01", "isDone")
+
+    def test_completion_violation_is_reported_together_with_bad_date(self):
+        # 날짜 값이 틀린 문서도 날짜가 있으니 완료 필드를 검사하고, 한 번에 모두 알린다
+        def mutate(goals, todos):
+            f = find_doc(todos, "fixture-todo-01")["fields"]
+            f["date"] = {"integerValue": str(1764547200000 + 3600000)}
+            f.pop("isDone")
+        self.assert_stops(self.raw_variant(mutate=mutate), 3, "fixture-todo-01", "86400000", "isDone")
 
     def test_required_key_types_stop(self):
         def mutate(goals, todos):
@@ -587,16 +624,105 @@ class AssumptionViolationTest(RawCase):
         (raw / "Goal.json").unlink()
         self.assert_stops(raw, 2, "Goal.json")
 
-    def test_failure_does_not_touch_previous_output(self):
-        ok_code, _, _, outdir = self.cli(FIXTURES / "basic", expect=0)
-        before = (outdir / "changes.json").read_bytes()
+
+class StaleResultTest(RawCase):
+    """변환이 어떤 이유로든 실패하면 out 폴더의 이전 결과를 지운다(낡은 결과가 적재되지 않게)."""
+
+    def good_run(self):
+        _, _, _, outdir = self.cli(FIXTURES / "basic", expect=0)
+        self.assertTrue((outdir / "changes.json").exists())
+        self.assertTrue((outdir / "report.json").exists())
+        (outdir / "notes.txt").write_text("남의 파일", "utf-8")     # 우리가 만든 파일이 아니면 건드리지 않는다
+        return outdir
+
+    def assert_results_gone(self, outdir):
+        self.assertFalse((outdir / "changes.json").exists(), "changes.json이 남았다")
+        self.assertFalse((outdir / "report.json").exists(), "report.json이 남았다")
+        self.assertEqual(sorted(p.name for p in outdir.iterdir()), ["notes.txt"])    # .tmp 찌꺼기도 없다
+        self.assertEqual((outdir / "notes.txt").read_text("utf-8"), "남의 파일")
+
+    def test_assumption_violation_removes_previous_results(self):
+        outdir = self.good_run()
 
         def mutate(goals, todos):
             find_doc(todos, "fixture-todo-01")["fields"].pop("isDone")
         code, _, err, _ = self.cli(self.raw_variant(mutate=mutate), out=outdir)
         self.assertEqual(code, 3)
-        self.assertEqual((outdir / "changes.json").read_bytes(), before)
-        self.assertIn("이전 실행", err)      # 남아 있는 이전 결과가 이번 덤프의 것이 아니라고 알린다
+        self.assertIn("fixture-todo-01", err)
+        self.assertIn("지웠다", err)                 # 지웠다고 알린다
+        self.assert_results_gone(outdir)
+
+    def test_input_error_removes_previous_results(self):
+        outdir = self.good_run()
+        code, _, err, _ = self.cli(self.raw_variant(drop_manifest=True), out=outdir)
+        self.assertEqual(code, 2)
+        self.assertIn("지웠다", err)
+        self.assert_results_gone(outdir)
+
+    def test_contract_validation_failure_removes_previous_results(self):
+        from unittest import mock
+        outdir = self.good_run()
+        with mock.patch.object(transform, "validate_changes", return_value=["todos[0].title: 비었다"]):
+            code, _, err, _ = self.cli(FIXTURES / "basic", out=outdir)
+        self.assertEqual(code, 4)
+        self.assertIn("지웠다", err)
+        self.assert_results_gone(outdir)
+
+    def test_unexpected_exception_removes_previous_results(self):
+        from unittest import mock
+        outdir = self.good_run()
+        with mock.patch.object(transform, "convert", side_effect=RuntimeError("버그")):
+            with self.assertRaises(RuntimeError):
+                self.cli(FIXTURES / "basic", out=outdir)
+        self.assert_results_gone(outdir)
+
+    def test_failure_without_previous_results_says_nothing_about_removal_and_creates_nothing(self):
+        def mutate(goals, todos):
+            find_doc(todos, "fixture-todo-01")["fields"].pop("isDone")
+        code, _, err, outdir = self.cli(self.raw_variant(mutate=mutate))
+        self.assertEqual(code, 3)
+        self.assertNotIn("지웠다", err)
+        self.assertFalse(outdir.exists())
+
+    def test_write_failure_midway_leaves_no_half_written_results(self):
+        from unittest import mock
+        outdir = self.good_run()
+        real_replace, calls = os.replace, []
+
+        def flaky_replace(src, dst):
+            calls.append(Path(dst).name)
+            if len(calls) == 2:                      # 첫 파일은 옮겨졌고 두 번째에서 실패
+                raise OSError("디스크가 가득 찼다")
+            real_replace(src, dst)
+        with mock.patch.object(os, "replace", flaky_replace):
+            code, _, err, _ = self.cli(FIXTURES / "basic", out=outdir)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(code, 4)
+        self.assertIn("쓰지 못했다", err)
+        self.assert_results_gone(outdir)
+
+    def test_success_replaces_previous_results_and_leaves_no_tmp_files(self):
+        outdir = self.good_run()
+        (outdir / "changes.json").write_text("낡은 내용", "utf-8")
+        (outdir / "report.json.tmp").write_text("이전 실행이 죽으며 남긴 임시 파일", "utf-8")
+        code, _, _, _ = self.cli(FIXTURES / "basic", out=outdir)
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(p.name for p in outdir.iterdir()), ["changes.json", "notes.txt", "report.json"])
+        self.assertEqual(sorted(json.loads((outdir / "changes.json").read_text("utf-8"))),
+                         ["categories", "routineSkips", "routines", "todos"])
+
+    def test_results_are_written_through_temp_files_then_renamed(self):
+        from unittest import mock
+        real_replace, seen = os.replace, []
+
+        def spy(src, dst):
+            seen.append((Path(src).name, Path(dst).name, Path(src).exists()))
+            real_replace(src, dst)
+        with mock.patch.object(os, "replace", spy):
+            self.cli(FIXTURES / "basic", expect=0)
+        self.assertEqual(sorted((s, d) for s, d, _ in seen), [("changes.json.tmp", "changes.json"), ("report.json.tmp", "report.json")])
+        self.assertTrue(all(existed for _, _, existed in seen))
+        self.assertEqual(seen[-1][1], "changes.json")      # changes.json이 보이면 report.json은 이미 있다
 
 
 class ValidateChangesTest(unittest.TestCase):
