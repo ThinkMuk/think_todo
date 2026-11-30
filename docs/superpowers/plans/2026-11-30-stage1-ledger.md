@@ -189,4 +189,6 @@
 - 비공개 저장소 `ThinkMuk/think_todo`를 만들고 `main`만 push했다(`12e8ace`). 화면 개편 브랜치는 올리지 않았다. push 전에 추적 파일과 전체 이력에서 키·토큰·bcrypt 해시 패턴을 검사했고 걸린 것이 없었다.
 - 저장소의 Actions를 꺼 두었다. `deploy.yml`이 `main` push마다 돌고 VM·Secrets가 없으면 deploy 잡이 실패하기 때문이다. VM과 Secrets를 준비한 뒤 저장소 Settings → Actions에서 다시 켠다.
 - 호스팅은 미정. 사용자가 무료 방식을 검토 중이다(후보: GCP e2-micro VM에 지금 구성 그대로 / Supabase DB + Cloud Run). 도메인은 무료 DDNS 이름으로 정했다.
+- 사용자 결정(2026-12-01, 상위 세션 전달): 로그인 화면·비밀번호·토큰 갱신을 없애고 서버 환경 변수의 고정 키를 앱 설정에 한 번 넣는 방식으로 바꾼다. 별도 세션·브랜치가 진행한다. 그 브랜치가 `main`에 들어갈 때까지 이 세션은 `server/src/**/auth/*`, `server/prod.env.example`, `server/compose.prod.yaml`, `docs/deploy.md`, `docs/sync-contract.md`, 코어 `Network/*`, 앱 `Settings/*`·`AppEnvironment.swift`·`KeychainTokenStore.swift`·`SyncScheduler.swift`·`RootView.swift`, `tools/todomate/load.py`를 고치지 않는다.
+- 실제로 VM에 올리는 것은 로그인 제거가 `main`에 들어간 뒤로 미룬다(환경 변수·적재 절차가 바뀐다). 호스팅 선택과 계정·인스턴스 준비는 그 전에 해도 된다. 결정 28(Caddy 로그인 시도 제한)과 `docs/deploy.md`에 기기 로컬 저장소 비우기 절차를 적는 일은 그 뒤에 다시 본다.
 
