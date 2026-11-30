@@ -236,6 +236,30 @@ public struct TodoService: Sendable {
     }
   }
 
+  /// 카테고리 편집 화면의 저장: `original`(화면을 열 때의 값)에서 `edited`로 바뀐 이름, 색만 방금 읽은 저장된 레코드에 반영한다.
+  /// 순서처럼 건드리지 않은 필드는 저장된 값을 지킨다(그 사이 다른 기기의 변경이 동기화로 들어왔을 수 있다).
+  /// 바뀐 필드만 검사한다. 두 필드 모두 `original`과 같거나 저장된 레코드가 이미 그 값이면 아무것도 쓰지 않는다.
+  /// 쓰면 `true`. 삭제되었거나 없는 id면 `notFound`다(삭제된 것을 되살리지 않는다). `edited.id`는 보지 않고 `original.id`를 쓴다.
+  @discardableResult
+  public func update(from original: Category, to edited: Category) async throws -> Bool {
+    let nameChanged = edited.name != original.name
+    let colorChanged = edited.color != original.color
+    // 앞뒤 공백만 달라진 것은 바뀐 것으로 치지 않는다(그 사이 들어온 다른 기기의 이름을 원래 이름으로 덮지 않게).
+    let name = nameChanged ? try Validation.categoryName(edited.name) : nil
+    let appliedName = name == original.name ? nil : name
+    if colorChanged { try Validation.color(edited.color) }
+    return try await serialized {
+      var category = try Self.liveCategory(original.id, in: try await store.fetchAll())
+      let stored = category
+      if let appliedName { category.name = appliedName }
+      if colorChanged { category.color = edited.color }
+      guard category != stored else { return false }
+      category.updatedAt = LocalClock.bumped(now: now(), after: stored.updatedAt)
+      try await store.saveLocal(ChangeSet(categories: [category]))
+      return true
+    }
+  }
+
   /// 카테고리만 지운다. 그 카테고리의 할 일은 건드리지 않고, 화면에서는 미분류로 보인다.
   public func delete(category id: UUID) async throws {
     try await serialized {
@@ -266,6 +290,40 @@ public struct TodoService: Sendable {
         createdAt: stored?.createdAt ?? ContractCoding.truncatedToMillis(routine.createdAt),
         updatedAt: LocalClock.bumped(now: now(), after: stored?.updatedAt))
       try await store.saveLocal(ChangeSet(routines: [next]))
+    }
+  }
+
+  /// 루틴 편집 화면의 저장: `original`(화면을 열 때의 값)에서 `edited`로 바뀐 제목, 메모, 카테고리, 요일, 시작일, 켜기/끄기만
+  /// 방금 읽은 저장된 레코드에 반영한다. 순서처럼 건드리지 않은 필드는 저장된 값을 지킨다(그 사이 다른 기기의 변경이 들어왔을 수 있다).
+  /// 바뀐 필드만 검사한다. 여섯 필드 모두 `original`과 같거나 저장된 레코드가 이미 그 값이면 아무것도 쓰지 않는다.
+  /// 쓰면 `true`. 삭제되었거나 없는 id면 `notFound`다(삭제된 것을 되살리지 않는다). `edited.id`는 보지 않고 `original.id`를 쓴다.
+  @discardableResult
+  public func update(from original: Routine, to edited: Routine) async throws -> Bool {
+    let titleChanged = edited.title != original.title
+    let memoChanged = edited.memo != original.memo
+    let categoryChanged = edited.categoryId != original.categoryId
+    let weekdaysChanged = edited.weekdays != original.weekdays
+    let startDateChanged = edited.startDate != original.startDate
+    let isActiveChanged = edited.isActive != original.isActive
+    // 앞뒤 공백만 달라진 것은 바뀐 것으로 치지 않는다(그 사이 들어온 다른 기기의 제목을 원래 제목으로 덮지 않게).
+    let title = titleChanged ? try Validation.title(edited.title) : nil
+    let appliedTitle = title == original.title ? nil : title
+    if memoChanged { try Validation.memo(edited.memo) }
+    if weekdaysChanged { try Validation.weekdays(edited.weekdays) }
+    if startDateChanged { try Validation.date(edited.startDate) }
+    return try await serialized {
+      var routine = try Self.liveRoutine(original.id, in: try await store.fetchAll())
+      let stored = routine
+      if let appliedTitle { routine.title = appliedTitle }
+      if memoChanged { routine.memo = edited.memo }
+      if categoryChanged { routine.categoryId = edited.categoryId }
+      if weekdaysChanged { routine.weekdays = edited.weekdays }
+      if startDateChanged { routine.startDate = edited.startDate }
+      if isActiveChanged { routine.isActive = edited.isActive }
+      guard routine != stored else { return false }
+      routine.updatedAt = LocalClock.bumped(now: now(), after: stored.updatedAt)
+      try await store.saveLocal(ChangeSet(routines: [routine]))
+      return true
     }
   }
 
@@ -331,6 +389,20 @@ public struct TodoService: Sendable {
       throw TodoServiceError.notFound
     }
     return todo
+  }
+
+  private static func liveCategory(_ id: UUID, in all: ChangeSet) throws -> Category {
+    guard let category = all.categories.first(where: { $0.id == id }), category.deletedAt == nil else {
+      throw TodoServiceError.notFound
+    }
+    return category
+  }
+
+  private static func liveRoutine(_ id: UUID, in all: ChangeSet) throws -> Routine {
+    guard let routine = all.routines.first(where: { $0.id == id }), routine.deletedAt == nil else {
+      throw TodoServiceError.notFound
+    }
+    return routine
   }
 
   /// 그 날짜·카테고리에서 살아 있는 할 일의 가장 큰 `sortOrder` + 1. 없으면 0.

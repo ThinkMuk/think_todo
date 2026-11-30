@@ -843,6 +843,399 @@ private func newRoutine(
     #expect(try await f.service.day(nextDay).candidates.isEmpty)  // 삭제된 루틴은 후보가 아니다
   }
 
+  // MARK: - 바꾼 필드만 반영하는 카테고리·루틴 수정 (`update(from:to:)`)
+
+  @Test func categoryUpdateAppliesOnlyChangedFieldsToTheFreshRecord() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+
+    // 시트를 연 뒤 다른 기기가 색과 순서를 바꿨다(동기화로 들어왔다고 보고 `save`로 흉내 낸다).
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.color = "#6FCF97"
+    otherDevice.sortOrder = 9
+    try await f.service.save(category: otherDevice)
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.name = "  운동 "
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.category(uuid(1)))
+    #expect(stored.name == "운동")
+    #expect(stored.color == "#6FCF97", "손대지 않은 색은 열 때의 값으로 되돌리지 않는다")
+    #expect(stored.sortOrder == 9, "순서는 편집 대상이 아니라 저장된 값을 지킨다")
+    #expect(stored.createdAt == opened.createdAt)
+    #expect(stored.deletedAt == nil)
+    #expect(stored.updatedAt == at(500))
+  }
+
+  @Test func categoryUpdateKeepsAnotherDevicesNameWhenOnlyColorIsEdited() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.name = "다른 기기"
+    try await f.service.save(category: otherDevice)
+
+    // 이름 칸에는 공백만 덧붙었고(바뀐 것이 아니다) 색만 골랐다.
+    f.clock.set(at(500))
+    var edited = opened
+    edited.name = "공부  "
+    edited.color = "#6FCF97"
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.category(uuid(1)))
+    #expect(stored.name == "다른 기기")
+    #expect(stored.color == "#6FCF97")
+    #expect(stored.updatedAt == at(500))
+  }
+
+  @Test func categoryUpdateWithNothingChangedWritesNothing() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(500))
+
+    #expect(try await f.service.update(from: opened, to: opened) == false)
+    #expect(try await f.category(uuid(1)) == opened, "updatedAt도 그대로다")
+
+    // 편집 대상이 아닌 칸(순서)만 달라도 쓰지 않는다.
+    var sortOnly = opened
+    sortOnly.sortOrder = 7
+    #expect(try await f.service.update(from: opened, to: sortOnly) == false)
+    #expect(try await f.category(uuid(1)) == opened)
+
+    // 다른 기기가 같은 값을 먼저 넣었으면 다시 쓰지 않는다.
+    f.clock.set(at(600))
+    var otherDevice = opened
+    otherDevice.color = "#6FCF97"
+    try await f.service.save(category: otherDevice)
+    f.clock.set(at(900))
+    #expect(try await f.service.update(from: opened, to: otherDevice) == false)
+    #expect(try await f.category(uuid(1))?.updatedAt == at(600))
+  }
+
+  @Test func categoryUpdateTreatsWhitespaceOnlyNameEditAsUnchanged() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.name = "다른 기기"
+    try await f.service.save(category: otherDevice)
+    let before = try #require(try await f.category(uuid(1)))
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.name = " 공부"
+    #expect(try await f.service.update(from: opened, to: edited) == false)
+    #expect(try await f.category(uuid(1)) == before, "공백만 덧붙인 이름으로 다른 기기의 이름을 덮지 않는다")
+  }
+
+  @Test func categoryUpdateOnADeletedOrUnknownCategoryThrowsNotFound() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(100))
+    try await f.service.delete(category: opened.id)
+    let tombstone = try #require(try await f.category(uuid(1)))
+
+    var edited = opened
+    edited.name = "운동"
+    await #expect(throws: TodoServiceError.notFound) { try await f.service.update(from: opened, to: edited) }
+    #expect(try await f.category(uuid(1)) == tombstone, "되살리지 않는다")
+
+    let unknown = newCategory(99)
+    var unknownEdited = unknown
+    unknownEdited.name = "x"
+    await #expect(throws: TodoServiceError.notFound) {
+      try await f.service.update(from: unknown, to: unknownEdited)
+    }
+    #expect(try await f.category(uuid(99)) == nil)
+  }
+
+  @Test func categoryUpdateUsesTheOriginalsId() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(500))
+
+    let edited = ThinkTodoCore.Category(
+      id: uuid(9), name: "운동", color: opened.color, sortOrder: opened.sortOrder,
+      createdAt: opened.createdAt, updatedAt: opened.updatedAt)
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    #expect(try await f.category(uuid(1))?.name == "운동")
+    #expect(try await f.category(uuid(9)) == nil)
+  }
+
+  @Test func categoryUpdateMarksTheRecordUnsentOnlyWhenItWrites() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    await f.store.markPushed(await f.store.pending(limit: 10))  // 서버에 보낸 상태로 만든다
+    #expect(await f.store.pending(limit: 10).isEmpty)
+
+    f.clock.set(at(500))
+    #expect(try await f.service.update(from: opened, to: opened) == false)
+    #expect(await f.store.pending(limit: 10).isEmpty, "쓰지 않았으니 미전송이 되지 않는다")
+
+    var edited = opened
+    edited.color = "#6FCF97"
+    #expect(try await f.service.update(from: opened, to: edited))
+    let stored = try #require(try await f.category(uuid(1)))
+    #expect(await f.store.pending(limit: 10).categories == [stored])
+  }
+
+  @Test func categoryUpdateValidatesOnlyChangedFieldsAndLeavesStoreUntouched() async throws {
+    let f = Fixture()
+    try await f.service.save(category: newCategory())
+    let opened = try #require(try await f.category(uuid(1)))
+    f.clock.set(at(500))
+
+    for name in ["  ", String(repeating: "가", count: 51)] {
+      var edited = opened
+      edited.name = name
+      await #expect(throws: TodoServiceError.invalidCategoryName) { try await f.service.update(from: opened, to: edited) }
+    }
+    var badColor = opened
+    badColor.color = "#f2c94c"
+    await #expect(throws: TodoServiceError.invalidColor) { try await f.service.update(from: opened, to: badColor) }
+
+    // 유효한 이름과 무효한 색을 함께 바꾸면 이름도 쓰지 않는다.
+    var both = opened
+    both.name = "운동"
+    both.color = "bad"
+    await #expect(throws: TodoServiceError.invalidColor) { try await f.service.update(from: opened, to: both) }
+    #expect(try await f.category(uuid(1)) == opened)
+
+    // 색을 건드리지 않았으면 색 검사는 없다(열 때 이미 있던 값이 검사에 걸려도 이름은 저장된다).
+    var invalidAtOpen = opened
+    invalidAtOpen.color = "bad"
+    var nameOnly = invalidAtOpen
+    nameOnly.name = "운동"
+    #expect(try await f.service.update(from: invalidAtOpen, to: nameOnly))
+    let stored = try #require(try await f.category(uuid(1)))
+    #expect(stored.name == "운동")
+    #expect(stored.color == opened.color)
+  }
+
+  @Test func routineUpdateAppliesOnlyChangedFieldsToTheFreshRecord() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine(categoryId: uuid(5)))
+    let opened = try #require(try await f.routine(uuid(201)))
+
+    // 시트를 연 뒤 다른 기기가 메모, 요일, 시작일, 켜기/끄기, 순서를 바꿨다.
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.memo = "다른 메모"
+    otherDevice.weekdays = [2, 4]
+    otherDevice.startDate = nextDay
+    otherDevice.isActive = false
+    otherDevice.sortOrder = 9
+    try await f.service.save(routine: otherDevice)
+
+    // 사용자는 제목을 고치고 카테고리를 미분류(nil)로 바꿨다.
+    f.clock.set(at(500))
+    var edited = opened
+    edited.title = "  달리기 "
+    edited.categoryId = nil
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.routine(uuid(201)))
+    #expect(stored.title == "달리기")
+    #expect(stored.categoryId == nil)
+    #expect(stored.memo == "다른 메모", "손대지 않은 칸은 열 때의 값으로 되돌리지 않는다")
+    #expect(stored.weekdays == [2, 4])
+    #expect(stored.startDate == nextDay)
+    #expect(!stored.isActive)
+    #expect(stored.sortOrder == 9, "순서는 편집 대상이 아니라 저장된 값을 지킨다")
+    #expect(stored.createdAt == opened.createdAt)
+    #expect(stored.deletedAt == nil)
+    #expect(stored.updatedAt == at(500))
+  }
+
+  @Test func routineUpdateAppliesEditedMemoWeekdaysStartDateAndActiveFlag() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+
+    // 시트를 연 뒤 다른 기기가 제목과 카테고리를 바꿨다.
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.title = "다른 기기"
+    otherDevice.categoryId = uuid(6)
+    try await f.service.save(routine: otherDevice)
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.memo = nil
+    edited.weekdays = [1, 3, 5]
+    edited.startDate = nextDay
+    edited.isActive = false
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    let stored = try #require(try await f.routine(uuid(201)))
+    #expect(stored.memo == nil)
+    #expect(stored.weekdays == [1, 3, 5])
+    #expect(stored.startDate == nextDay)
+    #expect(!stored.isActive)
+    #expect(stored.title == "다른 기기", "손대지 않은 제목은 열 때의 값으로 되돌리지 않는다")
+    #expect(stored.categoryId == uuid(6), "손대지 않은 카테고리도 마찬가지다")
+    #expect(stored.updatedAt == at(500))
+
+    // 카테고리를 미분류에서 다시 고르는 것도 바뀐 칸이다.
+    f.clock.set(at(600))
+    var withCategory = stored
+    withCategory.categoryId = nil
+    var picked = withCategory
+    picked.categoryId = uuid(5)
+    #expect(try await f.service.update(from: withCategory, to: picked))
+    #expect(try await f.routine(uuid(201))?.categoryId == uuid(5))
+  }
+
+  @Test func routineUpdateWithNothingChangedWritesNothing() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine(categoryId: uuid(5)))
+    let opened = try #require(try await f.routine(uuid(201)))
+    f.clock.set(at(500))
+
+    #expect(try await f.service.update(from: opened, to: opened) == false)
+    #expect(try await f.routine(uuid(201)) == opened, "updatedAt도 그대로다")
+
+    // 편집 대상이 아닌 칸(순서)만 달라도 쓰지 않는다.
+    var sortOnly = opened
+    sortOnly.sortOrder = 7
+    #expect(try await f.service.update(from: opened, to: sortOnly) == false)
+    #expect(try await f.routine(uuid(201)) == opened)
+
+    // 다른 기기가 같은 값을 먼저 넣었으면 다시 쓰지 않는다.
+    f.clock.set(at(600))
+    var otherDevice = opened
+    otherDevice.isActive = false
+    try await f.service.save(routine: otherDevice)
+    f.clock.set(at(900))
+    #expect(try await f.service.update(from: opened, to: otherDevice) == false)
+    #expect(try await f.routine(uuid(201))?.updatedAt == at(600))
+  }
+
+  @Test func routineUpdateTreatsWhitespaceOnlyTitleEditAsUnchanged() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+    f.clock.set(at(100))
+    var otherDevice = opened
+    otherDevice.title = "다른 기기"
+    try await f.service.save(routine: otherDevice)
+    let before = try #require(try await f.routine(uuid(201)))
+
+    f.clock.set(at(500))
+    var edited = opened
+    edited.title = "운동  "
+    #expect(try await f.service.update(from: opened, to: edited) == false)
+    #expect(try await f.routine(uuid(201)) == before, "공백만 덧붙인 제목으로 다른 기기의 제목을 덮지 않는다")
+  }
+
+  @Test func routineUpdateOnADeletedOrUnknownRoutineThrowsNotFound() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+    f.clock.set(at(100))
+    try await f.service.delete(routine: opened.id)
+    let tombstone = try #require(try await f.routine(uuid(201)))
+
+    var edited = opened
+    edited.title = "달리기"
+    await #expect(throws: TodoServiceError.notFound) { try await f.service.update(from: opened, to: edited) }
+    #expect(try await f.routine(uuid(201)) == tombstone, "되살리지 않는다")
+
+    let unknown = newRoutine(99)
+    var unknownEdited = unknown
+    unknownEdited.title = "x"
+    await #expect(throws: TodoServiceError.notFound) {
+      try await f.service.update(from: unknown, to: unknownEdited)
+    }
+    #expect(try await f.routine(uuid(299)) == nil)
+  }
+
+  @Test func routineUpdateUsesTheOriginalsId() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+    f.clock.set(at(500))
+
+    let edited = Routine(
+      id: uuid(209), title: "달리기", memo: opened.memo, categoryId: opened.categoryId, weekdays: opened.weekdays,
+      startDate: opened.startDate, sortOrder: opened.sortOrder, isActive: opened.isActive,
+      createdAt: opened.createdAt, updatedAt: opened.updatedAt)
+    #expect(try await f.service.update(from: opened, to: edited))
+
+    #expect(try await f.routine(uuid(201))?.title == "달리기")
+    #expect(try await f.routine(uuid(209)) == nil)
+  }
+
+  @Test func routineUpdateMarksTheRecordUnsentOnlyWhenItWrites() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+    await f.store.markPushed(await f.store.pending(limit: 10))  // 서버에 보낸 상태로 만든다
+    #expect(await f.store.pending(limit: 10).isEmpty)
+
+    f.clock.set(at(500))
+    #expect(try await f.service.update(from: opened, to: opened) == false)
+    #expect(await f.store.pending(limit: 10).isEmpty, "쓰지 않았으니 미전송이 되지 않는다")
+
+    var edited = opened
+    edited.isActive = false
+    #expect(try await f.service.update(from: opened, to: edited))
+    let stored = try #require(try await f.routine(uuid(201)))
+    #expect(await f.store.pending(limit: 10).routines == [stored])
+  }
+
+  @Test func routineUpdateValidatesOnlyChangedFieldsAndLeavesStoreUntouched() async throws {
+    let f = Fixture()
+    try await f.service.save(routine: newRoutine())
+    let opened = try #require(try await f.routine(uuid(201)))
+    f.clock.set(at(500))
+
+    for title in ["  ", String(repeating: "a", count: 201)] {
+      var edited = opened
+      edited.title = title
+      await #expect(throws: TodoServiceError.invalidTitle) { try await f.service.update(from: opened, to: edited) }
+    }
+    for weekdays in [[], [2, 1], [1, 1], [0], [8]] {
+      var edited = opened
+      edited.weekdays = weekdays
+      await #expect(throws: TodoServiceError.invalidWeekdays) { try await f.service.update(from: opened, to: edited) }
+    }
+    var nulMemo = opened
+    nulMemo.memo = "a\u{0}b"
+    await #expect(throws: TodoServiceError.invalidMemo) { try await f.service.update(from: opened, to: nulMemo) }
+    var badDate = opened
+    badDate.startDate = CalendarDate(year: 10_000, month: 1, day: 1)
+    await #expect(throws: TodoServiceError.invalidDate) { try await f.service.update(from: opened, to: badDate) }
+
+    // 유효한 제목과 무효한 요일을 함께 바꾸면 제목도 쓰지 않는다.
+    var both = opened
+    both.title = "달리기"
+    both.weekdays = []
+    await #expect(throws: TodoServiceError.invalidWeekdays) { try await f.service.update(from: opened, to: both) }
+    #expect(try await f.routine(uuid(201)) == opened)
+
+    // 요일을 건드리지 않았으면 요일 검사는 없다(열 때 이미 있던 값이 검사에 걸려도 메모는 저장된다).
+    var invalidAtOpen = opened
+    invalidAtOpen.weekdays = []
+    var memoOnly = invalidAtOpen
+    memoOnly.memo = "새 메모"
+    #expect(try await f.service.update(from: invalidAtOpen, to: memoOnly))
+    let stored = try #require(try await f.routine(uuid(201)))
+    #expect(stored.memo == "새 메모")
+    #expect(stored.weekdays == opened.weekdays)
+  }
+
   // MARK: - 화면 데이터
 
   @Test func dayGroupsTodosAndShowsCandidates() async throws {

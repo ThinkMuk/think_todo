@@ -14,7 +14,7 @@ final class ManageViewModel {
   /// 화면이 알림으로 보이는 오류 문구. 없으면 nil.
   private(set) var errorMessage: String?
 
-  /// 로컬 저장소를 바꾸는 쓰기(카테고리·루틴 저장과 삭제)가 성공한 뒤 불린다. 읽기와 실패한 쓰기에서는 부르지 않는다.
+  /// 로컬 저장소를 바꾸는 쓰기(카테고리·루틴 저장과 삭제)가 성공한 뒤 불린다. 읽기와 실패한 쓰기, 바뀐 칸이 없어 쓰지 않은 저장에서는 부르지 않는다.
   /// `DayViewModel.onLocalChange`와 같은 신호이고, 연결은 `RootView`가 한곳에서 한다.
   var onLocalChange: @MainActor () -> Void
 
@@ -66,8 +66,11 @@ final class ManageViewModel {
   // MARK: - 쓰기
 
   /// 저장하면 true. 코어가 거절하면(`invalidCategoryName` 등) 알림 문구를 두고 false.
-  func save(category: TodoCategory) async -> Bool {
-    await perform { try await self.service.save(category: category) }
+  /// `original`이 없으면 새로 만든다. 있으면(고치는 시트가 열 때 받은 값) 그 값에서 바뀐 칸만 저장된 레코드에 반영하고,
+  /// 바뀐 칸이 없으면 아무것도 쓰지 않고 변경 신호도 보내지 않은 채 true로 끝낸다(시트가 닫힌다).
+  func save(category: TodoCategory, editing original: TodoCategory? = nil) async -> Bool {
+    guard let original else { return await perform { try await self.service.save(category: category) } }
+    return await performReportingChange { try await self.service.update(from: original, to: category) }
   }
 
   /// 그 카테고리의 할 일은 지워지지 않고 미분류로 보인다(코어 규칙).
@@ -76,10 +79,14 @@ final class ManageViewModel {
   }
 
   /// 비운 메모는 빈 문자열이 아니라 메모 없음(nil)으로 저장한다. 나머지 검사(제목, 요일 등)는 코어가 한다.
-  func save(routine: Routine) async -> Bool {
-    var next = routine
-    if next.memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { next.memo = nil }
-    return await perform { try await self.service.save(routine: next) }
+  /// `original`이 없으면 새로 만든다. 있으면(고치는 시트가 열 때 받은 값) 그 값에서 바뀐 칸만 저장된 레코드에 반영한다.
+  /// 메모는 `original`에도 같은 정규화를 적용해 nil과 ""가 바뀐 것으로 잡히지 않게 한다.
+  /// 바뀐 칸이 없으면 아무것도 쓰지 않고 변경 신호도 보내지 않은 채 true로 끝낸다(시트가 닫힌다).
+  func save(routine: Routine, editing original: Routine? = nil) async -> Bool {
+    let next = Self.withNormalizedMemo(routine)
+    guard let original else { return await perform { try await self.service.save(routine: next) } }
+    let opened = Self.withNormalizedMemo(original)
+    return await performReportingChange { try await self.service.update(from: opened, to: next) }
   }
 
   /// 이미 받아들인 할 일은 그대로 남는다(코어 규칙).
@@ -92,9 +99,19 @@ final class ManageViewModel {
   /// 쓰기를 실행하고 성공하면 변경 신호를 보낸다. 성공·실패와 관계없이 다시 읽어 목록을 저장소와 맞춘다.
   @discardableResult
   private func perform(_ write: () async throws -> Void) async -> Bool {
-    do {
+    await performReportingChange {
       try await write()
-      onLocalChange()
+      return true
+    }
+  }
+
+  /// `perform`과 같되, `write`가 실제로 썼는지(true)를 돌려받아 쓴 경우에만 변경 신호를 보낸다.
+  /// 쓰지 않았어도 오류가 없으면 성공(true)이다.
+  @discardableResult
+  private func performReportingChange(_ write: () async throws -> Bool) async -> Bool {
+    do {
+      let wrote = try await write()
+      if wrote { onLocalChange() }
       await load()
       return true
     } catch {
@@ -102,6 +119,13 @@ final class ManageViewModel {
       await load()
       return false
     }
+  }
+
+  /// 비운 메모(공백뿐인 것 포함)는 nil로 둔다.
+  private static func withNormalizedMemo(_ routine: Routine) -> Routine {
+    var next = routine
+    if next.memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { next.memo = nil }
+    return next
   }
 
   /// 목록 맨 뒤에 놓는 기본값. 서버가 받는 32비트 정수를 넘기지 않는다.
