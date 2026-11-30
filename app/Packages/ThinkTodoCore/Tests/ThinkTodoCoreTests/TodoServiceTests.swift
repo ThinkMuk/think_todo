@@ -1325,6 +1325,100 @@ private func newRoutine(
     #expect(try await f.service.monthSummary(year: 2026, month: 2).isEmpty)
   }
 
+  @Test func monthProgressExcludesCandidatesAndDeleted() async throws {
+    let f = Fixture()
+    let dec = { (d: Int) in CalendarDate(year: 2026, month: 12, day: d) }
+    try await f.service.save(routine: newRoutine())  // 매일 후보가 된다
+
+    let a = try await f.service.addTodo(title: "a", date: dec(1), categoryId: nil)
+    _ = try await f.service.addTodo(title: "b", date: dec(1), categoryId: nil)
+    try await f.service.toggleDone(a.id)
+    let gone = try await f.service.addTodo(title: "gone", date: dec(2), categoryId: nil)
+    try await f.service.delete(todo: gone.id)  // 삭제된 것만 있는 날은 나오지 않는다
+    _ = try await f.service.addTodo(title: "c", date: dec(3), categoryId: nil)
+    let accepted = try await f.service.accept(routine: newRoutine(), on: dec(5))  // 받아들인 후보는 할 일이다
+    try await f.service.toggleDone(accepted.id)
+    _ = try await f.service.addTodo(title: "nov", date: CalendarDate(year: 2026, month: 11, day: 30), categoryId: nil)
+    _ = try await f.service.addTodo(title: "jan", date: CalendarDate(year: 2027, month: 1, day: 1), categoryId: nil)
+
+    let progress = try await f.service.monthProgress(year: 2026, month: 12)
+
+    #expect(Set(progress.keys) == [dec(1), dec(3), dec(5)])
+    #expect(progress[dec(1)]?.done == 1)
+    #expect(progress[dec(1)]?.total == 2)
+    #expect(progress[dec(3)]?.done == 0)
+    #expect(progress[dec(3)]?.total == 1)
+    #expect(progress[dec(5)]?.done == 1)
+    #expect(progress[dec(5)]?.total == 1)
+    #expect(try await f.service.monthProgress(year: 2026, month: 2).isEmpty)
+  }
+
+  @Test func monthProgressOrdersSegmentsByCategoryOrder() async throws {
+    let f = Fixture()
+    let dec3 = CalendarDate(year: 2026, month: 12, day: 3)
+    // 만든 순서(A, B)와 sortOrder(B가 앞)가 다르다. 세그먼트는 sortOrder를 따라야 한다.
+    let a = ThinkTodoCore.Category(
+      id: uuid(1), name: "A", color: "#56CCF2", sortOrder: 1, createdAt: at(0), updatedAt: at(0))
+    let b = ThinkTodoCore.Category(
+      id: uuid(2), name: "B", color: "#EB5757", sortOrder: 0, createdAt: at(0), updatedAt: at(0))
+    try await f.service.save(category: a)
+    try await f.service.save(category: b)
+
+    func add(_ title: String, in categoryId: UUID?, done: Bool) async throws {
+      let todo = try await f.service.addTodo(title: title, date: dec3, categoryId: categoryId)
+      if done { try await f.service.toggleDone(todo.id) }
+    }
+    try await add("a1", in: a.id, done: true)
+    try await add("a2", in: a.id, done: true)
+    try await add("b1", in: b.id, done: true)
+    try await add("b2", in: b.id, done: false)
+    try await add("u1", in: nil, done: true)
+
+    let progress = try #require(try await f.service.monthProgress(year: 2026, month: 12)[dec3])
+
+    #expect(progress.total == 5)
+    #expect(
+      progress.segments == [
+        .init(colorHex: "#EB5757", done: 1), .init(colorHex: "#56CCF2", done: 2), .init(colorHex: nil, done: 1),
+      ])
+    #expect(progress.done == 4)
+  }
+
+  @Test func monthProgressTreatsDeletedCategoryAsUncategorized() async throws {
+    let f = Fixture()
+    let category = newCategory(1, color: "#56CCF2")
+    try await f.service.save(category: category)
+    let inCategory = try await f.service.addTodo(title: "in", date: day, categoryId: category.id)
+    let loose = try await f.service.addTodo(title: "loose", date: day, categoryId: nil)
+    try await f.service.toggleDone(inCategory.id)
+    try await f.service.toggleDone(loose.id)
+
+    let before = try #require(try await f.service.monthProgress(year: 2026, month: 12)[day])
+    #expect(before.segments == [.init(colorHex: "#56CCF2", done: 1), .init(colorHex: nil, done: 1)])
+
+    try await f.service.delete(category: category.id)
+
+    // 할 일은 그대로이고 카테고리만 사라진다. 미분류 완료와 합쳐져 nil 세그먼트 하나가 된다.
+    let after = try #require(try await f.service.monthProgress(year: 2026, month: 12)[day])
+    #expect(after.total == 2)
+    #expect(after.segments == [.init(colorHex: nil, done: 2)])
+    #expect(after.done == 2)
+  }
+
+  @Test func monthProgressWithNothingDoneHasNoSegments() async throws {
+    let f = Fixture()
+    let category = newCategory(1)
+    try await f.service.save(category: category)
+    _ = try await f.service.addTodo(title: "a", date: day, categoryId: category.id)
+    _ = try await f.service.addTodo(title: "b", date: day, categoryId: nil)
+
+    let progress = try #require(try await f.service.monthProgress(year: 2026, month: 12)[day])
+
+    #expect(progress.total == 2)
+    #expect(progress.segments.isEmpty)
+    #expect(progress.done == 0)
+  }
+
   // MARK: - 동시 호출, 계약 제약
 
   @Test func overlappingCallsOnSameServiceAreSerialized() async throws {

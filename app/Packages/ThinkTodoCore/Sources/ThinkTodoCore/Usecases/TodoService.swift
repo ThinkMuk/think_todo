@@ -348,7 +348,12 @@ public struct TodoService: Sendable {
 
   /// 삭제되지 않은 카테고리 전부. `sortOrder`, `createdAt`, `id` 순이다(`DaySnapshot.make`와 같은 규칙).
   public func categories() async throws -> [Category] {
-    try await store.fetchAll().categories
+    Self.liveInOrder(try await store.fetchAll().categories)
+  }
+
+  /// 삭제되지 않은 카테고리를 `categories()`의 순서로 돌려준다. 같은 순서가 필요한 조회(`monthProgress`)와 나눠 쓴다.
+  private static func liveInOrder(_ categories: [Category]) -> [Category] {
+    categories
       .filter { $0.deletedAt == nil }
       .sorted { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
   }
@@ -371,6 +376,28 @@ public struct TodoService: Sendable {
       summary[todo.date] = entry
     }
     return summary
+  }
+
+  /// 그 달에 할 일이 하나라도 있는 날짜별 진행. 루틴 후보와 삭제된 할 일은 세지 않는다.
+  /// 삭제된 카테고리와 아직 안 올라와 모르는 카테고리의 완료는 미분류(`colorHex == nil`)로 합친다(`DaySnapshot.make`와 같다).
+  public func monthProgress(year: Int, month: Int) async throws -> [CalendarDate: DayProgress] {
+    let all = try await store.fetchAll()
+    let categories = Self.liveInOrder(all.categories)
+    let rankByID = Dictionary(uniqueKeysWithValues: categories.enumerated().map { ($1.id, $0) })
+
+    let monthTodos = all.todos.filter { $0.deletedAt == nil && $0.date.year == year && $0.date.month == month }
+    return Dictionary(grouping: monthTodos, by: \.date).mapValues { todos in
+      // 카테고리 순번별 완료 수. 순번이 없으면(미분류, 삭제됨, 모름) nil 칸에 모은다.
+      let doneByRank = Dictionary(
+        grouping: todos.filter(\.isDone), by: { todo in todo.categoryId.flatMap { rankByID[$0] } })
+      var segments = categories.indices.compactMap { rank in
+        doneByRank[rank].map { DayProgress.Segment(colorHex: categories[rank].color, done: $0.count) }
+      }
+      if let uncategorized = doneByRank[nil] {
+        segments.append(DayProgress.Segment(colorHex: nil, done: uncategorized.count))
+      }
+      return DayProgress(total: todos.count, segments: segments)
+    }
   }
 
   // MARK: - 내부
