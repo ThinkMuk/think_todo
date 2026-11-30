@@ -423,7 +423,9 @@ def main(argv=None, stdout=None, stderr=None, getpass_fn=None, input_fn=None, is
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     here = Path(__file__).resolve().parent
-    parser = QuietArgumentParser(description="changes.json을 자기 서버에 올린다(일회성 이전). 서버 키는 실행 중에 입력한다.")
+    # allow_abbrev=False: `--s=값`이 `--server`로 읽혀 값이 서버 주소로 쓰이고 경고 문구에 찍히는 것을 막는다.
+    parser = QuietArgumentParser(
+        description="changes.json을 자기 서버에 올린다(일회성 이전). 서버 키는 실행 중에 입력한다.", allow_abbrev=False)
     parser.add_argument("--server", required=True, help="서버 주소 (예: https://todo.example.com)")
     parser.add_argument("--out", default=str(here / "out"), help="transform.py가 만든 changes.json이 있는 폴더 (기본 tools/todomate/out)")
     parser.add_argument("--dry-run", action="store_true", help="검사와 배치 계획만 보여 주고 아무것도 보내지 않는다")

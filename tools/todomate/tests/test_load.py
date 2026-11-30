@@ -496,12 +496,32 @@ class ArgumentTest(LoadTestBase):
 
     def test_other_argparse_errors_never_echo_given_values(self):
         self.write_changes(synthetic_changes(1, 1))
-        for name, extra in (("값이 붙은 플래그", ["--dry-run=" + KEY]), ("줄여 쓴 플래그에 값을 붙임", ["--dry=" + KEY])):
+        # 줄여 쓴 플래그는 받아 주지 않으므로 모르는 인자로 센다(값은 어느 쪽이든 출력하지 않는다).
+        for name, extra, message in (
+            ("값이 붙은 플래그", ["--dry-run=" + KEY], "인자가 올바르지 않다"),
+            ("줄여 쓴 플래그에 값을 붙임", ["--dry=" + KEY], "알 수 없는 인자가 1개"),
+        ):
             with self.subTest(name):
                 code, text = self.run_main(["--server", self.fake.url] + extra)
                 self.assertEqual(code, load.EXIT_INPUT)
                 self.assertNotIn(KEY, text)
-                self.assertIn("인자가 올바르지 않다", text)
+                self.assertIn(message, text)
+                self.assertIn("usage:", text)
+                self.assertEqual(self.fake.requests, [])
+
+    def test_abbreviated_options_are_not_accepted_so_a_value_never_becomes_the_server_address(self):
+        self.write_changes(synthetic_changes(1, 1))
+        cases = [
+            ["--s=" + KEY, "--out", str(self.out)],                   # --server로 줄여 쓰고 값을 붙임
+            ["--serv", KEY, "--out", str(self.out)],                  # --server로 줄여 쓰고 값을 따로 줌
+        ]
+        cases += [self.base_argv() + extra for extra in (["--s=" + KEY], ["--serv", KEY])]   # 정식 --server도 함께
+        for index, argv in enumerate(cases):
+            with self.subTest(case=index):
+                code, text = self.run_main(argv)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertEqual(load.EXIT_INPUT, 2)
+                self.assertNotIn(KEY, text)                          # 서버 주소로 읽혀 경고 문구에 찍히지 않는다
                 self.assertIn("usage:", text)
                 self.assertEqual(self.fake.requests, [])
 
