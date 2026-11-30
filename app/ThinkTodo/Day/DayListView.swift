@@ -9,6 +9,9 @@ import ThinkTodoCore
 struct DayListView<Footer: View>: View {
   let model: DayViewModel
   private let selection: Binding<UUID?>?
+  /// 선택 바인딩이 있을 때 지금 고른 행. 바인딩을 본문에서 읽지 않고 만들 때 한 번 읽어 둔다
+  /// (쓰는 쪽이 고르는 값이 바뀔 때마다 이 뷰를 다시 만들어 주므로, 표시가 늘 새 값을 따른다).
+  private let selectedID: UUID?
   private let footer: Footer
   #if os(iOS)
     @State private var editMode = EditMode.inactive
@@ -18,12 +21,14 @@ struct DayListView<Footer: View>: View {
   init(model: DayViewModel, @ViewBuilder footer: () -> Footer = { EmptyView() }) {
     self.model = model
     selection = nil
+    selectedID = nil
     self.footer = footer()
   }
 
   init(model: DayViewModel, selection: Binding<UUID?>, @ViewBuilder footer: () -> Footer = { EmptyView() }) {
     self.model = model
     self.selection = selection
+    selectedID = selection.wrappedValue
     self.footer = footer()
   }
 
@@ -90,7 +95,7 @@ struct DayListView<Footer: View>: View {
               Button("내일로") { Task { await model.postpone(todo.id, to: todo.date.adding(days: 1)) } }
               Button("삭제", role: .destructive) { Task { await model.delete(todo.id) } }
             }
-            .listRowBackground(DesignTokens.background)
+            .listRowBackground(rowBackground(for: todo.id))
         }
         .onDelete { offsets in
           let ids = offsets.map { group.todos[$0].id }
@@ -100,12 +105,12 @@ struct DayListView<Footer: View>: View {
           Task { await model.moveTodos(categoryId: group.category?.id, from: source, to: destination) }
         }
       } header: {
-        Text(group.category?.name ?? "미분류")
+        PinnedSectionHeader(title: group.category?.name ?? "미분류")
       }
     }
 
     if !model.snapshot.candidates.isEmpty {
-      Section("루틴 후보") {
+      Section {
         ForEach(model.snapshot.candidates) { routine in
           CandidateRow(
             routine: routine,
@@ -113,13 +118,29 @@ struct DayListView<Footer: View>: View {
             onSkip: { Task { await model.skip(routine) } }
           )
           .listRowBackground(DesignTokens.background)
+          // 후보 행도 `Routine.id`로 자동 태그되어 선택될 수 있다. 선택되면 상세 칸이 낯선 id를 받으므로 막는다.
+          .selectionDisabled()
         }
+      } header: {
+        PinnedSectionHeader(title: "루틴 후보")
       }
     }
 
     footer
       .listRowSeparator(.hidden)
       .listRowBackground(Color.clear)
+      .selectionDisabled()
+  }
+
+  /// 행 바탕. `listRowBackground`가 맥의 선택 강조를 덮을 수 있어, 선택 목록에서는 고른 행을 옅은 바탕으로 따로 보인다
+  /// (`MonthView`의 고른 날 표시와 같은 값). 선택 바인딩이 없으면 늘 바탕색이다.
+  @ViewBuilder
+  private func rowBackground(for id: UUID) -> some View {
+    if selectedID == id {
+      DesignTokens.background.overlay(DesignTokens.ringTrack)
+    } else {
+      DesignTokens.background
+    }
   }
 
   @ViewBuilder
@@ -134,5 +155,23 @@ struct DayListView<Footer: View>: View {
 
   private var isEmpty: Bool {
     model.snapshot.date == model.date && model.snapshot.groups.isEmpty && model.snapshot.candidates.isEmpty
+  }
+}
+
+/// 섹션 머리글. `.plain` 목록에서는 머리글이 위에 고정되는데 바탕이 투명하면 아래로 지나가는 행의 체크박스·제목과
+/// 스와이프로 드러난 버튼이 글자 뒤로 비쳐 겹친다. 목록 바탕과 같은 색으로 줄 전체를 채워 아래 행을 가린다.
+private struct PinnedSectionHeader: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      // 머리글 내용 영역은 목록 좌우 여백 안쪽이라 그대로 칠하면 양옆이 비친다. 여백(최대 24) 밖까지 번지게 칠한다.
+      // 글자 위쪽에도 머리글 여백(약 14)이 있어 고정됐을 때 그 띠로 아래 행이 비친다. 위로도 번지게 칠한다.
+      .background {
+        DesignTokens.background
+          .padding(.horizontal, -DesignTokens.Spacing.large)
+          .padding(.top, -DesignTokens.Spacing.medium)
+      }
   }
 }

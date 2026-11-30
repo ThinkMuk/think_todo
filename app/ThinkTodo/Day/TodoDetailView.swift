@@ -29,6 +29,43 @@ struct TodoDetailView: View {
   }
 
   var body: some View {
+    content
+      .onDisappear { Task { await save() } }
+      .onChange(of: scenePhase) { _, phase in
+        if phase != .active { Task { await save() } }
+      }
+  }
+
+  /// iOS는 내비게이션 바에 제목과 미루기 메뉴를 둔다. 맥은 오른쪽 칸 안이라 바가 없어, 미루기 메뉴와 닫기 버튼을 내용 위쪽에 둔다.
+  @ViewBuilder
+  private var content: some View {
+    #if os(macOS)
+      VStack(spacing: 0) {
+        HStack {
+          PostponeMenu(date: todo.date) { target in Task { await postpone(to: target) } }
+          Spacer()
+          Button(action: onClose) { Image(systemName: "xmark") }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("닫기")
+        }
+        .padding(.horizontal, DesignTokens.Spacing.medium)
+        .padding(.vertical, DesignTokens.Spacing.small)
+        form
+      }
+      .background { DesignTokens.background.ignoresSafeArea() }
+    #else
+      form
+        .navigationTitle("상세")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            PostponeMenu(date: todo.date) { target in Task { await postpone(to: target) } }
+          }
+        }
+    #endif
+  }
+
+  private var form: some View {
     Form {
       Section("제목") {
         TextField("제목", text: $title)
@@ -49,19 +86,6 @@ struct TodoDetailView: View {
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .background { DesignTokens.background.ignoresSafeArea() }
-    .navigationTitle("상세")
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        PostponeMenu(date: todo.date) { target in Task { await postpone(to: target) } }
-      }
-    }
-    .onDisappear { Task { await save() } }
-    .onChange(of: scenePhase) { _, phase in
-      if phase != .active { Task { await save() } }
-    }
   }
 
   /// 삭제되지 않은 카테고리 전부(그날 할 일이 없는 것도 포함).

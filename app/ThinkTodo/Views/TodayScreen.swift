@@ -5,15 +5,23 @@ import ThinkTodoCore
 /// 항상 오늘이다. 다른 날은 달력에서 본다. 제목 아래에 날짜와 완료/전체를 보인다.
 struct TodayScreen: View {
   let screens: AppScreens
+  /// 맥에서만 준다. 있으면 행을 눌러 `selection`에 id를 넣고(오른쪽 상세 칸), 없으면 행이 상세로 밀려 들어간다.
+  private let selection: Binding<UUID?>?
 
   init(screens: AppScreens) {
     self.screens = screens
+    selection = nil
+  }
+
+  init(screens: AppScreens, selection: Binding<UUID?>) {
+    self.screens = screens
+    self.selection = selection
   }
 
   var body: some View {
     VStack(spacing: 0) {
       header
-      DayListView(model: screens.today) { TodaySummarySlot() }
+      list
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background { DesignTokens.background.ignoresSafeArea() }
@@ -21,6 +29,15 @@ struct TodayScreen: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
+  }
+
+  @ViewBuilder
+  private var list: some View {
+    if let selection {
+      DayListView(model: screens.today, selection: selection) { TodaySummarySlot() }
+    } else {
+      DayListView(model: screens.today) { TodaySummarySlot() }
+    }
   }
 
   /// "12월 1일 화요일"과 `완료/전체`. 부제목 자리가 iOS 17에는 없어 목록 위 한 줄로 둔다.

@@ -13,7 +13,7 @@ struct RootView: View {
   }
 
   var body: some View {
-    PhoneRoot(screens: screens)
+    root
       // 서버가 토큰을 거절하면 로그인 화면을 띄운다. 서버 주소가 없거나 아직 로그인하지 않은 것은 여기로 오지 않는다.
       .sheet(
         isPresented: Binding(
@@ -40,6 +40,16 @@ struct RootView: View {
           await screens.refreshForToday()
         }
       }
+  }
+
+  /// 플랫폼별 루트. iOS는 하단 탭, 맥은 사이드바와 오른쪽 상세 칸. 시트와 앞으로 나옴 처리는 창 전체에 걸려 있어 여기 밖에 둔다.
+  @ViewBuilder
+  private var root: some View {
+    #if os(macOS)
+      MacRoot(screens: screens)
+    #else
+      PhoneRoot(screens: screens)
+    #endif
   }
 }
 
