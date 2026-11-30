@@ -6,6 +6,7 @@ private enum DayRoute: Hashable {
   case calendar
   case categories
   case routines
+  case settings
 }
 
 /// 하루 화면: 날짜 이동, 카테고리별 할 일, 루틴 후보, 아래의 추가 입력. 툴바로 달력과 관리 화면에 간다.
@@ -13,6 +14,7 @@ struct DayView: View {
   @Bindable var model: DayViewModel
   let month: MonthViewModel
   let manage: ManageViewModel
+  let settings: SettingsViewModel
   @Environment(\.scenePhase) private var scenePhase
 
   @State private var path = NavigationPath()
@@ -99,6 +101,8 @@ struct DayView: View {
           CategoryListView(model: manage)
         case .routines:
           RoutineListView(model: manage)
+        case .settings:
+          SettingsView(model: settings)
         }
       }
       .toolbar {
@@ -123,6 +127,7 @@ struct DayView: View {
             }
             Button("카테고리", systemImage: "folder") { path.append(DayRoute.categories) }
             Button("루틴", systemImage: "repeat") { path.append(DayRoute.routines) }
+            Button("설정", systemImage: "gearshape") { path.append(DayRoute.settings) }
           } label: {
             Image(systemName: "ellipsis.circle")
           }
