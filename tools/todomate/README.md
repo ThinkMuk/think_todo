@@ -7,8 +7,9 @@ todo mate의 내 목표(Goal)와 할 일(TodoItem)을 내 서버로 한 번 옮�
 1. 받기: `python3 tools/todomate/extract.py` (이 문서의 아래 절차)
 2. 변환과 미리보기: `python3 tools/todomate/transform.py [--raw DIR] [--out DIR]`
    - `tools/todomate/out/`에 `changes.json`과 `report.json`을 쓴다. 덤프가 가정과 다르면 아무것도 쓰지 않고 어디가 몇 건 어긋났는지 알려 준다.
-3. 적재: `python3 tools/todomate/load.py --server URL --username NAME [--out DIR] [--dry-run]`
-   - 먼저 `--dry-run`으로 검사와 배치 계획만 확인한 뒤, 빼고 다시 실행한다. 서버 비밀번호는 실행 중에 묻는다. `--server`에는 주소만 적는다(경로가 있으면 비밀번호를 묻기 전에 거절한다).
+3. 적재: `python3 tools/todomate/load.py --server URL [--out DIR] [--dry-run]`
+   - 먼저 `--dry-run`으로 검사와 배치 계획만 확인한 뒤, 빼고 다시 실행한다. 서버 키는 실행 중에 묻는다. 인자, 환경 변수, 파일로는 받지 않고 화면에도 나오지 않는다. `--server`에는 주소만 적는다(경로가 있으면 키를 묻기 전에 거절한다).
+   - 서버가 키를 거절하면(401) 다시 시도하지 않고 종료 코드 5로 끝난다. 서버에 설정한 키와 같은지 확인하고 다시 실행한다.
    - 서버가 올린 파일과 다른 내용을 유지하고 있으면(같거나 더 새로운 `updatedAt`, 삭제된 상태) 건수와 id 일부를 알리고 종료 코드 9로 끝난다. 전부 IGNORED여도 내용이 같을 때만 0이다.
 
 ## 1단계: 받기
