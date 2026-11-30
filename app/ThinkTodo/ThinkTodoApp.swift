@@ -14,7 +14,7 @@ struct ThinkTodoApp: App {
       Group {
         switch environment {
         case .success(let environment):
-          RootView().environment(environment)
+          RootView(environment: environment).environment(environment)
         case .failure(let error):
           StartupErrorView(error: error, storePath: SharedStoreLocation.url.path)
         }
