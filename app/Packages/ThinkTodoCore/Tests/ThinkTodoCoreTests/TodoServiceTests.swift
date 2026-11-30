@@ -693,6 +693,49 @@ private func newRoutine(
     #expect(snapshot.doneCount == 0)
   }
 
+  @Test func categoriesListsLiveOnesInStableOrder() async throws {
+    let f = Fixture()
+    #expect(try await f.service.categories().isEmpty)
+
+    func made(_ n: Int, order: Int, created: Int) -> ThinkTodoCore.Category {
+      ThinkTodoCore.Category(
+        id: uuid(n), name: "c\(n)", color: "#F2C94C", sortOrder: order, createdAt: at(created), updatedAt: at(0))
+    }
+    // sortOrder, createdAt, id 순이다. 2와 1은 sortOrder와 createdAt이 같아 id로 가른다.
+    for category in [
+      made(3, order: 2, created: 0), made(2, order: 1, created: 50), made(1, order: 1, created: 50),
+      made(4, order: 1, created: 10), made(5, order: 0, created: 0),
+    ] {
+      try await f.service.save(category: category)
+    }
+    try await f.service.delete(category: uuid(5))
+
+    #expect(try await f.service.categories().map(\.id) == [uuid(4), uuid(1), uuid(2), uuid(3)])
+  }
+
+  @Test func routinesListsLiveOnesInStableOrder() async throws {
+    let f = Fixture()
+    #expect(try await f.service.routines().isEmpty)
+
+    func made(_ n: Int, order: Int, created: Int) -> Routine {
+      Routine(
+        id: uuid(200 + n), title: "r\(n)", memo: nil, categoryId: nil, weekdays: Array(1...7), startDate: day,
+        sortOrder: order, isActive: n != 2, createdAt: at(created), updatedAt: at(0))
+    }
+    for routine in [
+      made(3, order: 2, created: 0), made(2, order: 1, created: 50), made(1, order: 1, created: 50),
+      made(4, order: 1, created: 10), made(5, order: 0, created: 0),
+    ] {
+      try await f.service.save(routine: routine)
+    }
+    try await f.service.delete(routine: uuid(205))
+
+    // 꺼 둔 루틴(2)도 관리 화면에는 나와야 하므로 목록에 남는다. 삭제된 것만 빠진다.
+    let listed = try await f.service.routines()
+    #expect(listed.map(\.id) == [uuid(204), uuid(201), uuid(202), uuid(203)])
+    #expect(listed.first { $0.id == uuid(202) }?.isActive == false)
+  }
+
   @Test func monthSummaryExcludesCandidatesAndDeleted() async throws {
     let f = Fixture()
     let dec = { (d: Int) in CalendarDate(year: 2026, month: 12, day: d) }

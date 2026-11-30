@@ -11,10 +11,12 @@ final class DayViewModel {
 
   private(set) var date: CalendarDate
   private(set) var snapshot: DaySnapshot
+  /// 삭제되지 않은 카테고리 전부(그날 할 일이 없는 것도 포함). 상세 화면의 카테고리 선택이 쓴다.
+  private(set) var categories: [TodoCategory] = []
   /// 화면이 알림으로 보이는 오류 문구. 없으면 nil.
   private(set) var errorMessage: String?
 
-  /// 로컬 저장소를 바꾸는 쓰기(추가, 완료 토글, 삭제, 순서, 수정, 후보 처리)가 성공한 뒤 불린다.
+  /// 로컬 저장소를 바꾸는 쓰기(추가, 완료 토글, 삭제, 순서, 수정, 미루기, 후보 처리)가 성공한 뒤 불린다.
   /// 읽기(`load`)와 실패한 쓰기에서는 부르지 않는다. A4의 SyncScheduler가 여기에 동기화 예약을 건다.
   var onLocalChange: @MainActor () -> Void
 
@@ -28,9 +30,6 @@ final class DayViewModel {
     snapshot = DaySnapshot.make(date: date, categories: [], todos: [], routines: [], skips: [])
   }
 
-  /// 지금 날짜의 스냅샷에 들어 있는 카테고리. 코어에 카테고리 목록 조회가 없어 할 일이 있는 카테고리만 나온다.
-  var knownCategories: [TodoCategory] { snapshot.groups.compactMap(\.category) }
-
   func todo(id: UUID) -> Todo? {
     snapshot.groups.lazy.flatMap(\.todos).first { $0.id == id }
   }
@@ -42,8 +41,10 @@ final class DayViewModel {
     let generation = loadGeneration
     do {
       let next = try await service.day(date)
+      let allCategories = try await service.categories()
       guard generation == loadGeneration else { return }
       snapshot = next
+      categories = allCategories
     } catch {
       guard generation == loadGeneration else { return }
       errorMessage = Self.message(for: error)
@@ -100,6 +101,11 @@ final class DayViewModel {
     if next.memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { next.memo = nil }
     if self.todo(id: next.id) == next { return true }
     return await perform { try await self.service.update(next) }
+  }
+
+  /// 할 일을 `target` 날짜로 옮긴다(복사가 아니다). 코어가 도착한 날의 맨 뒤에 놓는다.
+  func postpone(_ id: UUID, to target: CalendarDate) async -> Bool {
+    await perform { try await self.service.postpone(id, to: target) }
   }
 
   func accept(_ routine: Routine) async {

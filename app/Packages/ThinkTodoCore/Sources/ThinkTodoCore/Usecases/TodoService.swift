@@ -262,6 +262,20 @@ public struct TodoService: Sendable {
       date: date, categories: all.categories, todos: all.todos, routines: all.routines, skips: all.routineSkips)
   }
 
+  /// 삭제되지 않은 카테고리 전부. `sortOrder`, `createdAt`, `id` 순이다(`DaySnapshot.make`와 같은 규칙).
+  public func categories() async throws -> [Category] {
+    try await store.fetchAll().categories
+      .filter { $0.deletedAt == nil }
+      .sorted { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
+  }
+
+  /// 삭제되지 않은 루틴 전부(꺼 둔 것도 포함). `sortOrder`, `createdAt`, `id` 순이다.
+  public func routines() async throws -> [Routine] {
+    try await store.fetchAll().routines
+      .filter { $0.deletedAt == nil }
+      .sorted { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
+  }
+
   /// 그 달에 할 일이 하나라도 있는 날짜별 (완료 수, 전체 수). 루틴 후보와 삭제된 할 일은 세지 않는다.
   public func monthSummary(year: Int, month: Int) async throws -> [CalendarDate: (done: Int, total: Int)] {
     var summary: [CalendarDate: (done: Int, total: Int)] = [:]

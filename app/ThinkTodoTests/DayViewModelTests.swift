@@ -215,4 +215,42 @@ private final class ChangeCounter {
     #expect(model.errorMessage != nil)
     #expect(model.snapshot.groups.first?.todos.first?.title == "원래 제목")
   }
+
+  @Test func postponeMovesTodoToTargetDayAndSignalsChange() async throws {
+    let counter = ChangeCounter()
+    let (model, service) = try makeModel(counter: counter)
+    await model.load()
+    _ = await model.addTodo(title: "보고서", categoryId: nil)
+    let todo = try #require(model.snapshot.groups.first?.todos.first)
+    let tomorrow = day.adding(days: 1)
+
+    #expect(await model.postpone(todo.id, to: tomorrow))
+
+    #expect(model.snapshot.totalCount == 0)  // 이 날에서는 사라진다
+    #expect(try await service.day(tomorrow).groups.first?.todos.map(\.title) == ["보고서"])
+    #expect(counter.count == 2)  // 추가 1번, 미루기 1번
+  }
+
+  @Test func postponeOfMissingTodoIsShownNotSignaled() async throws {
+    let counter = ChangeCounter()
+    let (model, _) = try makeModel(counter: counter)
+    await model.load()
+
+    #expect(await model.postpone(UUID(), to: day.adding(days: 1)) == false)
+
+    #expect(model.errorMessage != nil)
+    #expect(counter.count == 0)
+  }
+
+  @Test func categoriesIncludeOnesWithoutTodosOnThisDay() async throws {
+    let (model, service) = try makeModel()
+    try await service.save(category: makeCategory("집", sortOrder: 0))
+    try await service.save(category: makeCategory("공부", sortOrder: 1))
+    _ = try await service.addTodo(title: "빨래", date: day, categoryId: nil)
+
+    await model.load()
+
+    #expect(model.snapshot.groups.compactMap(\.category).isEmpty)  // 그날 할 일이 있는 카테고리만 묶음이 된다
+    #expect(model.categories.map(\.name) == ["집", "공부"])  // 고르는 목록에는 전부 나온다
+  }
 }

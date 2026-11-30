@@ -10,6 +10,7 @@ struct TodoDetailView: View {
   @State private var memo: String
   @State private var categoryId: UUID?
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.dismiss) private var dismiss
 
   init(model: DayViewModel, todo: Todo) {
     self.model = model
@@ -44,14 +45,19 @@ struct TodoDetailView: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        PostponeMenu(date: todo.date) { target in Task { await postpone(to: target) } }
+      }
+    }
     .onDisappear { Task { await save() } }
     .onChange(of: scenePhase) { _, phase in
       if phase != .active { Task { await save() } }
     }
   }
 
-  /// 이 날의 카테고리들(코어에 카테고리 목록 조회가 없어 할 일이 있는 카테고리만 나온다).
-  private var categoryChoices: [TodoCategory] { model.knownCategories }
+  /// 삭제되지 않은 카테고리 전부(그날 할 일이 없는 것도 포함).
+  private var categoryChoices: [TodoCategory] { model.categories }
 
   /// 저장된 카테고리가 목록에 없으면(삭제됨 등) 미분류로 보이되, 사용자가 바꾸기 전에는 저장된 값을 건드리지 않는다.
   private var categorySelection: Binding<UUID?> {
@@ -60,8 +66,16 @@ struct TodoDetailView: View {
       set: { categoryId = $0 })
   }
 
+  /// 입력 중이던 제목·메모를 먼저 저장하고 옮긴다. 옮기면 이 날에서 사라지므로 화면을 닫는다.
+  private func postpone(to target: CalendarDate) async {
+    await save()
+    guard await model.postpone(todo.id, to: target) else { return }
+    dismiss()
+  }
+
   private func save() async {
-    var edited = model.todo(id: todo.id) ?? todo
+    // 이 날에서 사라진 할 일(미뤘거나 지워졌다)은 저장하지 않는다. 낡은 사본을 쓰면 옮긴 날짜가 되돌아간다.
+    guard var edited = model.todo(id: todo.id) else { return }
     edited.title = title
     edited.memo = memo
     edited.categoryId = categoryId
