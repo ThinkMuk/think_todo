@@ -12,6 +12,12 @@ final class AppScreens {
   let today: DayViewModel
   /// 달력에서 고른 날. 처음엔 오늘이다.
   let picked: DayViewModel
+  #if os(macOS)
+    // 맥 주간 보드의 전날·다음 날 칸과 주간 띠. 모두 고른 날(`picked`)에서 나온다. iOS는 만들지 않아 읽기가 늘지 않는다.
+    let before: DayViewModel
+    let after: DayViewModel
+    let week: WeekViewModel
+  #endif
   let month: MonthViewModel
   let manage: ManageViewModel
   let settings: SettingsViewModel
@@ -35,13 +41,18 @@ final class AppScreens {
     todayDate = start
     today = DayViewModel(service: service, date: start, includesPast: true)
     picked = DayViewModel(service: service, date: start)
+    #if os(macOS)
+      before = DayViewModel(service: service, date: start.adding(days: -1))
+      after = DayViewModel(service: service, date: start.adding(days: 1))
+      week = WeekViewModel(service: service, date: start)
+    #endif
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)
     settings = SettingsViewModel(environment: environment, scheduler: scheduler)
 
     // 모든 저장 속성이 채워진 뒤에야 `self`를 쓸 수 있어서 신호는 만든 다음에 단다.
     // 로컬 저장소를 바꾸는 쓰기가 성공한 뒤의 신호는 여기 한 곳에서 정한다: 동기화 예약과, 모든 화면 다시 읽기.
-    // 쓰기를 하는 두 하루 화면과 관리 화면이 같은 것을 받는다. 달력은 읽기만 해서 받지 않는다.
+    // 쓰기를 하는 하루 화면들(맥은 전날·다음 날 칸도)과 관리 화면이 같은 것을 받는다. 달력과 주간 띠는 읽기만 해서 받지 않는다.
     // 뷰모델들이 이 클로저를 들고 있으므로 `self`를 약하게 잡는다(순환 참조를 막는다).
     // 이 신호는 쓴 뷰모델이 자기를 다시 읽기 전에 동기로 불린다. 겹쳐 읽는 것은 각 뷰모델의 `loadGeneration`이 막는다.
     let onLocalChange: @MainActor () -> Void = { [weak self] in
@@ -51,6 +62,10 @@ final class AppScreens {
     }
     today.onLocalChange = onLocalChange
     picked.onLocalChange = onLocalChange
+    #if os(macOS)
+      before.onLocalChange = onLocalChange
+      after.onLocalChange = onLocalChange
+    #endif
     manage.onLocalChange = onLocalChange
   }
 
@@ -58,11 +73,17 @@ final class AppScreens {
   func reloadAll() async {
     await today.load()
     await picked.load()
+    #if os(macOS)
+      await before.load()
+      await after.load()
+      await week.load()
+    #endif
     await month.load()
     await manage.load()
   }
 
-  /// 날짜가 바뀌었으면 오늘 탭을 새 날로 옮기고, 그 뒤 모두 다시 읽는다. 고른 날(`picked`)과 달력이 보이는 달은 그대로 둔다.
+  /// 날짜가 바뀌었으면 오늘 탭을 새 날로 옮기고, 그 뒤 모두 다시 읽는다. 고른 날(`picked`)과 달력이 보이는 달은 그대로 둔다
+  /// (맥의 전날·다음 날·주도 고른 날을 따르므로 그대로다).
   func refreshForToday() async {
     let current = now()
     if current != todayDate {
@@ -72,8 +93,37 @@ final class AppScreens {
     await reloadAll()
   }
 
-  /// 달력에서 날을 고른다. 고른 날만 옮기고, 달력이 보이는 달은 바꾸지 않는다.
+  /// 날을 고른다. 고른 날만 옮기고, 달력이 보이는 달은 바꾸지 않는다. 맥은 전날·다음 날·주를 함께 옮겨 읽는다.
   func pick(_ date: CalendarDate) async {
+    #if os(macOS)
+      // 주는 동기로 옮겨 호출 순서대로 따라가게 한다.
+      week.show(date)
+    #endif
     await picked.select(date)
+    #if os(macOS)
+      // 읽는 사이에 다른 날이 골라졌으면 나머지는 그 호출이 맡는다(늦게 끝난 쪽이 옛 날짜로 되돌리지 않게).
+      guard picked.date == date else { return }
+      await before.select(date.adding(days: -1))
+      guard picked.date == date else { return }
+      await after.select(date.adding(days: 1))
+      guard picked.date == date else { return }
+      await week.load()
+    #endif
   }
+
+  #if os(macOS)
+    /// 고른 할 일을 가진 모델. 상세가 그 모델로 저장한다. 밀린 일은 오늘 모델, 날짜 칸은 그 날짜를 든 모델(고른 날, 전날, 다음 날 순)이다.
+    /// 보이는 세 날짜 밖이면 nil이다.
+    func model(for selection: MacSelection) -> DayViewModel? {
+      switch selection.origin {
+      case .overdue: today
+      case .day(let date): [picked, before, after].first { $0.date == date }
+      }
+    }
+
+    /// 선택이 가리키는 할 일. 밀린 일은 오늘 모델의 지난 할 일(`past`)까지 찾는다(`DayViewModel.todo(id:)`).
+    func todo(for selection: MacSelection) -> Todo? {
+      model(for: selection)?.todo(id: selection.id)
+    }
+  #endif
 }
