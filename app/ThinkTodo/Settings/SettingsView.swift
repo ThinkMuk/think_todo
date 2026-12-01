@@ -46,7 +46,7 @@ struct SettingsView: View {
             #endif
             .onSubmit { Task { await model.save() } }
           // 저장된 키는 다시 보이지 않는다. 입력칸은 새 키를 붙여 넣는 자리이고, 저장하면 비워진다.
-          UnderlineField(model.hasKey ? "저장된 키가 있습니다" : "키", text: $model.keyText, isSecure: true)
+          UnderlineField(model.hasKey ? "저장된 키가 있어요" : "키", text: $model.keyText, isSecure: true)
             .autocorrectionDisabled()
             #if os(iOS)
               .textInputAutocapitalization(.never)
@@ -92,7 +92,7 @@ struct SettingsView: View {
       FormCaption("동기화")
       SurfaceCard {
         VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-          valueRow("올리지 못한 변경", value: model.unsyncedCount.map { "\($0)개" } ?? "—")
+          valueRow("아직 올리지 못한 변경", value: model.unsyncedCount.map { "\($0)개" } ?? "—")
           Hairline()
           valueRow("마지막 동기화", value: model.lastSyncedText)
           Button("지금 동기화") { model.syncNow() }
@@ -106,7 +106,7 @@ struct SettingsView: View {
             Text("서버가 키를 거절했습니다. 설정의 키가 서버와 같은지 확인하세요.")
           }
           if model.hasRejectedChanges {
-            Text("서버가 받지 않은 변경이 있어 올라가지 않고 있습니다.")
+            Text("서버가 거절한 변경이 있어 동기화가 멈춰 있습니다.")
           }
         }
         .font(DesignTokens.Typography.caption)
@@ -131,7 +131,7 @@ extension View {
   /// 설정 화면의 오류 알림(서버 주소를 쓸 수 없을 때).
   func settingsErrorAlert(_ model: SettingsViewModel) -> some View {
     alert(
-      "확인해 주세요",
+      "문제가 생겼어요",
       isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
     ) {
       Button("확인", role: .cancel) {}

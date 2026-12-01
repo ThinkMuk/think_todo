@@ -44,7 +44,7 @@ struct CategoryListView: View {
     .scrollContentBackground(.hidden)
     .overlay {
       if model.categories.isEmpty {
-        ManageEmptyState(title: "카테고리 없음", systemImage: "folder")
+        ManageEmptyState(title: "카테고리가 없어요", systemImage: "folder")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,7 +72,7 @@ struct CategoryListView: View {
     ) { category in
       Button("\(category.name) 지우기", role: .destructive) { Task { await model.delete(category: category.id) } }
     } message: { _ in
-      Text("이 카테고리의 할 일은 지워지지 않고 미분류로 보입니다.")
+      Text("이 카테고리에 있던 할 일은 지워지지 않고 미분류로 남습니다.")
     }
     .manageErrorAlert(model)
   }

@@ -22,6 +22,7 @@
               TodoDetailHost(model: screens.today, id: id) { close(id, in: $todayPath) }
             }
         }
+        .canvasBars()
         .tabItem { Label("오늘", systemImage: "checklist") }
 
         NavigationStack(path: $calendarPath) {
@@ -30,12 +31,15 @@
               TodoDetailHost(model: screens.picked, id: id) { close(id, in: $calendarPath) }
             }
         }
+        .canvasBars()
         .tabItem { Label("달력", systemImage: "calendar") }
 
         NavigationStack { ManageScreen(manage: screens.manage) }
+          .canvasBars()
           .tabItem { Label("관리", systemImage: "folder") }
 
         NavigationStack { SettingsView(model: screens.settings) }
+          .canvasBars()
           .tabItem { Label("설정", systemImage: "gearshape") }
       }
     }
@@ -45,6 +49,16 @@
     private func close(_ id: UUID, in path: Binding<[UUID]>) {
       guard let index = path.wrappedValue.lastIndex(of: id) else { return }
       path.wrappedValue.remove(at: index)
+    }
+  }
+
+  extension View {
+    /// 내비게이션 막대와 탭 막대를 늘 canvas 색으로 채운다. 스크롤하면 시스템이 막대를 반투명 회색으로 바꾸는 것을 막는다.
+    fileprivate func canvasBars() -> some View {
+      toolbarBackground(DesignTokens.Palette.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(DesignTokens.Palette.canvas, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
     }
   }
 

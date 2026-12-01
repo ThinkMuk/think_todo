@@ -33,10 +33,10 @@
 
     private var sidebar: some View {
       List(selection: sidebarSelection) {
-        Label("오늘", systemImage: "checklist").tag(AppSection.today)
-        Label("달력", systemImage: "calendar").tag(AppSection.calendar)
-        Label("카테고리", systemImage: "folder").tag(AppSection.categories)
-        Label("루틴", systemImage: "repeat").tag(AppSection.routines)
+        sidebarRow("오늘", systemImage: "checklist", section: .today)
+        sidebarRow("달력", systemImage: "calendar", section: .calendar)
+        sidebarRow("카테고리", systemImage: "folder", section: .categories)
+        sidebarRow("루틴", systemImage: "repeat", section: .routines)
       }
       .listStyle(.sidebar)
       .safeAreaInset(edge: .bottom, spacing: 0) { settingsButton }
@@ -48,24 +48,25 @@
       Binding(get: { section }, set: { if let next = $0 { show(next) } })
     }
 
-    /// 사이드바 맨 아래의 설정. 목록 밖에 고정해 두므로 고른 표시는 직접 그린다.
+    /// 사이드바 한 줄. 고른 표시(면·아이콘·글자)는 `SidebarRowLabel`이 그리고, 목록 쪽 행 바탕은 비워 둔다.
+    /// 사이드바 폭이 120이라 시스템이 주는 행 좌우 여백은 줄여, "카테고리"가 잘리지 않게 한다.
+    private func sidebarRow(_ title: String, systemImage: String, section tag: AppSection) -> some View {
+      SidebarRowLabel(title, systemImage: systemImage, isSelected: section == tag)
+        .tag(tag)
+        .listRowInsets(EdgeInsets(top: 0, leading: DesignTokens.Space.xxs, bottom: 0, trailing: DesignTokens.Space.xxs))
+        .listRowBackground(Color.clear)
+    }
+
+    /// 사이드바 맨 아래의 설정. 목록 밖에 고정해 두므로 누르는 동작은 직접 받고, 모양은 다른 줄과 같은 `SidebarRowLabel`이다.
     private var settingsButton: some View {
-      let isSelected = section == .settings
-      return Button {
+      Button {
         show(.settings)
       } label: {
-        Label("설정", systemImage: "gearshape")
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(DesignTokens.Space.xs)
-          .background(
-            isSelected ? DesignTokens.Palette.selectedFill : Color.clear,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Space.xs)
-          )
-          .contentShape(Rectangle())
+        SidebarRowLabel("설정", systemImage: "gearshape", isSelected: section == .settings)
       }
       .buttonStyle(.plain)
-      .padding(DesignTokens.Space.xs)
-      .accessibilityAddTraits(isSelected ? .isSelected : [])
+      .padding(.horizontal, DesignTokens.Space.xs)
+      .padding(.vertical, DesignTokens.Space.xxs)
     }
 
     @ViewBuilder

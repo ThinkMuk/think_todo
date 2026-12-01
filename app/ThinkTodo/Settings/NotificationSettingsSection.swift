@@ -27,7 +27,7 @@ struct NotificationSettingsSection: View {
         if model.permissionMissing {
           Text("알림 권한이 꺼져 있습니다. 시스템 설정에서 허용해 주세요.")
         } else {
-          Text("정한 시각에 그날 남은 할 일을 알립니다. 앞으로 7일까지 걸어 둡니다.")
+          Text("정한 시각에 그날 남은 할 일을 알려 줍니다. 앞으로 7일 치까지 미리 예약해 둡니다.")
         }
       }
       .font(DesignTokens.Typography.caption)

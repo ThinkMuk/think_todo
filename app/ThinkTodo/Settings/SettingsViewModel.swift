@@ -58,7 +58,7 @@ final class SettingsViewModel {
 
   /// "11월 30일 오후 3:05"처럼 한국어로 보인다. 아직 없으면 그렇게 알린다.
   nonisolated static func lastSyncedText(_ date: Date?) -> String {
-    guard let date else { return "동기화한 적 없음" }
+    guard let date else { return "아직 동기화하지 않았어요" }
     return date.formatted(
       Date.FormatStyle().month().day().hour().minute().locale(Locale(identifier: "ko_KR")))
   }

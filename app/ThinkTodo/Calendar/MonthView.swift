@@ -39,7 +39,7 @@ struct MonthView: View {
     .padding(.horizontal, DesignTokens.Space.xs)
     .frame(maxWidth: .infinity)
     .alert(
-      "확인해 주세요",
+      "문제가 생겼어요",
       isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
     ) {
       Button("확인", role: .cancel) {}

@@ -10,7 +10,7 @@ import ThinkTodoCore
   private let today = CalendarDate(year: 2026, month: 12, day: 1)
 
   private func rows(_ count: Int) -> [TodayEntry.Row] {
-    (0..<count).map { TodayEntry.Row(id: UUID(), title: "할 일 \($0)", isDone: false) }
+    (0..<count).map { TodayEntry.Row(id: UUID(), title: "할 일 \($0)", isDone: false, colorHex: nil) }
   }
 
   // MARK: - 보일 줄과 "외 n개"
@@ -94,6 +94,25 @@ import ThinkTodoCore
   }
 
   @MainActor
+  @Test func rowsCarryTheirCategoryColorAndUncategorizedIsNil() async throws {
+    let environment = try AppEnvironment(mode: .test)
+    let service = environment.service
+    let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+    let study = TodoCategory(
+      id: UUID(), name: "공부", color: "#56CCF2", sortOrder: 0, createdAt: stamp, updatedAt: stamp)
+    try await service.save(category: study)
+    let studied = try await service.addTodo(title: "공부 할 일", date: today, categoryId: study.id)
+    _ = try await service.addTodo(title: "미분류 할 일", date: today, categoryId: nil)
+    try await service.toggleDone(studied.id)
+
+    let result = TodayEntry.Row.rows(from: try await service.day(today))
+
+    // 끝낸 것은 뒤로 가도 자기 카테고리 색을 그대로 달고 있다.
+    #expect(result.map(\.title) == ["미분류 할 일", "공부 할 일"])
+    #expect(result.map(\.colorHex) == [nil, "#56CCF2"])
+  }
+
+  @MainActor
   @Test func togglingFlipsTheRowAndMovesItBehindTheUnfinished() async throws {
     // 위젯 체크 버튼이 하는 일: 같은 저장소에 toggleDone을 부르고 다시 읽는다.
     let environment = try AppEnvironment(mode: .test)
@@ -157,8 +176,8 @@ import ThinkTodoCore
   @Test func timelineHoldsTodayNowAndTomorrowAtNextMidnight() {
     let seoul = calendar("Asia/Seoul")
     let now = date(seoul, 2026, 12, 1, 14, 30)
-    let todayRows = [TodayEntry.Row(id: UUID(), title: "오늘 일", isDone: false)]
-    let tomorrowRows = [TodayEntry.Row(id: UUID(), title: "내일 일", isDone: true)]
+    let todayRows = [TodayEntry.Row(id: UUID(), title: "오늘 일", isDone: false, colorHex: nil)]
+    let tomorrowRows = [TodayEntry.Row(id: UUID(), title: "내일 일", isDone: true, colorHex: "#56CCF2")]
 
     let entries = TodayTimeline.entries(
       now: now, today: .todos(todayRows), tomorrow: .todos(tomorrowRows), calendar: seoul)

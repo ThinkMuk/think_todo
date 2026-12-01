@@ -49,9 +49,12 @@ extension View {
   }
 }
 
-/// 카테고리 고르기 행: 왼쪽 "카테고리", 오른쪽에 고른 카테고리 색 점과 메뉴. 상세와 루틴 편집이 같이 쓴다.
+/// 카테고리 고르기 행: 왼쪽 "카테고리", 오른쪽에 고른 카테고리 색 점·이름·위아래 화살표. 상세와 루틴 편집이 같이 쓴다.
 /// 점은 `surface` 위에 놓이므로 그 면 기준으로 색을 보정한다(카드는 `.surface`로 그린다).
 /// `selection`이 목록에 없는 값이어도(지워진 카테고리) 점은 미분류 색이고, 값은 사용자가 바꾸기 전까지 그대로다.
+///
+/// iOS는 행 전체(높이 44 이상, 가로 끝까지)가 메뉴 버튼이다. 시스템 `Picker(.menu)`는 행 가운데 작은 영역만 눌려
+/// 가장자리를 눌러도 열리도록 `Menu`에 직접 그린 라벨을 쓴다. 맥은 시스템 팝업 버튼이 이미 제 영역 전체가 눌려 그대로 둔다.
 struct CategoryPickerRow: View {
   private let categories: [TodoCategory]
   @Binding private var selection: UUID?
@@ -62,24 +65,73 @@ struct CategoryPickerRow: View {
   }
 
   var body: some View {
-    FormRow("카테고리") {
-      HStack(spacing: DesignTokens.Space.xs) {
-        Circle()
-          .fill(markColor)
-          .frame(width: 12, height: 12)
-          .accessibilityHidden(true)
+    #if os(iOS)
+      Menu {
+        // 메뉴 안의 `Picker`는 고른 항목에 체크 표시가 붙는 목록으로 그려진다.
         Picker("카테고리", selection: $selection) {
           Text("미분류").tag(UUID?.none)
           ForEach(categories) { category in
             Text(category.name).tag(UUID?.some(category.id))
           }
         }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .font(DesignTokens.Typography.body)
-        .tint(DesignTokens.Palette.brandBright)
+      } label: {
+        rowLabel
       }
+      .menuOrder(.fixed)
+      .buttonStyle(.plain)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("카테고리")
+      .accessibilityValue(chosenName)
+    #else
+      FormRow("카테고리") {
+        HStack(spacing: DesignTokens.Space.xs) {
+          Circle()
+            .fill(markColor)
+            .frame(width: 12, height: 12)
+            .accessibilityHidden(true)
+          Picker("카테고리", selection: $selection) {
+            Text("미분류").tag(UUID?.none)
+            ForEach(categories) { category in
+              Text(category.name).tag(UUID?.some(category.id))
+            }
+          }
+          .labelsHidden()
+          .pickerStyle(.menu)
+          .font(DesignTokens.Typography.body)
+          .tint(DesignTokens.Palette.brandBright)
+        }
+      }
+    #endif
+  }
+
+  #if os(iOS)
+    /// 왼쪽 이름, 오른쪽 점·고른 이름·위아래 화살표. 빈 곳까지 눌리도록 `contentShape`로 영역 전체를 잡는다.
+    private var rowLabel: some View {
+      HStack(spacing: DesignTokens.Space.sm) {
+        Text("카테고리")
+          .font(DesignTokens.Typography.body)
+          .foregroundStyle(DesignTokens.Palette.textPrimary)
+        Spacer(minLength: DesignTokens.Space.sm)
+        Circle()
+          .fill(markColor)
+          .frame(width: 12, height: 12)
+        Text(chosenName)
+          .font(DesignTokens.Typography.body)
+          .foregroundStyle(DesignTokens.Palette.brandBright)
+          .lineLimit(1)
+          .truncationMode(.tail)
+        Image(systemName: "chevron.up.chevron.down")
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Palette.brandBright)
+      }
+      .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hitTarget, alignment: .leading)
+      .contentShape(Rectangle())
     }
+  #endif
+
+  /// 고른 카테고리 이름. 고른 값이 없거나 목록에 없으면 "미분류".
+  private var chosenName: String {
+    categories.first { $0.id == selection }?.name ?? "미분류"
   }
 
   private var markColor: Color {

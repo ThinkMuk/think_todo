@@ -84,7 +84,7 @@ struct DayListView<Header: View, Footer: View>: View {
         }
       #endif
       .alert(
-        "확인해 주세요",
+        "문제가 생겼어요",
         isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
       ) {
         Button("확인", role: .cancel) {}
@@ -235,7 +235,7 @@ struct DayListView<Header: View, Footer: View>: View {
   private var emptyState: some View {
     ContentUnavailableView {
       Label {
-        Text("할 일 없음")
+        Text("할 일이 없어요")
           .font(DesignTokens.Typography.heading)
           .foregroundStyle(DesignTokens.Palette.textSecondary)
       } icon: {
@@ -249,7 +249,7 @@ struct DayListView<Header: View, Footer: View>: View {
   /// 큰 안내(`emptyState`)를 줄로 넣으면 키가 커서 SE에서는 아래 입력창 뒤로 잘리므로, 아이콘과 글자를 가로로 놓아 낮게 한다.
   private var emptyRow: some View {
     Label {
-      Text("할 일 없음")
+      Text("할 일이 없어요")
         .font(DesignTokens.Typography.heading)
         .foregroundStyle(DesignTokens.Palette.textSecondary)
     } icon: {

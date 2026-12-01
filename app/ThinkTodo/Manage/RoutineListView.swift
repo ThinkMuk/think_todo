@@ -46,7 +46,7 @@ struct RoutineListView: View {
     .scrollContentBackground(.hidden)
     .overlay {
       if model.routines.isEmpty {
-        ManageEmptyState(title: "루틴 없음", systemImage: "repeat")
+        ManageEmptyState(title: "루틴이 없어요", systemImage: "repeat")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

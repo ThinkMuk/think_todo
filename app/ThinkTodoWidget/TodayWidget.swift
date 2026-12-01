@@ -24,7 +24,7 @@ struct TodayWidget: Widget {
 /// 위젯 프로세스(타임라인 공급자와 인텐트)가 저장소를 여는 곳. 열 때마다 새로 연다(캐시하지 않는다).
 ///
 /// 앱 그룹 컨테이너를 못 얻으면 `SharedStoreLocation.url`처럼 대체 경로로 빠지지 않고 던진다.
-/// 대체 경로는 앱의 Application Support인데 위젯은 그 폴더를 볼 수 없어서, 빈 저장소를 열어 "오늘 할 일 없음"으로 보이게 되기 때문이다.
+/// 대체 경로는 앱의 Application Support인데 위젯은 그 폴더를 볼 수 없어서, 빈 저장소를 열어 "오늘 할 일이 없어요"로 보이게 되기 때문이다.
 enum WidgetStore {
   enum OpenError: Error {
     case noAppGroupContainer
@@ -55,9 +55,9 @@ extension TodayEntry: TimelineEntry {
     TodayEntry(
       date: date,
       content: .todos([
-        Row(id: UUID(), title: "할 일 예시", isDone: false),
-        Row(id: UUID(), title: "할 일 예시", isDone: false),
-        Row(id: UUID(), title: "끝낸 할 일 예시", isDone: true),
+        Row(id: UUID(), title: "할 일 예시", isDone: false, colorHex: "#56CCF2"),
+        Row(id: UUID(), title: "할 일 예시", isDone: false, colorHex: nil),
+        Row(id: UUID(), title: "끝낸 할 일 예시", isDone: true, colorHex: "#6FCF97"),
       ]))
   }
 
@@ -116,7 +116,7 @@ struct TodayProvider: TimelineProvider {
 // MARK: - 화면
 
 struct TodayWidgetView: View {
-  /// 소형과 중형이 같은 높이라 같은 줄 수다. "외 n개" 줄도 한 줄로 센다.
+  /// 소형과 중형이 같은 높이라 같은 줄 수다. "외 n개" 줄도 한 줄로 센다(머리글은 따로 센다).
   static let maxLines = 4
 
   let entry: TodayEntry
@@ -131,48 +131,96 @@ struct TodayWidgetView: View {
   @ViewBuilder private var content: some View {
     switch entry.content {
     case .storeUnavailable:
-      message("저장소를 열 수 없습니다")
+      message("저장소를 열지 못했어요")
     case .todos(let rows) where rows.isEmpty:
-      message("오늘 할 일 없음")
+      message("오늘 할 일이 없어요")
     case .todos(let rows):
       let layout = TodayLayout(rows: rows, capacity: Self.maxLines)
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        header(done: rows.filter(\.isDone).count, total: rows.count)
         ForEach(layout.visible) { row in
           TodayRowView(row: row)
         }
         if layout.hiddenCount > 0 {
           Text("외 \(layout.hiddenCount)개")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(DesignTokens.Typography.caption)
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
         }
       }
     }
   }
 
+  /// 앱의 오늘 화면 머리글을 줄인 모양: 왼쪽 "오늘", 오른쪽 둥근 숫자 `완료/전체`. 숫자는 목록 전체 기준이다(안 보이는 줄 포함).
+  private func header(done: Int, total: Int) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.xs) {
+      Text("오늘")
+        .font(DesignTokens.Typography.heading)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+      Spacer(minLength: 0)
+      Text("\(done)/\(total)")
+        .font(DesignTokens.Typography.label)
+        .fontDesign(.rounded)
+        .monospacedDigit()
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .accessibilityLabel("\(total)개 중 \(done)개 완료")
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
+
   private func message(_ text: String) -> some View {
     Text(text)
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
+      .font(DesignTokens.Typography.label)
+      .foregroundStyle(DesignTokens.Palette.textSecondary)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
   }
 }
 
 private struct TodayRowView: View {
+  /// 체크 원의 지름과 줄 높이. 소형 위젯에 머리글과 네 줄이 함께 들어가야 해 앱(26)보다 작다.
+  private static let checkSize: CGFloat = 20
+
   let row: TodayEntry.Row
 
+  /// 위젯 바탕(canvas) 위에서 3:1이 되게 보정한 카테고리 색. 미분류는 `Palette.uncategorized`.
+  private var markColor: Color {
+    DesignTokens.categoryMarkColor(forHex: row.colorHex, on: DesignTokens.Palette.Hex.canvas)
+  }
+
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: DesignTokens.Space.xs) {
       Button(intent: ToggleTodoIntent(todoID: row.id, isDone: !row.isDone)) {
-        Image(systemName: row.isDone ? "checkmark.circle.fill" : "circle")
-          .font(.title3)
-          .foregroundStyle(row.isDone ? DesignTokens.Palette.done : DesignTokens.Palette.textSecondary)
+        check
+          .frame(width: Self.checkSize + DesignTokens.Space.xs, height: Self.checkSize, alignment: .leading)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      // 제목을 붙여 읽는다(아래 제목 글자는 숨긴다). 앱의 체크와 같은 말을 쓴다.
+      .accessibilityLabel("\(row.title), \(row.isDone ? "완료 취소" : "완료로 표시")")
       Text(row.title)
-        .font(.subheadline)
+        .font(DesignTokens.Typography.label)
         .lineLimit(1)
         .strikethrough(row.isDone)
-        .foregroundStyle(row.isDone ? .secondary : .primary)
+        .foregroundStyle(row.isDone ? DesignTokens.Palette.textMuted : DesignTokens.Palette.textPrimary)
+        .accessibilityHidden(true)
     }
+  }
+
+  /// 미완료: 카테고리 색 2pt 원. 완료: 같은 색으로 채운 원 + canvas 색 체크.
+  private var check: some View {
+    ZStack {
+      if row.isDone {
+        Circle().fill(markColor)
+        Image(systemName: "checkmark")
+          .resizable()
+          .scaledToFit()
+          .fontWeight(.bold)
+          .foregroundStyle(DesignTokens.Palette.canvas)
+          .frame(width: Self.checkSize * 0.46, height: Self.checkSize * 0.46)
+      } else {
+        Circle().strokeBorder(markColor, lineWidth: 2)
+      }
+    }
+    .frame(width: Self.checkSize, height: Self.checkSize)
   }
 }

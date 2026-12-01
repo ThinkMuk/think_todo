@@ -39,7 +39,7 @@ import ThinkTodoCore
   // MARK: - 마지막 동기화 시각
 
   @Test func lastSyncedTextShowsNeverOrTheTime() throws {
-    #expect(SettingsViewModel.lastSyncedText(nil) == "동기화한 적 없음")
+    #expect(SettingsViewModel.lastSyncedText(nil) == "아직 동기화하지 않았어요")
 
     var parts = DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 5)
     parts.calendar = Calendar(identifier: .gregorian)
@@ -53,12 +53,12 @@ import ThinkTodoCore
     let connection = FakeSyncConnection()
     connection.attempts = [.finished(.synced), .finished(.pushRejected)]
     let (model, _, scheduler) = try makeModel(connection: connection)
-    #expect(model.lastSyncedText == "동기화한 적 없음")
+    #expect(model.lastSyncedText == "아직 동기화하지 않았어요")
     #expect(!model.hasRejectedChanges)
 
     scheduler.syncNow()
     await settle()
-    #expect(model.lastSyncedText != "동기화한 적 없음")
+    #expect(model.lastSyncedText != "아직 동기화하지 않았어요")
     #expect(!model.hasRejectedChanges)
 
     scheduler.syncNow()

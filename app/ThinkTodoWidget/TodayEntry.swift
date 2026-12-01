@@ -10,6 +10,8 @@ struct TodayEntry: Equatable, Sendable {
     let id: UUID
     let title: String
     let isDone: Bool
+    /// 카테고리 색(`#RRGGBB`). 미분류는 `nil`.
+    let colorHex: String?
   }
 
   enum Content: Equatable, Sendable {
@@ -25,13 +27,16 @@ struct TodayEntry: Equatable, Sendable {
 }
 
 extension TodayEntry.Row {
-  /// 그날 할 일 전부를 줄로 만든다(루틴 후보는 할 일이 아니므로 뺀다).
+  /// 그날 할 일 전부를 줄로 만든다(루틴 후보는 할 일이 아니므로 뺀다). 줄마다 그 할 일이 속한 카테고리 색을 달고, 미분류는 `nil`이다.
   /// 아직 안 한 것이 먼저, 끝낸 것이 뒤다. 각각 `DaySnapshot`의 순서(카테고리 순, 미분류는 맨 뒤)를 그대로 지킨다.
   /// 줄이 모자란 위젯에서 끝낸 할 일이 남은 할 일을 밀어내지 않게 하려는 것이다.
   static func rows(from snapshot: DaySnapshot) -> [TodayEntry.Row] {
-    let all = snapshot.groups.flatMap(\.todos)
-    return (all.filter { !$0.isDone } + all.filter(\.isDone))
-      .map { TodayEntry.Row(id: $0.id, title: $0.title, isDone: $0.isDone) }
+    let all = snapshot.groups.flatMap { group in
+      group.todos.map {
+        TodayEntry.Row(id: $0.id, title: $0.title, isDone: $0.isDone, colorHex: group.category?.color)
+      }
+    }
+    return all.filter { !$0.isDone } + all.filter(\.isDone)
   }
 }
 
