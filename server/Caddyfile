@@ -26,5 +26,44 @@
 	# 접근 로그(JSON). docker compose logs caddy 로 보고, 429가 났는지도 여기서 확인한다.
 	log
 
-	reverse_proxy app:8080
+	# 안내 페이지 두 개(인증 없이 열린다). Google OAuth 동의 화면을 "프로덕션"으로 게시하려면 홈페이지와
+	# 개인정보처리방침 URL이 있어야 해서 둔다(백업용 rclone의 본인 client_id, docs/deploy.md 5장).
+	# 앱과 서버 API는 이 경로를 쓰지 않는다. 위 요청 제한에는 똑같이 잡힌다.
+	@home path /
+	handle @home {
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html>
+			<html lang="en"><head><meta charset="utf-8"><title>think-todo</title></head>
+			<body>
+			<h1>think-todo</h1>
+			<p>A personal to-do server used only by its owner. There is no public sign-up.</p>
+			<p>think-todo-backup is the owner's own backup tool: it uploads database backups of this server to the owner's own Google Drive.</p>
+			<p><a href="/privacy">Privacy policy</a></p>
+			</body></html>
+			HTML 200
+	}
+
+	handle /privacy {
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html>
+			<html lang="en"><head><meta charset="utf-8"><title>think-todo privacy policy</title></head>
+			<body>
+			<h1>Privacy policy</h1>
+			<p>think-todo and think-todo-backup are personal tools used by a single person, the owner of this server.</p>
+			<ul>
+			<li>No data is collected from anyone other than the owner.</li>
+			<li>think-todo-backup requests access to Google Drive (drive.file) only to store and read backup files that it creates itself in the owner's Google Drive. It cannot see other files.</li>
+			<li>Data is not shared with or sold to third parties, and is not used for advertising.</li>
+			<li>The owner can delete the backup files in Google Drive and revoke the access at any time in the Google Account settings.</li>
+			</ul>
+			<p><a href="/">Home</a></p>
+			</body></html>
+			HTML 200
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
 }
