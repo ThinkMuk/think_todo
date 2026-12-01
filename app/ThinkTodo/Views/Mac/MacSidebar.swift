@@ -55,7 +55,6 @@
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityElement(children: .ignore)
       .accessibilityLabel("오늘, \(MacText.fullDay(today))")
       .accessibilityHint("고른 날을 오늘로 돌립니다")
     }
@@ -148,7 +147,6 @@
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityElement(children: .ignore)
       .accessibilityLabel(name)
       .accessibilityValue("\(count)개")
       .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

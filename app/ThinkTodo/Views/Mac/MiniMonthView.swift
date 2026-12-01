@@ -123,7 +123,6 @@
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityElement(children: .ignore)
       .accessibilityLabel(MacText.fullDay(date))
       .accessibilityValue(
         WeekDayCell.accessibilityValue(total: progress?.total ?? 0, done: progress?.done ?? 0, isToday: isToday)

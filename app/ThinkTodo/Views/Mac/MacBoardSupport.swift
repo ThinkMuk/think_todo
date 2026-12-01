@@ -38,11 +38,18 @@
   }
 
   extension View {
-    /// 행을 누르는 것과 같은 일(상세 열고 닫기)을 보조기술에도 따로 준다. 행 안의 체크 버튼과는 다른 동작이다.
-    func macDetailAction(selection: Binding<MacSelection?>, target: MacSelection) -> some View {
-      accessibilityAction(named: selection.wrappedValue == target ? "상세 닫기" : "상세 열기") {
-        selection.toggle(target)
-      }
+    /// 행을 누르는 것과 같은 일(상세 열고 닫기)을 보조기술에도 준다. 행 안의 체크 버튼과는 다른 동작이다.
+    /// `onTapGesture`는 보조기술의 누르기(AXPress)로 이어지지 않아, 이름 없는 기본 동작을 따로 단다. 이름 있는 동작은 동작 목록에서 읽히는 말이다.
+    /// 행을 한 묶음으로 세워 그 묶음에만 동작과 버튼 특성을 단다. 묶지 않으면 동작이 안의 체크 버튼에도 번져 체크가 상세 열기로 바뀌고,
+    /// 버튼 특성은 누를 수 없는 안쪽 글자마다 붙는다.
+    func macDetailAction(selection: Binding<MacSelection?>, target: MacSelection, label: String) -> some View {
+      accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { selection.toggle(target) }
+        .accessibilityAction(named: selection.wrappedValue == target ? "상세 닫기" : "상세 열기") {
+          selection.toggle(target)
+        }
     }
 
     /// 행의 오른쪽 클릭 메뉴: 미루기(첫 빠른 미루기), 삭제. `TodayBriefingList`의 행 메뉴와 같은 두 가지다.
@@ -88,8 +95,7 @@
       }
       .contentShape(Rectangle())
       .onTapGesture { $selection.toggle(target) }
-      .accessibilityAddTraits(.isButton)
-      .macDetailAction(selection: $selection, target: target)
+      .macDetailAction(selection: $selection, target: target, label: todo.title)
       .macTodoMenu(model: model, todo: todo, today: today)
     }
   }

@@ -71,7 +71,6 @@ struct WeekDayCell: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityElement(children: .ignore)
     .accessibilityLabel(Self.accessibilityName(for: date))
     .accessibilityValue(Self.accessibilityValue(total: total, done: done, isToday: isToday))
     .accessibilityAddTraits(isPicked ? .isSelected : [])

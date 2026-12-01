@@ -1,0 +1,175 @@
+#if os(macOS)
+  import AppKit
+  import Testing
+  import ThinkTodoCore
+
+  @testable import ThinkTodo
+
+  /// 보조기술의 누르기(AXPress)가 마우스 클릭과 같은 일을 하는지(설계 8절).
+  /// 이름은 읽혀도 누르기를 받지 못하던 칸이 두 가지였다. 사이드바 줄과 날짜 칸은 진짜 `Button`인데 바깥의
+  /// `accessibilityElement(children: .ignore)`가 `Button`의 누르기를 지웠고, 할 일 행은 `onTapGesture`에 이름 있는 동작만 있어
+  /// 기본 동작(누르기)이 없었다. 보드를 화면 밖 창에 올려 접근성 트리에서 요소를 찾고,
+  /// 보조기술이 하듯 `accessibilityPerformPress()`를 보낸 뒤 상태가 마우스를 눌렀을 때처럼 바뀌는지 본다.
+  /// 실제 앱의 VoiceOver는 아니다. 같은 트리와 같은 호출을 쓴다는 것까지가 이 검사가 말해 주는 범위다.
+  @MainActor
+  @Suite(.serialized) struct AXPressTests {
+    private let button = "AXButton"
+    private let detail = "할 일 상세"
+
+    private func date(_ day: Int) -> CalendarDate { CalendarDate(year: 2026, month: 12, day: day) }
+
+    // MARK: 대조군
+
+    /// 양성 대조군: 진짜 `Button`("이전 주")은 눌리고 날짜가 7일 물러난다. 이게 깨지면 아래 검사는 아무것도 증명하지 못한다.
+    @Test func realButtonPressMovesTheDate() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let node = try #require(board.find(role: button, label: "이전 주"))
+      #expect(board.press(node))
+      await board.settle()
+      #expect(board.screens.picked.date == CalendarDate(year: 2026, month: 11, day: 24))
+    }
+
+    /// 음성 대조군: 눌림을 받지 않는 요소(내용이 비어 꺼진 "할 일 추가")는 false를 돌려준다. 탐침이 거절을 볼 수 있다는 뜻이다.
+    @Test func disabledButtonRefusesThePress() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let node = try #require(board.find(role: button, label: "할 일 추가"))
+      #expect(!board.press(node))
+    }
+
+    // MARK: 사이드바
+
+    @Test func categoryRowPressFiltersTheBoard() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let all = try #require(board.find(role: button, label: "전체"))
+      let row = try #require(board.find(role: button, label: "공부"))
+      #expect(all.isSelected)
+      #expect(!row.isSelected)
+      // 읽히는 값(이름, 개수)은 그대로다.
+      #expect(row.value.hasSuffix("개"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(try #require(board.find(role: button, label: "공부")).isSelected)
+      #expect(!(try #require(board.find(role: button, label: "전체")).isSelected))
+    }
+
+    /// 사이드바 머리의 "오늘" 줄: 다른 날로 옮겨 놓은 뒤 눌러 오늘로 돌아온다.
+    @Test func todayHeadPressReturnsToToday() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      await board.screens.pick(date(9))
+      await board.settle()
+      #expect(board.screens.picked.date == date(9))
+      let head = try #require(board.find(label: "오늘, 12월 1일 화요일"))
+      #expect(board.press(head))
+      await board.settle()
+      #expect(board.screens.picked.date == AXBoard.today)
+    }
+
+    // MARK: 날짜 칸
+
+    /// 작은 달력(사이드바)의 날짜 칸. 이름과 값, 고른 날의 선택 표시는 그대로 읽힌다.
+    @Test func miniMonthDayPressPicksTheDate() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let picked = try #require(board.find(role: button, label: "12월 1일 화요일", index: 0))
+      #expect(picked.isSelected)
+      #expect(!picked.value.isEmpty)
+      let cell = try #require(board.find(role: button, label: "12월 9일 수요일"))
+      #expect(!cell.isSelected)
+      #expect(board.press(cell))
+      await board.settle()
+      #expect(board.screens.picked.date == date(9))
+      #expect(try #require(board.find(role: button, label: "12월 9일 수요일")).isSelected)
+    }
+
+    /// 한 주 띠의 날짜 칸. 같은 이름의 칸이 작은 달력에도 있어, 트리에서 두 번째 것이 띠의 것이다.
+    @Test func weekStripDayPressPicksTheDate() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.count(role: button, label: "12월 4일 금요일") == 2)
+      let cell = try #require(board.find(role: button, label: "12월 4일 금요일", index: 1))
+      #expect(board.press(cell))
+      await board.settle()
+      #expect(board.screens.picked.date == date(4))
+    }
+
+    // MARK: 행
+
+    /// 고른 날 칸의 행: 행을 누르면 오른쪽 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).
+    @Test func pickedRowPressOpensAndClosesTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(!board.contains(label: detail))
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+
+      let again = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(again))
+      await board.settle()
+      #expect(!board.contains(label: detail))
+    }
+
+    /// 곁 칸(전날)의 행.
+    @Test func sideDayRowPressOpensTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "전날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+    }
+
+    /// 넓은 창의 곁 칸에 있는 밀린 일 행.
+    @Test func asideOverdueRowPressOpensTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "밀린 일과 루틴 후보"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+    }
+
+    /// 좁은 창에서는 밀린 일이 고른 날 칸 안에 그려진다.
+    @Test func pickedOverdueRowPressOpensTheDetail() async throws {
+      let board = try await AXBoard.open(size: CGSize(width: 1280, height: 800))
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+    }
+
+    // MARK: 체크 칸은 따로 눌린다
+
+    /// 행 전체가 눌림을 받게 되어도 체크 칸은 제 일을 한다: 완료가 바뀌고 상세는 열리지 않는다.
+    @Test func checkToggleStaysSeparateFromTheRow() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.find(role: button, label: "완료 취소", under: "운영체제 복습") == nil)
+      let toggle = try #require(board.find(role: button, label: "완료로 표시", under: "운영체제 복습"))
+      #expect(board.press(toggle))
+      await board.settle()
+      // 그 행의 체크 칸만 "완료 취소"로 바뀐다(다른 행의 완료 취소와 섞이지 않게 행 이름으로 좁힌다).
+      #expect(board.find(role: button, label: "완료 취소", under: "운영체제 복습") != nil)
+      #expect(board.find(role: button, label: "완료로 표시", under: "운영체제 복습") == nil)
+      #expect(!board.contains(label: detail))
+    }
+
+    @Test func overdueCheckToggleStaysSeparateFromTheRow() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let before = board.count(role: button, label: "완료로 표시")
+      let toggle = try #require(
+        board.find(role: button, label: "완료로 표시", under: "전공 책 4장 요약", index: 0))
+      #expect(board.press(toggle))
+      await board.settle()
+      #expect(!board.contains(label: detail))
+      #expect(board.count(role: button, label: "완료로 표시") < before)
+    }
+  }
+#endif

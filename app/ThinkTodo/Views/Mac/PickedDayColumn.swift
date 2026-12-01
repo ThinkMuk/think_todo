@@ -207,8 +207,7 @@
       }
       .contentShape(Rectangle())
       .onTapGesture { $selection.toggle(target) }
-      .accessibilityAddTraits(.isButton)
-      .macDetailAction(selection: $selection, target: target)
+      .macDetailAction(selection: $selection, target: target, label: todo.title)
       .macTodoMenu(model: model, todo: todo, today: today)
       .listRowInsets(Self.rowInsets)
       .listRowSeparator(.hidden)
