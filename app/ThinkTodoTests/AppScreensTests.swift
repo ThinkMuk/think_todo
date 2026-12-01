@@ -328,18 +328,24 @@ private final class DayClock {
       #expect(titles(screens.before) == ["전날"])
     }
 
-    /// 날을 연달아 골라 두 `pick`이 겹쳐도, 늦게 끝난 쪽이 전날·다음 날·주를 옛 날짜로 되돌리지 않는다.
-    @Test func overlappingPicksLeaveEveryColumnOnThePickedDay() async throws {
+    /// 날을 연달아 골라 두 `pick`이 겹쳐도, 마지막에 고른 날이 이긴다. 늦게 끝난 앞 호출이 전날·다음 날·주를 옛 날짜로 되돌리지 않는다.
+    /// 두 호출을 차례로 띄워(메인 액터가 먼저 띄운 것부터 시작한다) 마지막 호출이 `dec4`가 되게 한다.
+    @Test func overlappingPicksLeaveEveryColumnOnTheLastPickedDay() async throws {
       let (screens, _, _) = try makeScreens()
 
       let first = Task { await screens.pick(dec10) }
-      await screens.pick(dec4)
+      let last = Task { await screens.pick(dec4) }
       await first.value
+      await last.value
 
-      let current = screens.picked.date
-      #expect(screens.before.date == current.adding(days: -1))
-      #expect(screens.after.date == current.adding(days: 1))
-      #expect(screens.week.days == WeekRange.containing(current))
+      #expect(screens.picked.date == dec4)
+      #expect(screens.before.date == dec3)
+      #expect(screens.after.date == dec4.adding(days: 1))
+      #expect(screens.week.days == WeekRange.containing(dec4))
+      // 앞 호출의 읽기 결과(`dec10` 쪽)가 뒤늦게 덮어쓰지 않았다.
+      #expect(screens.picked.snapshot.date == dec4)
+      #expect(screens.before.snapshot.date == dec3)
+      #expect(screens.after.snapshot.date == dec4.adding(days: 1))
     }
 
     // MARK: - 맥 보드: 선택
