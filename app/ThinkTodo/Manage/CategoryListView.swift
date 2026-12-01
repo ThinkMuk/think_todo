@@ -5,6 +5,11 @@ import ThinkTodoCore
 struct CategoryListView: View {
   @Bindable var model: ManageViewModel
 
+  #if os(macOS)
+    /// 올라갈 때마다 새 카테고리 편집을 연다(맥 패널의 추가 버튼이 올린다).
+    var addToken = 0
+  #endif
+
   @State private var editing: TodoCategory?
   @State private var pendingDelete: TodoCategory?
 
@@ -49,18 +54,21 @@ struct CategoryListView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
-    .navigationTitle("카테고리")
     #if os(iOS)
+      .navigationTitle("카테고리")
       .navigationBarTitleDisplayMode(.inline)
-    #endif
-    .canvasNavigationBar()
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "카테고리 추가") {
-          editing = model.newCategoryDraft()
+      .canvasNavigationBar()
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "카테고리 추가") {
+            editing = model.newCategoryDraft()
+          }
         }
       }
-    }
+    #else
+      // 맥은 제목과 추가 버튼을 창 툴바에 올리지 않는다(제목 막대가 생겨 위 막대가 밀린다). 패널의 `MacManagePane`가 버튼을 두고 이 값을 올린다.
+      .onChange(of: addToken) { _, _ in editing = model.newCategoryDraft() }
+    #endif
     .task { await model.load() }
     .sheet(item: $editing) { category in
       NavigationStack { CategoryEditView(model: model, category: category) }

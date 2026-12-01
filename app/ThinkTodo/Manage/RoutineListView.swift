@@ -5,6 +5,11 @@ import ThinkTodoCore
 struct RoutineListView: View {
   @Bindable var model: ManageViewModel
 
+  #if os(macOS)
+    /// 올라갈 때마다 새 루틴 편집을 연다(맥 패널의 추가 버튼이 올린다).
+    var addToken = 0
+  #endif
+
   @State private var editing: Routine?
 
   /// 월=1 … 일=7(ISO-8601)의 한 글자 이름.
@@ -51,18 +56,21 @@ struct RoutineListView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
-    .navigationTitle("루틴")
     #if os(iOS)
+      .navigationTitle("루틴")
       .navigationBarTitleDisplayMode(.inline)
-    #endif
-    .canvasNavigationBar()
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "루틴 추가") {
-          editing = model.newRoutineDraft()
+      .canvasNavigationBar()
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "루틴 추가") {
+            editing = model.newRoutineDraft()
+          }
         }
       }
-    }
+    #else
+      // 맥은 제목과 추가 버튼을 창 툴바에 올리지 않는다(제목 막대가 생겨 위 막대가 밀린다). 패널의 `MacManagePane`가 버튼을 두고 이 값을 올린다.
+      .onChange(of: addToken) { _, _ in editing = model.newRoutineDraft() }
+    #endif
     .task { await model.load() }
     .sheet(item: $editing) { routine in
       NavigationStack { RoutineEditView(model: model, routine: routine) }

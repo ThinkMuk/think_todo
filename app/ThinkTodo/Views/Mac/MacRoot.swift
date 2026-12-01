@@ -105,9 +105,18 @@
     private var content: some View {
       switch pane {
       case .board: board
-      case .categories: managementPane { CategoryListView(model: screens.manage) }
-      case .routines: managementPane { RoutineListView(model: screens.manage) }
-      case .settings: managementPane { SettingsView(model: screens.settings) }
+      case .categories:
+        MacManagePane(addLabel: "카테고리 추가", limitsWidth: true, onBack: showBoard) { token in
+          CategoryListView(model: screens.manage, addToken: token)
+        }
+      case .routines:
+        MacManagePane(addLabel: "루틴 추가", limitsWidth: true, onBack: showBoard) { token in
+          RoutineListView(model: screens.manage, addToken: token)
+        }
+      case .settings:
+        MacManagePane(addLabel: nil, limitsWidth: false, onBack: showBoard) { _ in
+          SettingsView(model: screens.settings)
+        }
       }
     }
 
@@ -125,23 +134,6 @@
           .padding(.trailing, DesignTokens.Space.md)
           .padding(.bottom, DesignTokens.Space.md)
         }
-      }
-    }
-
-    /// 관리 화면. 위에 보드로 돌아가는 줄이 있고, 아래는 예전 그대로의 화면이다.
-    private func managementPane<Pane: View>(@ViewBuilder _ pane: () -> Pane) -> some View {
-      VStack(alignment: .leading, spacing: 0) {
-        Button {
-          showBoard()
-        } label: {
-          Label("보드로", systemImage: "chevron.left")
-        }
-        .buttonStyle(.app(.plain, size: .compact))
-        .padding(.horizontal, DesignTokens.Space.md)
-        NavigationStack { pane() }
-          .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sheet))
-          .padding(.horizontal, DesignTokens.Space.md)
-          .padding(.bottom, DesignTokens.Space.md)
       }
     }
 
