@@ -17,6 +17,12 @@ import ThinkTodoCore
     #expect(detail.accessibilityText == accessibilityText)
   }
 
+  @Test func messageCardJoinsCountsToTheirUnits() {
+    let joined = BriefingMessageCard.keepingCountsTogether("오늘 11개 남았고, 밀린 일이 1개 있어요.")
+    #expect(joined == "오늘 11\u{2060}개 남았고, 밀린 일이 1\u{2060}개 있어요.")
+    #expect(BriefingMessageCard.keepingCountsTogether("오늘 잡힌 일이 없어요. +로 추가해 보세요.") == "오늘 잡힌 일이 없어요. +로 추가해 보세요.")
+  }
+
   @Test func singleDigitMonthAndDayAreNotPadded() {
     let detail = BriefingRowDetail(date: CalendarDate(year: 2026, month: 1, day: 5), categoryName: nil)
     #expect(detail.text == "1/5")
