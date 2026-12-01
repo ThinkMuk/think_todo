@@ -2,7 +2,7 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 고른 날 옆의 전날·다음 날 칸. 가볍게 훑는 용도라 입력 줄과 카테고리 머리글 없이 할 일 줄만 쌓는다.
+  /// 고른 날 옆의 전날·다음 날 칸. 가볍게 훑는 용도라 입력 줄 없이 카테고리 묶음별로 할 일 줄만 쌓는다.
   /// 머리를 누르면 그날을 고르고, 머리의 `+`는 그날을 고르고 입력 줄에 포커스를 준다. 행은 체크와 제목뿐이다(메모 표시 없음).
   /// 사이드바의 카테고리 거르기는 여기에도 같이 걸린다.
   struct SideDayColumn: View {
@@ -15,24 +15,28 @@
 
     private static var hairlineInset: CGFloat { DesignTokens.Size.hitTarget + DesignTokens.Space.sm }
 
-    /// 거른 묶음의 할 일을 카테고리 색과 함께 한 줄로 편 것.
-    private var rows: [(todo: Todo, colorHex: String?)] {
-      filter.apply(to: model.snapshot.groups).flatMap { group in
-        group.todos.map { (todo: $0, colorHex: group.category?.color) }
-      }
-    }
+    private var groups: [DaySnapshot.Group] { filter.apply(to: model.snapshot.groups) }
 
     var body: some View {
-      let rows = rows
+      let groups = groups
       return VStack(alignment: .leading, spacing: 0) {
         head
         ScrollView {
           VStack(spacing: 0) {
-            ForEach(rows, id: \.todo.id) { item in
-              row(item.todo, colorHex: item.colorHex, isLast: item.todo.id == rows.last?.todo.id)
+            ForEach(groups, id: \.category?.id) { group in
+              CategorySectionHeader(
+                name: group.category?.name, colorHex: group.category?.color,
+                done: group.todos.filter(\.isDone).count, total: group.todos.count,
+                background: DesignTokens.Palette.Hex.surface
+              )
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.top, DesignTokens.Space.sm)
+              ForEach(group.todos) { todo in
+                row(todo, colorHex: group.category?.color, isLast: todo.id == group.todos.last?.id)
+              }
             }
             // 날짜를 막 바꾸어 아직 읽는 중일 때(스냅샷 날짜가 다를 때)는 빈 안내를 띄우지 않는다.
-            if rows.isEmpty && model.snapshot.date == model.date {
+            if groups.isEmpty && model.snapshot.date == model.date {
               Text("기록 없음")
                 .font(DesignTokens.Typography.caption)
                 .foregroundStyle(DesignTokens.Palette.textMuted)

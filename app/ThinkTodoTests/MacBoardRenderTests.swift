@@ -82,7 +82,7 @@
 
     // MARK: 맥 창 전체
 
-    /// 데모 데이터를 넣은 화면 묶음. 오늘은 2026-12-01로 고정한다(밀린 일 2, 루틴 후보 2, 카테고리 3 + 미분류).
+    /// 데모 데이터를 넣은 화면 묶음. 오늘은 2026-12-01로 고정한다(밀린 일 2, 루틴 후보 1, 카테고리 3 + 미분류).
     /// 두 줄로 접히는 긴 제목 하나를 더 넣는다.
     private func seededScreens() async throws -> AppScreens {
       let today = CalendarDate(year: 2026, month: 12, day: 1)
@@ -104,6 +104,11 @@
           size: CGSize(width: width, height: height), name: "macroot-\(width)", settle: 1.0)
         #expect(BoardRenderer.fileSize(url) > 0)
       }
+      // 고른 날 칸의 끝(루틴 후보 묶음)까지 보이도록 키를 늘려 한 장 더 뜬다.
+      let tall = try BoardRenderer.render(
+        MacRoot(screens: screens).frame(width: 1280, height: 1300),
+        size: CGSize(width: 1280, height: 1300), name: "macroot-1280-tall", settle: 1.0)
+      #expect(BoardRenderer.fileSize(tall) > 0)
     }
 
     @Test func macRootWithTodoSelectedIsDrawn() async throws {
