@@ -254,3 +254,12 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 - 막힌 곳: Audience의 "Publish app" 비활성 — "Branding 페이지 구성을 완료하라". 필수(*) 칸은 다 찼음. 포럼 사례상 홈페이지·개인정보처리방침 URL이 있어야 프로덕션 게시 가능(Google 공식 확인은 못 함). Testing 상태로 두면 refresh token이 7일마다 만료.
 - 아직 안 한 것: 게시, 데스크톱 OAuth 클라이언트 발급, VM 리모트 교체, cron 등록 확인.
 
+## Google OAuth 프로덕션 게시 (2026-12-01)
+
+- 선택: 서버 Caddy에 안내 페이지를 띄워 게시 요건(홈페이지·개인정보처리방침 URL)을 채운다. 커밋 `b71deae` — `server/Caddyfile`에 `/`(홈), `/privacy` 정적 응답 추가, 나머지는 그대로 app으로 프록시.
+- 로컬(`ttprod-test`)·운영 확인: `/`·`/privacy` 200 HTML, `/api/v1/health` 200, 키 없는 `/api/v1/sync/pull` 401. `/privacy/`(끝 슬래시)는 app으로 넘어가 401.
+- VM 반영: `git pull --ff-only` → `docker compose ... build caddy` → `up -d --no-build caddy`(사용자 실행). app·db는 건드리지 않음.
+- Branding: 홈페이지 `https://think-todo.duckdns.org/`, 개인정보처리방침 `https://think-todo.duckdns.org/privacy`, Authorized domain `think-todo.duckdns.org` — 저장됨(재로드 확인). URL을 넣자 "Missing domain" 안내가 나와 Authorized domain 등록이 필요했다. `duckdns.org` 하위 이름은 거부되지 않았다.
+- Audience: Publish app 활성화 → 확인 창("10개 초과 도메인·로고·민감 범위면 심사 필요")에 추가 동의 없음 → Confirm → 상태 **In production**. 심사 제출 없음.
+- 남은 것: 데스크톱 앱 클라이언트(`rclone-vm`) Create와 secret 복사(사용자), VM rclone 리모트의 client_id 교체·재인증, 백업 재실행, cron 확인.
+
