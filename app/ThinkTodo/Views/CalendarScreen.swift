@@ -45,11 +45,13 @@ struct CalendarScreen: View {
   private var layout: some View {
     if let selection {
       // 달력은 칸 너비에 맞춰 커지고 위에 붙는다. 상세 칸은 쓰는 쪽이 오른쪽에 따로 둔다.
+      // 두 칸에 최소 너비를 주지 않는다. 주면 분할 뷰가 가운데 칸을 그만큼(과 조금 더) 넓게 잡아,
+      // 상세 칸을 열었을 때 창 밖으로 밀려 닫기와 삭제가 잘린다. 좁아지는 한계는 창의 최소 너비(`MacRoot`)가 막는다.
       HStack(spacing: 0) {
         monthView
-          .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         DayListView(model: screens.picked, selection: selection)
-          .frame(minWidth: 280, maxWidth: .infinity)
+          .frame(maxWidth: .infinity)
       }
     } else {
       DayListView(model: screens.picked, header: { monthView })
