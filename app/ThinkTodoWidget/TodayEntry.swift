@@ -91,37 +91,54 @@ struct TodayProgress: Equatable {
   }
 }
 
-/// 목록 영역 높이에 맞춰 보일 줄을 정한다. 줄은 통째로만 보이고(잘리지 않는다), 못 보이는 줄이 있으면 마지막 줄을 흐리게 그린다.
+/// 위젯에 보일 줄을 정한다. 줄은 통째로만 보이고(잘리지 않는다), 안 보이는 줄 가운데 아직 안 한 것을 센다("외 n개").
 struct TodayLayout: Equatable {
   let visible: [TodayEntry.Row]
-  /// 못 보이는 할 일 수. 0이 아니면 화면은 마지막 보이는 줄을 아래로 갈수록 흐리게 하고, 접근성으로 "외 n개"를 읽는다.
-  let hiddenCount: Int
+  /// 안 보이는 줄 가운데 아직 안 한 할 일 수. 끝낸 줄이 가려진 것은 세지 않는다(화면의 "n개 남음"과 같은 기준이다).
+  let hiddenRemainingCount: Int
 
-  /// 마지막 보이는 줄을 흐리게 그려야 하는가.
-  var fadesLastRow: Bool { hiddenCount > 0 && !visible.isEmpty }
-
-  /// 접근성으로 읽는 "외 n개". 못 보이는 줄이 없으면 nil.
-  var hiddenAccessibilityText: String? { hiddenCount > 0 ? "외 \(hiddenCount)개" : nil }
-
-  /// - Parameter capacity: 통째로 들어가는 줄 수. 다 들어가면 전부 보이고, 모자라면 앞에서 `capacity`줄만 보인다.
+  /// - Parameter capacity: 들어가는 줄 수. 다 들어가면 전부 보이고, 모자라면 앞에서 `capacity`줄만 보인다.
   init(rows: [TodayEntry.Row], capacity: Int) {
     let shown = min(max(capacity, 0), rows.count)
     visible = Array(rows.prefix(shown))
-    hiddenCount = rows.count - shown
+    hiddenRemainingCount = rows.dropFirst(shown).filter { !$0.isDone }.count
+  }
+}
+
+/// 중형 위젯 머리 아래 막대. 할 일마다 한 조각(그 카테고리 색)이고 끝낸 조각이 앞에 온다.
+/// 조각이 `maxPieces`를 넘으면 좁아서 읽히지 않으므로 비율 막대 하나로 줄인다.
+struct TodaySegments: Equatable {
+  struct Piece: Equatable {
+    /// 카테고리 색(`#RRGGBB`). 미분류는 `nil`.
+    let colorHex: String?
+    let isDone: Bool
   }
 
-  /// 높이 `height`에 줄 높이 `rowHeight`, 줄 사이 `spacing`인 줄이 통째로 몇 개 들어가는가. 높이가 모자라면 0.
-  static func capacity(height: CGFloat, rowHeight: CGFloat, spacing: CGFloat) -> Int {
-    guard height > 0, rowHeight > 0 else { return 0 }
-    // 나눗셈 오차로 딱 맞는 높이가 한 줄 모자라게 나오지 않게 아주 작은 값을 더한다.
-    return max(0, Int(((height + spacing) / (rowHeight + spacing) + 0.001).rounded(.down)))
-  }
+  static let maxPieces = 12
 
-  /// `capacity`줄이 높이 `height`를 빈틈없이 채우는 줄 높이. 줄이 넘칠 때 아래에 남는 자투리 없이 마지막 줄이 영역 끝에서 흐려지게 한다.
-  /// 줄이 없거나 높이가 쓸 수 없으면 `rowHeight`를 그대로 돌려준다. 결과는 `rowHeight`보다 작아지지 않는다.
-  static func fittedRowHeight(height: CGFloat, capacity: Int, rowHeight: CGFloat, spacing: CGFloat) -> CGFloat {
-    guard capacity > 0, height > 0 else { return rowHeight }
-    return max(rowHeight, (height - CGFloat(capacity - 1) * spacing) / CGFloat(capacity))
+  /// 조각으로 그릴 때의 조각들. 할 일이 없거나 `maxPieces`를 넘으면 nil(비율 막대로 그린다).
+  let pieces: [Piece]?
+  /// 비율 막대를 채울 비율(0...1). 할 일이 없으면 0.
+  let fraction: Double
+
+  init(rows: [TodayEntry.Row]) {
+    let done = rows.filter(\.isDone)
+    fraction = rows.isEmpty ? 0 : Double(done.count) / Double(rows.count)
+    if rows.isEmpty || rows.count > Self.maxPieces {
+      pieces = nil
+    } else {
+      pieces = (done + rows.filter { !$0.isDone }).map { Piece(colorHex: $0.colorHex, isDone: $0.isDone) }
+    }
+  }
+}
+
+/// 위젯 머리의 날짜 글("12.1 화"). 요일은 기기 언어와 무관하게 한글이다.
+enum TodayDateText {
+  private static let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
+
+  static func short(_ date: Date, timeZone: TimeZone = .current) -> String {
+    let day = CalendarDate.today(in: timeZone, now: date)
+    return "\(day.month).\(day.day) \(weekdays[day.isoWeekday - 1])"
   }
 }
 

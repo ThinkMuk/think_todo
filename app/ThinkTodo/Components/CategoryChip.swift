@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// 입력창 왼쪽의 카테고리 칩: 색 점 + 이름 + 위아래 화살표. 누르면 "미분류"와 카테고리를 고르는 메뉴가 열린다.
-/// 보이는 모양은 raised 캡슐(높이 36, 요일 캡슐과 같다), 터치 영역은 44다. 이름이 길면 끝을 말줄임하고 폭은 `maxWidth`를 넘지 않는다.
+/// 입력 캡슐(`QuickAddField`) 왼쪽의 카테고리 칩: 색 점 + 이름 + 위아래 화살표. 누르면 "미분류"와 카테고리를 고르는 메뉴가 열린다.
+/// 자기 면은 없다(입력 캡슐 안에 놓이므로 그 면을 쓴다). 터치 영역은 높이 44다. 이름이 길면 끝을 말줄임하고 폭은 `maxWidth`를 넘지 않는다.
 /// 고른 값이 목록에 없으면(다른 곳에서 지워진 카테고리) "미분류"로 보인다. 목록은 `AddCategory.options`가 정한다.
 struct CategoryChip: View {
   /// 칩 전체 폭의 상한. SE(375)에서 오른쪽 입력 칸이 좁아지지 않게 한다.
-  static let maxWidth: CGFloat = 128
+  static let maxWidth: CGFloat = 144
 
   private let categories: [TodoCategory]
   @Binding private var selection: UUID?
@@ -51,22 +51,21 @@ struct CategoryChip: View {
   }
 
   private var label: some View {
-    HStack(spacing: DesignTokens.Space.xxs) {
+    HStack(spacing: DesignTokens.Space.xs) {
       Circle()
         .fill(DesignTokens.categoryMarkColor(forHex: chosen.colorHex, on: DesignTokens.Palette.Hex.raised))
         .frame(width: 8, height: 8)
       Text(chosen.name)
-        .font(DesignTokens.Typography.label)
+        .font(.system(.subheadline))
         .foregroundStyle(DesignTokens.Palette.textSecondary)
         .lineLimit(1)
         .truncationMode(.tail)
       Image(systemName: "chevron.up.chevron.down")
-        .font(DesignTokens.Typography.micro)
+        .font(.system(.caption2, weight: .medium))
         .foregroundStyle(DesignTokens.Palette.textMuted)
     }
-    .padding(.horizontal, DesignTokens.Space.sm)
-    .frame(height: DesignTokens.Size.controlCompact)
-    .background(DesignTokens.Palette.raised, in: Capsule())
+    .padding(.leading, DesignTokens.Space.sm)
+    .padding(.trailing, 10)
     // 이름이 길면 이 폭 안에서 줄어든다. 터치 영역은 높이 44.
     .frame(maxWidth: Self.maxWidth, minHeight: DesignTokens.Size.hitTarget)
     .contentShape(Rectangle())

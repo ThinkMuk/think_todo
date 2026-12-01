@@ -289,6 +289,8 @@ extension DesignTokens {
     static let controlLarge: CGFloat = 54
     static let controlMedium: CGFloat = 44
     static let controlCompact: CGFloat = 36
+    /// 입력 캡슐(할 일 추가·빠른 메모)의 높이.
+    static let inputBar: CGFloat = 48
     /// 눌러야 하는 것의 최소 터치 영역.
     static let hitTarget: CGFloat = 44
     static let rowMin: CGFloat = 56

@@ -530,7 +530,7 @@ private struct FieldsSection: View {
   @State private var chipText = ""
 
   private static let sampleStamp = Date(timeIntervalSince1970: 1_790_000_000)
-  /// 칩 견본용 카테고리: 짧은 이름과, 칩 폭(128)을 넘어 말줄임되는 긴 이름.
+  /// 칩 견본용 카테고리: 짧은 이름과, 칩 폭(144)을 넘어 말줄임되는 긴 이름.
   private static let sampleCategories: [TodoCategory] = [
     TodoCategory(
       id: UUID(), name: "운동", color: "#43654B", sortOrder: 0, createdAt: sampleStamp, updatedAt: sampleStamp),
@@ -550,17 +550,15 @@ private struct FieldsSection: View {
         QuickAddField(text: $quickFilled, onSubmit: { quickFilled = "" })
       }
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-        GalleryCaption("카테고리 칩 + 할 일 추가 · 미분류 (기본, 터치 영역 44)")
-        HStack(spacing: DesignTokens.Space.xs) {
+        GalleryCaption("할 일 추가 · 카테고리 칩이 들어간 한 캡슐 · 미분류 (기본, 칩 터치 영역 44)")
+        QuickAddField(text: $chipText, onSubmit: { chipText = "" }) {
           CategoryChip(categories: Self.sampleCategories, selection: $chipUncategorized)
-          QuickAddField(text: $chipText, onSubmit: { chipText = "" })
         }
       }
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-        GalleryCaption("카테고리 칩 · 긴 이름은 폭 128 안에서 끝을 줄인다")
-        HStack(spacing: DesignTokens.Space.xs) {
+        GalleryCaption("카테고리 칩 · 긴 이름은 폭 144 안에서 끝을 줄인다")
+        QuickAddField(text: $chipText, onSubmit: { chipText = "" }) {
           CategoryChip(categories: Self.sampleCategories, selection: $chipLong)
-          Spacer(minLength: 0)
         }
       }
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {

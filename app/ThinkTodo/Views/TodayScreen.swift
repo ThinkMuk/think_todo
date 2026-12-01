@@ -7,7 +7,8 @@ struct TodayScreen: View {
   let screens: AppScreens
   /// 맥에서만 준다. 있으면 행을 눌러 `selection`에 id를 넣고(오른쪽 상세 칸), 없으면 행이 상세로 밀려 들어간다.
   private let selection: Binding<UUID?>?
-  /// 딥링크가 켠 "아래 입력창에 포커스" 요청. 오늘 목록의 입력창이 받는다.
+  /// 딥링크가 켠 "아래 입력창에 포커스" 요청. 맥에서는 오늘 목록의 입력창이 받는다.
+  /// iOS는 빠른 메모 시트(`QuickMemoSheet`)가 받으므로 목록의 입력창에는 넘기지 않는다(시트의 포커스를 빼앗지 않게).
   @Environment(\.addFocusRequest) private var addFocusRequest
 
   init(screens: AppScreens) {
@@ -36,14 +37,23 @@ struct TodayScreen: View {
     .canvasNavigationBar()
   }
 
+  /// 목록의 입력창이 받을 포커스 요청.
+  private var listFocusRequest: Binding<Bool> {
+    #if os(iOS)
+      .constant(false)
+    #else
+      addFocusRequest
+    #endif
+  }
+
   @ViewBuilder
   private var list: some View {
     if let selection {
       DayListView(model: screens.today, selection: selection, footer: { TodaySummarySlot() })
-        .requestingAddFocus(addFocusRequest)
+        .requestingAddFocus(listFocusRequest)
     } else {
       DayListView(model: screens.today, footer: { TodaySummarySlot() })
-        .requestingAddFocus(addFocusRequest)
+        .requestingAddFocus(listFocusRequest)
     }
   }
 

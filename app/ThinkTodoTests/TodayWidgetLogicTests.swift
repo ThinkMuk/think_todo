@@ -17,84 +17,106 @@ import ThinkTodoCore
     TodayEntry.Row(id: UUID(), title: title, isDone: done, colorHex: color)
   }
 
-  // MARK: - 보일 줄과 흐림
+  // MARK: - 보일 줄과 "외 n개"
 
   @Test func showsEverythingWhenItFits() {
-    let all = rows(4)
-    let layout = TodayLayout(rows: all, capacity: 4)
+    let all = rows(2)
+    let layout = TodayLayout(rows: all, capacity: 2)
 
     #expect(layout.visible == all)
-    #expect(layout.hiddenCount == 0)
-    #expect(!layout.fadesLastRow)
-    #expect(layout.hiddenAccessibilityText == nil)
+    #expect(layout.hiddenRemainingCount == 0)
   }
 
-  @Test func overflowKeepsEveryWholeRowThatFitsAndFadesTheLast() {
-    let all = rows(7)
-    let layout = TodayLayout(rows: all, capacity: 4)
+  @Test func countsHiddenUnfinishedRowsNotHiddenDoneRows() {
+    // 시안: 6개 중 1개 완료, 두 줄만 보인다 -> "외 3개". 안 한 5개 중 보이는 2개를 뺀 3이다(끝낸 줄은 세지 않는다).
+    // `Row.rows(from:)` 순서: 안 한 것이 먼저, 끝낸 것이 뒤.
+    let all = rows(5) + [row("끝낸 일", done: true)]
+    let layout = TodayLayout(rows: all, capacity: 2)
 
-    #expect(layout.visible == Array(all.prefix(4)), "'외 n개' 줄이 없으니 들어가는 줄을 모두 보인다")
-    #expect(layout.hiddenCount == 3)
-    #expect(layout.fadesLastRow)
-    #expect(layout.hiddenAccessibilityText == "외 3개")
+    #expect(layout.visible == Array(all.prefix(2)))
+    #expect(layout.hiddenRemainingCount == 3)
   }
 
-  @Test func oneOverCapacityHidesOne() {
-    let layout = TodayLayout(rows: rows(5), capacity: 4)
+  @Test func doneRowsFillTheSpaceTheUnfinishedLeaveAndAreNotCountedWhenHidden() {
+    // 안 한 것이 하나뿐이면 둘째 줄은 끝낸 줄이 채운다. 가려진 끝낸 줄은 "남은" 수에 들지 않는다.
+    let todo = row("할 일")
+    let all = [todo, row("끝 1", done: true), row("끝 2", done: true), row("끝 3", done: true)]
+    let layout = TodayLayout(rows: all, capacity: 2)
 
-    #expect(layout.visible.count == 4)
-    #expect(layout.hiddenCount == 1)
-    #expect(layout.fadesLastRow)
+    #expect(layout.visible.map(\.title) == ["할 일", "끝 1"])
+    #expect(layout.hiddenRemainingCount == 0)
   }
 
-  @Test func emptyRowsShowNothing() {
-    let layout = TodayLayout(rows: [], capacity: 4)
-
-    #expect(layout.visible.isEmpty)
-    #expect(layout.hiddenCount == 0)
-    #expect(!layout.fadesLastRow)
-  }
-
-  @Test func tinyCapacityShowsWhatFitsOrNothing() {
-    let one = TodayLayout(rows: rows(3), capacity: 1)
-    #expect(one.visible.count == 1)
-    #expect(one.hiddenCount == 2)
-    #expect(one.fadesLastRow)
-
+  @Test func capacityEdgesShowWhatFitsOrNothing() {
     let none = TodayLayout(rows: rows(3), capacity: 0)
     #expect(none.visible.isEmpty)
-    #expect(none.hiddenCount == 3)
-    #expect(!none.fadesLastRow, "흐리게 할 줄이 없다")
+    #expect(none.hiddenRemainingCount == 3)
 
     let negative = TodayLayout(rows: rows(3), capacity: -2)
     #expect(negative.visible.isEmpty)
-    #expect(negative.hiddenCount == 3)
+    #expect(negative.hiddenRemainingCount == 3)
+
+    let one = TodayLayout(rows: rows(3), capacity: 1)
+    #expect(one.visible.count == 1)
+    #expect(one.hiddenRemainingCount == 2, "한 줄만 들어가는 작은 위젯에서는 외 n개가 그만큼 늘어난다")
+
+    let empty = TodayLayout(rows: [], capacity: 2)
+    #expect(empty.visible.isEmpty)
+    #expect(empty.hiddenRemainingCount == 0)
   }
 
-  @Test func capacityCountsOnlyWholeRows() {
-    // 줄 26, 사이 2: n줄이 차지하는 높이는 28n - 2.
-    #expect(TodayLayout.capacity(height: 116, rowHeight: 26, spacing: 2) == 4)
-    #expect(TodayLayout.capacity(height: 138, rowHeight: 26, spacing: 2) == 5)
-    #expect(TodayLayout.capacity(height: 110, rowHeight: 26, spacing: 2) == 4, "딱 맞는 높이(28*4-2)는 4줄이다")
-    #expect(TodayLayout.capacity(height: 109.9, rowHeight: 26, spacing: 2) == 3, "한 줄이 모자라면 그 줄은 빠진다")
-    #expect(TodayLayout.capacity(height: 25, rowHeight: 26, spacing: 2) == 0)
+  // MARK: - 중형 막대
+
+  @Test func segmentsPutDoneFirstAndKeepRowOrder() {
+    let sky = "#56CCF2"
+    let green = "#6FCF97"
+    // `Row.rows(from:)` 순서(안 한 것 먼저)로 들어와도 막대는 끝낸 조각이 앞이다. 시안: 끝낸 공부 -> 남은 운동, 집안일, 공부, 미분류.
+    let segments = TodaySegments(rows: [
+      row("운동", color: green), row("공부 1", color: sky), row("미분류"), row("공부 끝", done: true, color: sky),
+    ])
+
+    #expect(
+      segments.pieces == [
+        .init(colorHex: sky, isDone: true), .init(colorHex: green, isDone: false),
+        .init(colorHex: sky, isDone: false), .init(colorHex: nil, isDone: false),
+      ])
+    #expect(segments.fraction == 0.25)
   }
 
-  @Test func fittedRowHeightFillsTheAreaWithoutLeftover() {
-    // 높이 131에 4줄(사이 2): (131 - 6) / 4 = 31.25. 4줄이 영역을 꼭 채운다.
-    let height = TodayLayout.fittedRowHeight(height: 131, capacity: 4, rowHeight: 26, spacing: 2)
-    #expect(height == 31.25)
-    #expect(4 * height + 3 * 2 == 131)
-    // 딱 맞는 높이는 그대로, 줄이 없거나 높이가 없으면 기본 높이.
-    #expect(TodayLayout.fittedRowHeight(height: 110, capacity: 4, rowHeight: 26, spacing: 2) == 26)
-    #expect(TodayLayout.fittedRowHeight(height: 131, capacity: 0, rowHeight: 26, spacing: 2) == 26)
-    #expect(TodayLayout.fittedRowHeight(height: 0, capacity: 4, rowHeight: 26, spacing: 2) == 26)
+  @Test func segmentsFallBackToOneRatioBarAboveTwelve() {
+    let twelve = TodaySegments(rows: rows(12))
+    #expect(twelve.pieces?.count == 12, "12개까지는 조각이다")
+
+    let thirteen = TodaySegments(rows: rows(12) + [row("끝", done: true)])
+    #expect(thirteen.pieces == nil, "13개부터는 비율 막대 하나")
+    #expect(thirteen.fraction == 1.0 / 13.0)
   }
 
-  @Test func capacityIsZeroForUnusableSizes() {
-    #expect(TodayLayout.capacity(height: 0, rowHeight: 26, spacing: 2) == 0)
-    #expect(TodayLayout.capacity(height: -10, rowHeight: 26, spacing: 2) == 0)
-    #expect(TodayLayout.capacity(height: 100, rowHeight: 0, spacing: 2) == 0)
+  @Test func segmentsForNoRowsAreAnEmptyTrack() {
+    let segments = TodaySegments(rows: [])
+
+    #expect(segments.pieces == nil)
+    #expect(segments.fraction == 0)
+  }
+
+  // MARK: - 머리 날짜
+
+  @Test func dateTextIsMonthDotDayAndAKoreanWeekday() {
+    let seoul = calendar("Asia/Seoul")
+
+    #expect(TodayDateText.short(date(seoul, 2026, 12, 1, 9), timeZone: seoul.timeZone) == "12.1 화")
+    #expect(TodayDateText.short(date(seoul, 2026, 12, 6, 9), timeZone: seoul.timeZone) == "12.6 일")
+    #expect(TodayDateText.short(date(seoul, 2026, 12, 7, 9), timeZone: seoul.timeZone) == "12.7 월")
+    #expect(TodayDateText.short(date(seoul, 2027, 1, 1, 0, 5), timeZone: seoul.timeZone) == "1.1 금")
+  }
+
+  @Test func dateTextFollowsTheTimeZoneOfTheEntryDate() {
+    // 같은 순간이 서울에서는 다음 날이다. 위젯은 이 시각의 "오늘"을 그린다.
+    let newYork = calendar("America/New_York")
+    let instant = date(newYork, 2026, 12, 1, 12)
+
+    #expect(TodayDateText.short(instant, timeZone: newYork.timeZone) == "12.1 화")
+    #expect(TodayDateText.short(instant, timeZone: TimeZone(identifier: "Asia/Seoul")!) == "12.2 수")
   }
 
   // MARK: - 진행(링, 남은 개수, 문구)

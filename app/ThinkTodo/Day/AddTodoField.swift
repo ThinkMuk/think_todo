@@ -2,8 +2,8 @@ import SwiftUI
 import ThinkTodoCore
 
 /// 화면 아래의 할 일 추가 입력. 제목 규칙은 코어가 검사하고, 거절되면 입력을 그대로 둔 채 알림이 뜬다(뷰모델이 처리).
-/// 왼쪽의 카테고리 칩(`CategoryChip`)으로 넣을 카테고리를 고른다(처음엔 미분류). 고른 값은 쓰는 쪽이 들고 있다.
-/// 입력 글자와 포커스는 이 뷰가 갖고, 모양은 `QuickAddField`가 그린다. 바탕은 canvas다.
+/// 캡슐 왼쪽의 카테고리 칩(`CategoryChip`)으로 넣을 카테고리를 고른다(처음엔 미분류). 고른 값은 쓰는 쪽이 들고 있다.
+/// 입력 글자와 포커스는 이 뷰가 갖고, 칩과 입력과 추가 버튼을 한 캡슐로 묶는 모양은 `QuickAddField`가 그린다. 바탕은 canvas다.
 /// `focusRequest`가 켜지면(딥링크) 입력칸에 포커스를 주고 요청을 끈다.
 struct AddTodoField: View {
   /// 칩 메뉴에 보일 카테고리(삭제되지 않은 것 전부).
@@ -23,9 +23,8 @@ struct AddTodoField: View {
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    HStack(spacing: DesignTokens.Space.xs) {
+    QuickAddField(text: $text, focus: $isFocused, onSubmit: submit) {
       CategoryChip(categories: categories, selection: $categoryId)
-      QuickAddField(text: $text, focus: $isFocused, onSubmit: submit)
     }
     .padding(.horizontal, DesignTokens.Space.md)
     .padding(.vertical, DesignTokens.Space.xs)

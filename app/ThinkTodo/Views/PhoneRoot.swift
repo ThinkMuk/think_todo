@@ -14,8 +14,10 @@
     /// 오늘·달력 스택에 열려 있는 할 일 상세(`UUID`).
     @State private var todayPath: [UUID] = []
     @State private var calendarPath: [UUID] = []
-    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 탭으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    /// 딥링크의 "추가 입력에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 탭으로 옮기고 빠른 메모 시트를 연다. 끄는 일은 시트가 한다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 빠른 메모 시트가 열려 있는지.
+    @State private var showsQuickMemo = false
 
     init(screens: AppScreens) {
       self.screens = screens
@@ -53,11 +55,16 @@
           .tabItem { Label("설정", systemImage: "gearshape") }
           .tag(Tab.settings)
       }
-      // 오늘 탭으로 가고, 열려 있던 상세는 닫아 목록 아래의 입력창이 보이게 한다.
+      // 오늘 탭으로 가고(열려 있던 상세는 닫는다), 빠른 메모 시트를 연다. 요청은 켜 둔 채 두어 시트가 받아 키보드를 올린다.
+      // 이미 열려 있으면 시트가 이 요청으로 다시 포커스를 받는다.
       .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
         guard requested else { return }
         tab = .today
         todayPath = []
+        showsQuickMemo = true
+      }
+      .sheet(isPresented: $showsQuickMemo) {
+        QuickMemoSheet(model: screens.today)
       }
     }
 

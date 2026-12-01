@@ -4,7 +4,7 @@ import ThinkTodoPersistence
 import WidgetKit
 import os
 
-/// 오늘 할 일 위젯. 홈 화면(소형: 링, 중형: 링과 목록)과 잠금화면(원형: 링, 직사각형: 남은 개수와 추가 바로가기)을 한 `kind`로 낸다.
+/// 오늘 할 일 위젯. 홈 화면(소형: 링, 중형: 두 줄 체크와 메모 줄)과 잠금화면(원형: 링, 직사각형: 두 줄과 메모 바로가기)을 한 `kind`로 낸다.
 /// 앱의 `reloadAllTimelines()`와 체크 인텐트의 `reloadTimelines(ofKind:)`가 이 `kind`만 알면 모든 크기가 함께 새로 그려진다.
 struct TodayWidget: Widget {
   /// `Widget`은 메인 액터에 묶여 있어, 인텐트(`ToggleTodoIntent`)가 이 값을 읽을 수 있게 `nonisolated`로 둔다.
@@ -15,8 +15,10 @@ struct TodayWidget: Widget {
       TodayWidgetView(entry: entry)
     }
     .configurationDisplayName("오늘 할 일")
-    .description("오늘 남은 할 일을 링으로 보고, 중형에서는 목록에서 바로 체크합니다. 잠금화면에서는 할 일 추가로 바로 갑니다.")
+    .description("오늘 남은 할 일을 링으로 보고, 중형에서는 두 줄을 바로 체크하고 메모를 남깁니다. 잠금화면에서는 메모로 바로 갑니다.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    // 기본 여백을 끈다. 홈 화면 크기는 안쪽 여백 16을 화면(`TodayWidgetView`)이 직접 주고, 잠금화면 크기도 거기서 가장자리를 정한다.
+    .contentMarginsDisabled()
   }
 }
 

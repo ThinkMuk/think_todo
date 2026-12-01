@@ -1,25 +1,33 @@
 import SwiftUI
 
-/// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 면, 높이 54, 모서리 Radius.control. 빈 입력(공백뿐)이면 버튼 비활성.
+/// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 캡슐 하나(높이 48). 빈 입력(공백뿐)이면 버튼 비활성.
+/// `leading`을 주면 캡슐 맨 왼쪽에 놓고 1x20 세로 구분선으로 입력과 나눈다(카테고리 칩 `CategoryChip`이 들어간다). 안 주면 입력이 캡슐 왼쪽 끝에서 시작한다.
 /// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(추가한 뒤 키보드를 그대로 두는 데 쓴다). 안 주면 포커스는 시스템에 맡긴다.
 /// `onSubmit`은 입력을 지우지 않는다. 지우는 일은 추가가 성공했는지 아는 쪽이 한다.
 /// `onBlankSubmit`을 주면 빈 입력으로 return을 눌렀을 때 불린다(섹션 안의 입력 줄이 이것으로 스스로 닫힌다). 안 주면 아무 일도 없다.
-struct QuickAddField: View {
+struct QuickAddField<Leading: View>: View {
+  /// 캡슐 높이. 안쪽 36 원이 위·아래·오른쪽에서 같은 6 간격으로 앉는다.
+  static var height: CGFloat { DesignTokens.Size.inputBar }
+
   private let placeholder: String
   @Binding private var text: String
   private let focus: FocusState<Bool>.Binding?
   private let onSubmit: () -> Void
   private let onBlankSubmit: (() -> Void)?
+  private let leading: Leading
+  private let hasLeading: Bool
 
   init(
     _ placeholder: String = "할 일 추가", text: Binding<String>, focus: FocusState<Bool>.Binding? = nil,
-    onBlankSubmit: (() -> Void)? = nil, onSubmit: @escaping () -> Void
+    onBlankSubmit: (() -> Void)? = nil, onSubmit: @escaping () -> Void, @ViewBuilder leading: () -> Leading
   ) {
     self.placeholder = placeholder
     _text = text
     self.focus = focus
     self.onBlankSubmit = onBlankSubmit
     self.onSubmit = onSubmit
+    self.leading = leading()
+    hasLeading = true
   }
 
   /// 공백뿐인 입력도 비어 있는 것으로 본다. 제목 규칙의 검사가 아니라 빈 입력 무시다.
@@ -28,19 +36,34 @@ struct QuickAddField: View {
   }
 
   var body: some View {
-    HStack(spacing: DesignTokens.Space.xs) {
+    HStack(spacing: 0) {
+      if hasLeading {
+        leading
+        Rectangle()
+          .fill(DesignTokens.Palette.line)
+          .frame(width: 1, height: 20)
+          .accessibilityHidden(true)
+      }
       TextField(placeholder, text: $text, prompt: prompt(placeholder))
         .textFieldStyle(.plain)
-        .font(DesignTokens.Typography.body)
+        .font(.system(.callout))
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
         .submitLabel(.done)
         .onSubmit(submit)
         .modifier(OptionalFocus(focus: focus))
+        .padding(.leading, hasLeading ? DesignTokens.Space.sm : DesignTokens.Space.md)
+        .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hitTarget, alignment: .leading)
+        // 글자 줄 위아래의 빈 자리를 눌러도 포커스가 가도록 뒤에 깐 층에만 탭을 받는다. 입력칸은 앞에 있어 커서 위치를 그대로 받는다.
+        .background {
+          Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { focus?.wrappedValue = true }
+        }
       Button(action: submit) {
         Image(systemName: AppAction.add.symbolName)
           // 36 원 안에 들어가야 하므로 글자 크기 설정을 따르지 않는 고정 크기다.
-          .font(.system(size: 16, weight: .semibold))
+          .font(.system(size: 16, weight: .medium))
           .foregroundStyle(isBlank ? DesignTokens.Palette.textMuted : DesignTokens.Palette.onBrand)
           .frame(width: DesignTokens.Size.controlCompact, height: DesignTokens.Size.controlCompact)
           .background(isBlank ? DesignTokens.Palette.line : DesignTokens.Palette.brand, in: Circle())
@@ -51,11 +74,11 @@ struct QuickAddField: View {
       .disabled(isBlank)
       .accessibilityLabel(AppAction.add.accessibilityLabel)
     }
-    // 오른쪽 끝의 44 터치 영역 안에서 36 원이 위아래 여백과 같은 간격(9)으로 앉게 한다.
-    .padding(.leading, DesignTokens.Space.md)
-    .padding(.trailing, 5)
-    .frame(minHeight: DesignTokens.Size.controlLarge)
-    .background(DesignTokens.Palette.raised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+    // 44 터치 영역 안에서 36 원이 캡슐 가장자리에서 6 떨어져 앉게 한다(4는 터치 영역 여유). 왼쪽 칩도 4 안쪽에서 시작한다.
+    .padding(.leading, hasLeading ? DesignTokens.Space.xxs : 0)
+    .padding(.trailing, 2)
+    .frame(minHeight: Self.height)
+    .background(DesignTokens.Palette.raised, in: Capsule())
   }
 
   private func submit() {
@@ -64,6 +87,22 @@ struct QuickAddField: View {
       return
     }
     onSubmit()
+  }
+}
+
+extension QuickAddField where Leading == EmptyView {
+  /// 왼쪽에 아무것도 없는 캡슐(섹션 안의 입력 줄).
+  init(
+    _ placeholder: String = "할 일 추가", text: Binding<String>, focus: FocusState<Bool>.Binding? = nil,
+    onBlankSubmit: (() -> Void)? = nil, onSubmit: @escaping () -> Void
+  ) {
+    self.placeholder = placeholder
+    _text = text
+    self.focus = focus
+    self.onBlankSubmit = onBlankSubmit
+    self.onSubmit = onSubmit
+    leading = EmptyView()
+    hasLeading = false
   }
 }
 
