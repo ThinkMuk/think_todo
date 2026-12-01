@@ -19,7 +19,7 @@
     @Environment(\.addFocusRequest) private var addFocusRequest
     /// 빠른 메모 시트를 올려 달라는 상태(화면에 실제로 떴는지와는 다르다).
     @State private var showsQuickMemo = false
-    /// 딥링크가 올 때마다 올라가는 값. 시트가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
+    /// 딥링크가 오거나 오늘 화면의 `+`를 누를 때마다 올라가는 값. 시트가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
     @State private var memoFocusToken = 0
     /// 빠른 메모 시트가 화면에 실제로 떠 있는지(시트 내용이 나타나고 사라지는 때를 따른다).
     /// `showsQuickMemo`는 시트가 못 떠도 켜져 있을 수 있어, 알림을 미루는 근거로는 이 값을 쓴다.
