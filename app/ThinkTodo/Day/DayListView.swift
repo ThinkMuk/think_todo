@@ -373,7 +373,7 @@ struct DayListView<Header: View, Footer: View>: View {
 
 /// 섹션 머리글 틀. `.plain` 목록에서는 머리글이 위에 고정되는데 바탕이 투명하면 아래로 지나가는 행의 체크박스·제목과
 /// 스와이프로 드러난 버튼이 글자 뒤로 비쳐 겹친다. 목록 바탕과 같은 색으로 줄 전체를 채워 아래 행을 가린다.
-private struct PinnedSectionHeader<Content: View>: View {
+struct PinnedSectionHeader<Content: View>: View {
   private let content: Content
 
   init(@ViewBuilder content: () -> Content) {

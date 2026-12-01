@@ -14,8 +14,10 @@
     @State private var section: AppSection = .today
     /// 오른쪽 상세 칸에 열린 할 일. 오늘과 달력은 서로 다른 하루 뷰모델이라 id가 서로 통하지 않는다. 섹션을 바꾸면 지운다.
     @State private var selectedTodo: UUID?
-    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 섹션으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 받자마자 끄고(`AddRequest`), 오늘 섹션으로 옮겨 빠른 메모를 연다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 빠른 메모를 열어 달라는 상태. 오늘 화면의 `+`와 딥링크가 켠다. 여는 화면은 아직 없다(후속 Task에서 단다).
+    @State private var showsQuickMemo = false
 
     init(screens: AppScreens) {
       self.screens = screens
@@ -31,8 +33,11 @@
       // 사이드바와 상세 칸의 기본 폭(ideal)도 최솟값으로 두어, 처음 열린 최소 크기 창에서도 네 칸이 들어간다.
       // 설계의 "좁으면 상세부터 접힌다"는 이 최소 크기로 대신한다.
       .frame(minWidth: 1000, minHeight: 600)
-      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
-        if requested { show(.today) }
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, _ in
+        if AddRequest.consume(addFocusRequest) {
+          show(.today)
+          showsQuickMemo = true
+        }
       }
     }
 
@@ -78,7 +83,7 @@
     private var detail: some View {
       switch section {
       case .today:
-        TodayScreen(screens: screens, selection: $selectedTodo)
+        TodayScreen(screens: screens, selection: $selectedTodo, isAddPresented: $showsQuickMemo)
           .todoInspector(model: screens.today, selection: $selectedTodo)
       case .calendar:
         CalendarScreen(screens: screens, selection: $selectedTodo)

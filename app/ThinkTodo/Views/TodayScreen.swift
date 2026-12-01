@@ -7,18 +7,19 @@ struct TodayScreen: View {
   let screens: AppScreens
   /// 맥에서만 준다. 있으면 행을 눌러 `selection`에 id를 넣고(오른쪽 상세 칸), 없으면 행이 상세로 밀려 들어간다.
   private let selection: Binding<UUID?>?
-  /// 딥링크가 켠 "아래 입력창에 포커스" 요청. 맥에서는 오늘 목록의 입력창이 받는다.
-  /// iOS는 `PhoneRoot`가 받아 빠른 메모 시트(`QuickMemoSheet`)를 열므로 목록의 입력창에는 넘기지 않는다(시트의 포커스를 빼앗지 않게).
-  @Environment(\.addFocusRequest) private var addFocusRequest
+  /// 머리의 `+`가 켠다. 켜진 값으로 무엇을 열지(빠른 메모 시트 등)는 쓰는 쪽(루트)이 정한다.
+  private let isAddPresented: Binding<Bool>
 
-  init(screens: AppScreens) {
+  init(screens: AppScreens, isAddPresented: Binding<Bool>) {
     self.screens = screens
     selection = nil
+    self.isAddPresented = isAddPresented
   }
 
-  init(screens: AppScreens, selection: Binding<UUID?>) {
+  init(screens: AppScreens, selection: Binding<UUID?>, isAddPresented: Binding<Bool>) {
     self.screens = screens
     self.selection = selection
+    self.isAddPresented = isAddPresented
   }
 
   var body: some View {
@@ -37,24 +38,8 @@ struct TodayScreen: View {
     .canvasNavigationBar()
   }
 
-  /// 목록의 입력창이 받을 포커스 요청.
-  private var listFocusRequest: Binding<Bool> {
-    #if os(iOS)
-      .constant(false)
-    #else
-      addFocusRequest
-    #endif
-  }
-
-  @ViewBuilder
   private var list: some View {
-    if let selection {
-      DayListView(model: screens.today, selection: selection, footer: { TodaySummarySlot() })
-        .requestingAddFocus(listFocusRequest)
-    } else {
-      DayListView(model: screens.today, footer: { TodaySummarySlot() })
-        .requestingAddFocus(listFocusRequest)
-    }
+    TodayBriefingList(model: screens.today, today: screens.todayDate, selection: selection)
   }
 
   /// `완료/전체` 글꼴. 맥은 글자 크기 기준이 작아(본문 13) 큰 숫자(22)가 제목 "오늘"(26)과 다투므로 한 단계 낮춘 `title`을 쓴다.
@@ -66,30 +51,34 @@ struct TodayScreen: View {
     #endif
   }
 
-  /// 큰 제목 "오늘", 그 아래 "12월 1일 화요일", 오른쪽에 `완료/전체`. 부제목 자리가 iOS 17에는 없어 목록 위에 직접 쌓는다.
+  /// 큰 제목 "오늘", 그 아래 "12월 1일 화요일", 오른쪽에 `완료/전체`와 `+`. 부제목 자리가 iOS 17에는 없어 목록 위에 직접 쌓는다.
+  /// 읽기 묶음(머리글)은 제목·날짜·`완료/전체`까지다. `+`는 따로 눌리는 버튼이라 묶음 밖에 둔다.
   private var header: some View {
     let snapshot = screens.today.snapshot
-    return HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.md) {
-      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-        Text("오늘")
-          .font(DesignTokens.Typography.display)
+    return HStack(alignment: .center, spacing: DesignTokens.Space.md) {
+      HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.md) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          Text("오늘")
+            .font(DesignTokens.Typography.display)
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+          Text(screens.todayDate.koreanText(.dateTime.month().day().weekday(.wide)))
+            .font(DesignTokens.Typography.label)
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
+        }
+        Spacer(minLength: 0)
+        Text("\(snapshot.doneCount)/\(snapshot.totalCount)")
+          .font(countFont)
+          .monospacedDigit()
           .foregroundStyle(DesignTokens.Palette.textPrimary)
-        Text(screens.todayDate.koreanText(.dateTime.month().day().weekday(.wide)))
-          .font(DesignTokens.Typography.label)
-          .foregroundStyle(DesignTokens.Palette.textSecondary)
+          .accessibilityLabel("\(snapshot.totalCount)개 중 \(snapshot.doneCount)개 완료")
       }
-      Spacer(minLength: 0)
-      Text("\(snapshot.doneCount)/\(snapshot.totalCount)")
-        .font(countFont)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Palette.textPrimary)
-        .accessibilityLabel("\(snapshot.totalCount)개 중 \(snapshot.doneCount)개 완료")
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      IconButton(.add) { isAddPresented.wrappedValue = true }
     }
     .padding(.horizontal, DesignTokens.Space.md)
     .padding(.top, DesignTokens.Space.sm)
     .padding(.bottom, DesignTokens.Space.xs)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
   }
 }
 

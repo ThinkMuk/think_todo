@@ -32,7 +32,7 @@
     var body: some View {
       TabView(selection: $tab) {
         NavigationStack(path: $todayPath) {
-          TodayScreen(screens: screens)
+          TodayScreen(screens: screens, isAddPresented: isAddPresented)
             .navigationDestination(for: UUID.self) { id in
               TodoDetailHost(model: screens.today, id: id) { close(id, in: $todayPath) }
             }
@@ -63,9 +63,8 @@
       }
       // 요청을 받자마자 끄고(시트가 못 떠도 켜진 채 남지 않게), 오늘 탭으로 가서(열려 있던 상세는 닫는다) 빠른 메모 시트를 연다.
       // 시트에는 매번 바뀌는 토큰을 넘겨 키보드를 올린다. 이미 열려 있으면 토큰만 바뀌어 시트가 다시 포커스를 받는다.
-      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
-        guard requested else { return }
-        addFocusRequest.wrappedValue = false
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, _ in
+        guard AddRequest.consume(addFocusRequest) else { return }
         tab = .today
         todayPath = []
         memoFocusToken += 1
@@ -78,6 +77,16 @@
           .onAppear { memoOnScreen = true }
           .onDisappear { memoOnScreen = false }
       }
+    }
+
+    /// 오늘 화면의 `+`가 쓰는 바인딩. 켜면 토큰을 올려(이미 열려 있어도 입력이 다시 포커스를 받게) 빠른 메모 시트를 연다.
+    private var isAddPresented: Binding<Bool> {
+      Binding(
+        get: { showsQuickMemo },
+        set: { requested in
+          if requested { memoFocusToken += 1 }
+          showsQuickMemo = requested
+        })
     }
 
     /// 그 할 일의 상세를 스택에서 뺀다. 이미 빠졌으면 아무것도 하지 않는다
