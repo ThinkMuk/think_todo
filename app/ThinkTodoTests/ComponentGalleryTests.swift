@@ -27,6 +27,9 @@ import Testing
     @Test func galleryFlagWithSectionNameMeansThatSection() {
       #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery", "calendar"]) == .section(.calendar))
       #expect(ComponentGallery.requested(in: ["-gallery", "colorsSurfaces"]) == .section(.colorsSurfaces))
+      // 맥 포인터 섹션의 이름은 공백 없는 rawValue다("맥 포인터"는 제목일 뿐이다).
+      #expect(ComponentGallery.requested(in: ["-gallery", "macPointer"]) == .section(.macPointer))
+      #expect(GallerySection.macPointer.title == "맥 포인터")
     }
 
     @Test func everySectionNameIsParsed() {
@@ -68,6 +71,14 @@ import Testing
     let titled = AppAction.allCases.filter(\.showsTitle)
     #expect(titled == [.reorder, .reorderDone, .postponePick])
     #expect(titled.map(\.title) == ["편집", "완료", "미루기"])
+  }
+
+  // MARK: 입력
+
+  /// 가린 입력은 `isSecure`를 줄 때만 켜진다(설정의 키 입력이 평문으로 보이지 않게).
+  @Test func underlineFieldIsPlainUnlessSecure() {
+    #expect(UnderlineField("제목", text: .constant("")).isSecure == false)
+    #expect(UnderlineField("키", text: .constant(""), isSecure: true).isSecure)
   }
 
   // MARK: SF Symbol

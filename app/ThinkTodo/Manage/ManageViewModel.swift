@@ -154,7 +154,7 @@ extension View {
   /// 관리 화면의 오류 알림. 편집 시트 안에서도 떠야 하므로 시트와 목록이 각각 붙인다.
   func manageErrorAlert(_ model: ManageViewModel) -> some View {
     alert(
-      "확인해 주세요",
+      "문제가 생겼어요",
       isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
     ) {
       Button("확인", role: .cancel) {}

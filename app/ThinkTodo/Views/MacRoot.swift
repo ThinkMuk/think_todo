@@ -14,6 +14,8 @@
     @State private var section: AppSection = .today
     /// 오른쪽 상세 칸에 열린 할 일. 오늘과 달력은 서로 다른 하루 뷰모델이라 id가 서로 통하지 않는다. 섹션을 바꾸면 지운다.
     @State private var selectedTodo: UUID?
+    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 섹션으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    @Environment(\.addFocusRequest) private var addFocusRequest
 
     init(screens: AppScreens) {
       self.screens = screens
@@ -25,18 +27,21 @@
       } detail: {
         detail
       }
-      // 창 최소 크기. 달력 320 + 고른 날 목록 280 + 상세 280 = 880, 남는 120이 사이드바 폭이다.
-      // 사이드바와 상세 칸의 기본 폭(ideal)도 이 최솟값으로 두어, 처음 열린 최소 크기 창에서도 네 칸이 들어간다.
+      // 창 최소 크기. 사이드바와 상세 칸(280)을 뺀 나머지를 달력과 고른 날 목록이 반씩 나눈다(두 칸에는 최소 너비가 없다).
+      // 사이드바와 상세 칸의 기본 폭(ideal)도 최솟값으로 두어, 처음 열린 최소 크기 창에서도 네 칸이 들어간다.
       // 설계의 "좁으면 상세부터 접힌다"는 이 최소 크기로 대신한다.
       .frame(minWidth: 1000, minHeight: 600)
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
+        if requested { show(.today) }
+      }
     }
 
     private var sidebar: some View {
       List(selection: sidebarSelection) {
-        Label("오늘", systemImage: "checklist").tag(AppSection.today)
-        Label("달력", systemImage: "calendar").tag(AppSection.calendar)
-        Label("카테고리", systemImage: "folder").tag(AppSection.categories)
-        Label("루틴", systemImage: "repeat").tag(AppSection.routines)
+        sidebarRow("오늘", systemImage: "checklist", section: .today)
+        sidebarRow("달력", systemImage: "calendar", section: .calendar)
+        sidebarRow("카테고리", systemImage: "folder", section: .categories)
+        sidebarRow("루틴", systemImage: "repeat", section: .routines)
       }
       .listStyle(.sidebar)
       .safeAreaInset(edge: .bottom, spacing: 0) { settingsButton }
@@ -48,24 +53,25 @@
       Binding(get: { section }, set: { if let next = $0 { show(next) } })
     }
 
-    /// 사이드바 맨 아래의 설정. 목록 밖에 고정해 두므로 고른 표시는 직접 그린다.
+    /// 사이드바 한 줄. 고른 표시(면·아이콘·글자)는 `SidebarRowLabel`이 그리고, 목록 쪽 행 바탕은 비워 둔다.
+    /// 사이드바 폭이 120이라 시스템이 주는 행 좌우 여백은 줄여, "카테고리"가 잘리지 않게 한다.
+    private func sidebarRow(_ title: String, systemImage: String, section tag: AppSection) -> some View {
+      SidebarRowLabel(title, systemImage: systemImage, isSelected: section == tag)
+        .tag(tag)
+        .listRowInsets(EdgeInsets(top: 0, leading: DesignTokens.Space.xxs, bottom: 0, trailing: DesignTokens.Space.xxs))
+        .listRowBackground(Color.clear)
+    }
+
+    /// 사이드바 맨 아래의 설정. 목록 밖에 고정해 두므로 누르는 동작은 직접 받고, 모양은 다른 줄과 같은 `SidebarRowLabel`이다.
     private var settingsButton: some View {
-      let isSelected = section == .settings
-      return Button {
+      Button {
         show(.settings)
       } label: {
-        Label("설정", systemImage: "gearshape")
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(DesignTokens.Spacing.small)
-          .background(
-            isSelected ? DesignTokens.ringTrack : Color.clear,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Spacing.small)
-          )
-          .contentShape(Rectangle())
+        SidebarRowLabel("설정", systemImage: "gearshape", isSelected: section == .settings)
       }
       .buttonStyle(.plain)
-      .padding(DesignTokens.Spacing.small)
-      .accessibilityAddTraits(isSelected ? .isSelected : [])
+      .padding(.horizontal, DesignTokens.Space.xs)
+      .padding(.vertical, DesignTokens.Space.xxs)
     }
 
     @ViewBuilder
@@ -119,7 +125,7 @@
         TodoDetailView(model: model, todo: todo) { selection = nil }
           .id(todo.id)
       } else {
-        DesignTokens.background
+        DesignTokens.Palette.canvas
           .ignoresSafeArea()
           .onAppear { selection = nil }
       }

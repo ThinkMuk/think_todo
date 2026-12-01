@@ -7,16 +7,22 @@ struct StartupErrorView: View {
 
   var body: some View {
     ContentUnavailableView {
-      Label("저장소를 열 수 없습니다", systemImage: "exclamationmark.triangle")
+      Label("저장소를 열지 못했어요", systemImage: "exclamationmark.triangle")
+        .font(DesignTokens.Typography.title)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
     } description: {
-      VStack(spacing: DesignTokens.Spacing.small) {
+      VStack(spacing: DesignTokens.Space.xs) {
         Text(String(describing: error))
+          .font(DesignTokens.Typography.body)
         if let storePath {
-          Text(storePath).font(.caption).textSelection(.enabled)
+          Text(storePath)
+            .font(DesignTokens.Typography.caption)
+            .textSelection(.enabled)
         }
       }
+      .foregroundStyle(DesignTokens.Palette.textSecondary)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
   }
 }

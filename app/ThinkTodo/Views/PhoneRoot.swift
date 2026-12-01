@@ -6,23 +6,40 @@
   struct PhoneRoot: View {
     let screens: AppScreens
 
+    private enum Tab: Hashable {
+      case today, calendar, manage, settings
+    }
+
+    @State private var tab: Tab = .today
     /// 오늘·달력 스택에 열려 있는 할 일 상세(`UUID`).
     @State private var todayPath: [UUID] = []
     @State private var calendarPath: [UUID] = []
+    /// 딥링크의 "추가 입력에 포커스" 요청(`RootView`가 건다). 켜지면 받자마자 끄고, 오늘 탭으로 옮겨 빠른 메모 시트를 연다.
+    /// 시트가 못 떠도 요청이 켜진 채 남지 않아, 다음 딥링크가 다시 변화로 보인다.
+    @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 빠른 메모 시트를 올려 달라는 상태(화면에 실제로 떴는지와는 다르다).
+    @State private var showsQuickMemo = false
+    /// 딥링크가 올 때마다 올라가는 값. 시트가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
+    @State private var memoFocusToken = 0
+    /// 빠른 메모 시트가 화면에 실제로 떠 있는지(시트 내용이 나타나고 사라지는 때를 따른다).
+    /// `showsQuickMemo`는 시트가 못 떠도 켜져 있을 수 있어, 알림을 미루는 근거로는 이 값을 쓴다.
+    @State private var memoOnScreen = false
 
     init(screens: AppScreens) {
       self.screens = screens
     }
 
     var body: some View {
-      TabView {
+      TabView(selection: $tab) {
         NavigationStack(path: $todayPath) {
           TodayScreen(screens: screens)
             .navigationDestination(for: UUID.self) { id in
               TodoDetailHost(model: screens.today, id: id) { close(id, in: $todayPath) }
             }
         }
+        .canvasBars()
         .tabItem { Label("오늘", systemImage: "checklist") }
+        .tag(Tab.today)
 
         NavigationStack(path: $calendarPath) {
           CalendarScreen(screens: screens)
@@ -30,13 +47,36 @@
               TodoDetailHost(model: screens.picked, id: id) { close(id, in: $calendarPath) }
             }
         }
+        .canvasBars()
         .tabItem { Label("달력", systemImage: "calendar") }
+        .tag(Tab.calendar)
 
         NavigationStack { ManageScreen(manage: screens.manage) }
+          .canvasBars()
           .tabItem { Label("관리", systemImage: "folder") }
+          .tag(Tab.manage)
 
         NavigationStack { SettingsView(model: screens.settings) }
+          .canvasBars()
           .tabItem { Label("설정", systemImage: "gearshape") }
+          .tag(Tab.settings)
+      }
+      // 요청을 받자마자 끄고(시트가 못 떠도 켜진 채 남지 않게), 오늘 탭으로 가서(열려 있던 상세는 닫는다) 빠른 메모 시트를 연다.
+      // 시트에는 매번 바뀌는 토큰을 넘겨 키보드를 올린다. 이미 열려 있으면 토큰만 바뀌어 시트가 다시 포커스를 받는다.
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
+        guard requested else { return }
+        addFocusRequest.wrappedValue = false
+        tab = .today
+        todayPath = []
+        memoFocusToken += 1
+        showsQuickMemo = true
+      }
+      // 시트가 떠 있는 동안 오늘 목록의 오류 알림을 미룬다(시트가 저장 실패를 직접 알린다).
+      .environment(\.defersErrorAlert, memoOnScreen)
+      .sheet(isPresented: $showsQuickMemo) {
+        QuickMemoSheet(model: screens.today, focusToken: memoFocusToken)
+          .onAppear { memoOnScreen = true }
+          .onDisappear { memoOnScreen = false }
       }
     }
 
@@ -45,6 +85,16 @@
     private func close(_ id: UUID, in path: Binding<[UUID]>) {
       guard let index = path.wrappedValue.lastIndex(of: id) else { return }
       path.wrappedValue.remove(at: index)
+    }
+  }
+
+  extension View {
+    /// 내비게이션 막대와 탭 막대를 늘 canvas 색으로 채운다. 스크롤하면 시스템이 막대를 반투명 회색으로 바꾸는 것을 막는다.
+    fileprivate func canvasBars() -> some View {
+      toolbarBackground(DesignTokens.Palette.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(DesignTokens.Palette.canvas, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
     }
   }
 
@@ -58,7 +108,7 @@
       if let todo = model.todo(id: id) {
         TodoDetailView(model: model, todo: todo, onClose: onClose)
       } else {
-        DesignTokens.background
+        DesignTokens.Palette.canvas
           .ignoresSafeArea()
           .onAppear(perform: onClose)
       }

@@ -4,7 +4,8 @@ import ThinkTodoPersistence
 import WidgetKit
 import os
 
-/// 오늘 할 일만 보이는 위젯. 소형과 중형은 같은 줄 수(`maxLines`)를 쓰고 중형은 제목이 더 길게 보인다.
+/// 오늘 할 일 위젯. 홈 화면(소형: 링, 중형: 두 줄 체크와 메모 줄)과 잠금화면(원형: 링, 직사각형: 두 줄과 메모 바로가기)을 한 `kind`로 낸다.
+/// 앱의 `reloadAllTimelines()`와 체크 인텐트의 `reloadTimelines(ofKind:)`가 이 `kind`만 알면 모든 크기가 함께 새로 그려진다.
 struct TodayWidget: Widget {
   /// `Widget`은 메인 액터에 묶여 있어, 인텐트(`ToggleTodoIntent`)가 이 값을 읽을 수 있게 `nonisolated`로 둔다.
   nonisolated static let kind = "TodayWidget"
@@ -14,8 +15,10 @@ struct TodayWidget: Widget {
       TodayWidgetView(entry: entry)
     }
     .configurationDisplayName("오늘 할 일")
-    .description("오늘 할 일을 보고 체크합니다.")
-    .supportedFamilies([.systemSmall, .systemMedium])
+    .description("오늘 남은 할 일을 링으로 보고, 중형에서는 두 줄을 바로 체크하고 메모를 남깁니다. 잠금화면에서는 메모로 바로 갑니다.")
+    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    // 기본 여백을 끈다. 홈 화면 크기는 안쪽 여백 16을 화면(`TodayWidgetView`)이 직접 주고, 잠금화면 크기도 거기서 가장자리를 정한다.
+    .contentMarginsDisabled()
   }
 }
 
@@ -24,7 +27,7 @@ struct TodayWidget: Widget {
 /// 위젯 프로세스(타임라인 공급자와 인텐트)가 저장소를 여는 곳. 열 때마다 새로 연다(캐시하지 않는다).
 ///
 /// 앱 그룹 컨테이너를 못 얻으면 `SharedStoreLocation.url`처럼 대체 경로로 빠지지 않고 던진다.
-/// 대체 경로는 앱의 Application Support인데 위젯은 그 폴더를 볼 수 없어서, 빈 저장소를 열어 "오늘 할 일 없음"으로 보이게 되기 때문이다.
+/// 대체 경로는 앱의 Application Support인데 위젯은 그 폴더를 볼 수 없어서, 빈 저장소를 열어 "오늘 할 일이 없어요"로 보이게 되기 때문이다.
 enum WidgetStore {
   enum OpenError: Error {
     case noAppGroupContainer
@@ -55,9 +58,9 @@ extension TodayEntry: TimelineEntry {
     TodayEntry(
       date: date,
       content: .todos([
-        Row(id: UUID(), title: "할 일 예시", isDone: false),
-        Row(id: UUID(), title: "할 일 예시", isDone: false),
-        Row(id: UUID(), title: "끝낸 할 일 예시", isDone: true),
+        Row(id: UUID(), title: "할 일 예시", isDone: false, colorHex: "#56CCF2"),
+        Row(id: UUID(), title: "할 일 예시", isDone: false, colorHex: nil),
+        Row(id: UUID(), title: "끝낸 할 일 예시", isDone: true, colorHex: "#6FCF97"),
       ]))
   }
 
@@ -113,66 +116,3 @@ struct TodayProvider: TimelineProvider {
   }
 }
 
-// MARK: - 화면
-
-struct TodayWidgetView: View {
-  /// 소형과 중형이 같은 높이라 같은 줄 수다. "외 n개" 줄도 한 줄로 센다.
-  static let maxLines = 4
-
-  let entry: TodayEntry
-
-  var body: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .environment(\.colorScheme, DesignTokens.colorScheme)
-      .containerBackground(DesignTokens.background, for: .widget)
-  }
-
-  @ViewBuilder private var content: some View {
-    switch entry.content {
-    case .storeUnavailable:
-      message("저장소를 열 수 없습니다")
-    case .todos(let rows) where rows.isEmpty:
-      message("오늘 할 일 없음")
-    case .todos(let rows):
-      let layout = TodayLayout(rows: rows, capacity: Self.maxLines)
-      VStack(alignment: .leading, spacing: 4) {
-        ForEach(layout.visible) { row in
-          TodayRowView(row: row)
-        }
-        if layout.hiddenCount > 0 {
-          Text("외 \(layout.hiddenCount)개")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-      }
-    }
-  }
-
-  private func message(_ text: String) -> some View {
-    Text(text)
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-  }
-}
-
-private struct TodayRowView: View {
-  let row: TodayEntry.Row
-
-  var body: some View {
-    HStack(spacing: 6) {
-      Button(intent: ToggleTodoIntent(todoID: row.id, isDone: !row.isDone)) {
-        Image(systemName: row.isDone ? "checkmark.circle.fill" : "circle")
-          .font(.title3)
-          .foregroundStyle(row.isDone ? DesignTokens.done : DesignTokens.accent)
-      }
-      .buttonStyle(.plain)
-      Text(row.title)
-        .font(.subheadline)
-        .lineLimit(1)
-        .strikethrough(row.isDone)
-        .foregroundStyle(row.isDone ? .secondary : .primary)
-    }
-  }
-}

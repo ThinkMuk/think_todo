@@ -25,49 +25,31 @@ struct RoutineEditView: View {
   private var isNew: Bool { !model.routines.contains { $0.id == draft.id } }
 
   var body: some View {
-    Form {
-      Section("제목") {
-        TextField("제목", text: $draft.title)
-      }
-      Section("메모") {
-        TextField("메모", text: $memo, axis: .vertical)
-          .lineLimit(1...4)
-      }
-      Section("카테고리") {
-        Picker("카테고리", selection: categorySelection) {
-          Text("미분류").tag(UUID?.none)
-          ForEach(model.categories) { category in
-            Text(category.name).tag(UUID?.some(category.id))
-          }
+    ScrollView {
+      SurfaceCard {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+          UnderlineField("제목", text: $draft.title)
+          MemoField(text: $memo)
+          CategoryPickerRow(categories: model.categories, selection: categorySelection)
+          Hairline()
+          weekdayChoices
+          Hairline()
+          DatePicker("시작일", selection: startDate, displayedComponents: .date)
+            .environment(\.locale, Locale(identifier: "ko_KR"))
+            .tint(DesignTokens.Palette.brandBright)
+            .formRowStyle()
+          Hairline()
+          Toggle("켜기", isOn: $draft.isActive)
+            .tint(DesignTokens.Palette.brand)
+            .formToggleStyle()
         }
       }
-      Section("요일") {
-        HStack(spacing: DesignTokens.Spacing.small) {
-          ForEach(Array(RoutineListView.weekdayNames.enumerated()), id: \.offset) { index, name in
-            let weekday = index + 1
-            let isOn = draft.weekdays.contains(weekday)
-            Button { toggle(weekday) } label: {
-              Text(name)
-                .frame(maxWidth: .infinity, minHeight: 32)
-                .background(isOn ? DesignTokens.accent : Color.clear, in: Capsule())
-                .foregroundStyle(isOn ? DesignTokens.background : Color.primary)
-                .overlay { Capsule().stroke(Color.secondary.opacity(0.4), lineWidth: isOn ? 0 : 1) }
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("\(name)요일")
-            .accessibilityAddTraits(isOn ? .isSelected : [])
-          }
-        }
-      }
-      Section {
-        DatePicker("시작일", selection: startDate, displayedComponents: .date)
-          .environment(\.locale, Locale(identifier: "ko_KR"))
-        Toggle("켜기", isOn: $draft.isActive)
-      }
+      .padding(DesignTokens.Space.md)
     }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    #if os(iOS)
+      .scrollDismissesKeyboard(.interactively)
+    #endif
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle(isNew ? "새 루틴" : "루틴")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -75,6 +57,7 @@ struct RoutineEditView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
         Button("취소") { dismiss() }
+          .toolbarTextButton(.regular)
       }
       ToolbarItem(placement: .confirmationAction) {
         Button("저장") {
@@ -82,10 +65,43 @@ struct RoutineEditView: View {
           next.memo = memo
           Task { if await model.save(routine: next, editing: existedWhenOpened ? original : nil) { dismiss() } }
         }
+        .toolbarTextButton(.primary)
       }
     }
     .task { await model.load() }
     .manageErrorAlert(model)
+    #if os(macOS)
+      // 포인터 밀도(칸 30)라 내용이 낮아졌다. 폭은 그대로 두고 최소 높이만 줄인다(넘치면 스크롤).
+      .frame(minWidth: 440, minHeight: 440)
+    #endif
+  }
+
+  /// 월~일 일곱 캡슐. 칸마다 `hitTarget`(터치 44, 맥 30) 영역에 `controlCompact`(터치 36, 맥 26) 캡슐을 2 안쪽으로 놓고 칸 사이 간격은 0이다
+  /// (SE의 카드 안쪽 폭 311에 7칸 x 44가 들어가려면 간격이 없어야 한다). 켠 요일은 brand 면, 끈 요일은 raised 면.
+  private var weekdayChoices: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      FormCaption("요일")
+        .padding(.top, DesignTokens.Space.xs)
+      HStack(spacing: 0) {
+        ForEach(Array(RoutineListView.weekdayNames.enumerated()), id: \.offset) { index, name in
+          let weekday = index + 1
+          let isOn = draft.weekdays.contains(weekday)
+          Button { toggle(weekday) } label: {
+            Text(name)
+              .font(DesignTokens.Typography.label)
+              .foregroundStyle(isOn ? DesignTokens.Palette.onBrand : DesignTokens.Palette.textSecondary)
+              .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.controlCompact)
+              .background(isOn ? DesignTokens.Palette.brand : DesignTokens.Palette.raised, in: Capsule())
+              .padding(2)
+              .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hitTarget)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("\(name)요일")
+          .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+      }
+    }
   }
 
   /// 저장된 카테고리가 목록에 없으면(삭제됨 등) 미분류로 보이되, 사용자가 바꾸기 전에는 저장된 값을 건드리지 않는다.

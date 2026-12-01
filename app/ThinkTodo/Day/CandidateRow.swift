@@ -1,22 +1,30 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 오늘 할 루틴 후보 한 줄. "한다"는 그 날의 할 일로 만들고, "건너뛴다"는 그 날에만 하지 않는다.
+/// 오늘 아직 받아들이지 않은 루틴 후보 한 줄. 제목과, 오른쪽에 오늘은 쉬기·오늘 할 일에 추가 아이콘 버튼.
+/// 모양은 `ComponentGallery`의 루틴 후보 행과 같다.
 struct CandidateRow: View {
   let routine: Routine
   let onAccept: () -> Void
   let onSkip: () -> Void
 
   var body: some View {
-    HStack(spacing: DesignTokens.Spacing.small) {
+    ListRowFrame {
+      Image(systemName: "repeat")
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textMuted)
+        .frame(width: DesignTokens.Size.hitTarget)
+        .accessibilityHidden(true)
+    } content: {
       Text(routine.title)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      Button("한다", action: onAccept)
-        .foregroundStyle(DesignTokens.accent)
-      Button("건너뛴다", action: onSkip)
-        .foregroundStyle(Color.secondary)
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .lineLimit(2)
+    } trailing: {
+      HStack(spacing: DesignTokens.Space.xxs) {
+        IconButton(.routineSkip, perform: onSkip)
+        IconButton(.routineAdd, tone: .brand, perform: onAccept)
+      }
     }
-    // 목록 행 전체가 눌리지 않고 두 버튼만 눌리게 한다.
-    .buttonStyle(.borderless)
   }
 }

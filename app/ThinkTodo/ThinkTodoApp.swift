@@ -20,7 +20,7 @@ struct ThinkTodoApp: App {
         onDataChanged: {
           Task { await notifications.refresh() }
           #if os(iOS)
-            if environment.mode != .test { WidgetCenter.shared.reloadAllTimelines() }
+            if environment.mode != .test, environment.mode != .isolated { WidgetCenter.shared.reloadAllTimelines() }
           #endif
         })
       return (environment, scheduler)
@@ -43,12 +43,16 @@ struct ThinkTodoApp: App {
         RootView(environment: services.environment, scheduler: services.scheduler)
           .environment(services.environment)
           .refreshesMorningNotifications(services.environment.notifications)
+        #if DEBUG
+          // 실행 인자 `-seedDemo`이고 저장소가 비었으면 스크린샷용 데모 데이터를 넣은 뒤에 화면을 만든다.
+          .seedsDemoDataOnRequest(services.environment)
+        #endif
       case .failure(let error):
         StartupErrorView(error: error, storePath: SharedStoreLocation.url.path)
       }
     }
     .preferredColorScheme(DesignTokens.colorScheme)
-    .tint(DesignTokens.accent)
+    .tint(DesignTokens.Palette.navTint)
     #if DEBUG
       // 실행 인자 `-gallery [섹션]`이면 앱 대신 디자인 갤러리를 띄운다.
       .launchesGalleryOnRequest()

@@ -45,6 +45,11 @@ targets:
         # 로컬 개발 서버(http://127.0.0.1:8080, 평문 HTTP)에 붙기 위한 설정이다.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # `thinktodo://add`로 앱을 연다(잠금화면 위젯, 바로가기). 주소 규칙은 `AppDeepLink`가 정한다(scheme 이름을 같이 바꾼다).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.thinkmuk.thinktodo
+            CFBundleURLSchemes:
+              - thinktodo
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo
@@ -95,7 +100,7 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoTests
-      # 위젯의 순수 계산(보일 줄, "외 n개", 다음 자정)을 테스트하려고 이 파일 하나만 함께 컴파일한다(WidgetKit을 쓰지 않는 파일이다).
+      # 위젯의 순수 계산(남은 개수, 보일 줄, 다음 자정)을 테스트하려고 이 파일 하나만 함께 컴파일한다(WidgetKit을 쓰지 않는 파일이다).
       - path: ThinkTodoWidget/TodayEntry.swift
     dependencies:
       - target: ThinkTodo

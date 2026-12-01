@@ -1,31 +1,29 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 월 달력: 할 일이 있는 날은 숫자 둘레에 진행 링을 그린다. 날짜를 누르면 `onSelect`로 알리기만 한다(화면은 닫히지 않는다).
+/// 월 달력: 날짜마다 `CalendarDayCell`(진행 링 + 날짜 + 아래 `완료/전체`)을 그린다. 날짜를 누르면 `onSelect`로 알리기만 한다(화면은 닫히지 않는다).
 /// 높이는 내용만큼이다. 읽기는 `AppScreens`가 하므로 이 뷰는 읽지 않는다.
+/// 오류 알림은 이 뷰가 아니라 쓰는 쪽(`CalendarScreen`)이 띄운다(iOS에서는 목록 행 안이라 스크롤로 사라지면 알림이 안 뜰 수 있다).
 struct MonthView: View {
   @Bindable var model: MonthViewModel
-  /// 고른 날. 숫자 뒤에 옅은 원을 깐다.
+  /// 고른 날. 칸에 선택 면을 깐다.
   let selected: CalendarDate
-  /// 오늘. 숫자를 굵은 포인트 색으로 그린다.
+  /// 오늘. 숫자를 포인트 색(highlight)으로 그린다.
   let today: CalendarDate
   let onSelect: (CalendarDate) -> Void
 
   private static let weekdayNames = ["일", "월", "화", "수", "목", "금", "토"]
-  /// 작은 화면(667pt)의 6주 달에서도 달력 아래 목록이 3줄 이상 보이도록 칸을 이 높이로 붙여 둔다(줄 간격 없음).
-  private static let cellHeight: CGFloat = 40
-  /// 날짜 숫자와 링을 담는 정사각형 한 변.
-  private static let ringSize: CGFloat = 36
+  private static let cellVariant = CalendarDayCell.Variant.ratioBelow
   private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
   var body: some View {
-    VStack(spacing: 4) {
+    VStack(spacing: DesignTokens.Space.xxs) {
       header
       LazyVGrid(columns: columns, spacing: 0) {
         ForEach(Self.weekdayNames, id: \.self) { name in
           Text(name)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(DesignTokens.Typography.micro)
+            .foregroundStyle(DesignTokens.Palette.textMuted)
             .frame(maxWidth: .infinity)
         }
       }
@@ -34,66 +32,59 @@ struct MonthView: View {
           if let date {
             dayCell(date)
           } else {
-            Color.clear.frame(height: Self.cellHeight)
+            Color.clear.frame(height: Self.cellVariant.preferredHeight)
           }
         }
       }
     }
-    .padding(.horizontal, DesignTokens.Spacing.small)
+    .padding(.horizontal, DesignTokens.Space.xs)
     .frame(maxWidth: .infinity)
-    .alert(
-      "확인해 주세요",
-      isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
-    ) {
-      Button("확인", role: .cancel) {}
-    } message: {
-      Text(model.errorMessage ?? "")
-    }
   }
 
   private var header: some View {
-    HStack {
-      Button { Task { await model.moveMonth(by: -1) } } label: { Image(systemName: "chevron.left") }
-        .accessibilityLabel("이전 달")
-      Spacer()
+    HStack(spacing: 0) {
+      IconButton(systemName: "chevron.left", accessibilityLabel: "이전 달") {
+        Task { await model.moveMonth(by: -1) }
+      }
+      Spacer(minLength: 0)
       Button { Task { await model.goToThisMonth() } } label: {
-        Text("\(String(model.year))년 \(model.month)월").font(.headline)
+        Text("\(String(model.year))년 \(model.month)월")
+          .font(DesignTokens.Typography.heading)
+          .foregroundStyle(DesignTokens.Palette.textPrimary)
+          .frame(minHeight: DesignTokens.Size.hitTarget)
+          .padding(.horizontal, DesignTokens.Space.sm)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("이번 달로")
-      Spacer()
-      Button { Task { await model.moveMonth(by: 1) } } label: { Image(systemName: "chevron.right") }
-        .accessibilityLabel("다음 달")
+      Spacer(minLength: 0)
+      IconButton(systemName: "chevron.right", accessibilityLabel: "다음 달") {
+        Task { await model.moveMonth(by: 1) }
+      }
     }
-    .padding(.horizontal, DesignTokens.Spacing.medium)
-    .padding(.vertical, 4)
   }
 
   private func dayCell(_ date: CalendarDate) -> some View {
     let progress = model.progress(on: date)
-    let isToday = date == today
+    let isSelected = date == selected
     return Button {
       onSelect(date)
     } label: {
-      ZStack {
-        if date == selected {
-          // 링 안쪽에 맞춰 깔아 링의 트랙과 겹쳐 진해지지 않게 한다.
-          Circle().fill(DesignTokens.ringTrack).padding(3)
-        }
-        if let progress {
-          ProgressRing(progress: progress)
-        }
-        Text("\(date.day)")
-          .font(.body)
-          .foregroundStyle(isToday ? DesignTokens.accent : Color.primary)
-          .fontWeight(isToday ? .bold : .regular)
-      }
-      .frame(width: Self.ringSize, height: Self.ringSize)
-      .frame(maxWidth: .infinity, minHeight: Self.cellHeight)
+      CalendarDayCell(
+        day: date.day, progress: progress, variant: Self.cellVariant, isToday: date == today,
+        isSelected: isSelected
+      )
+      .frame(height: Self.cellVariant.preferredHeight)
       .contentShape(Rectangle())
+      // 맥: 고르지 않은 날에 포인터가 올라오면 선택 면(안쪽 2)과 같은 자리에 옅은 면이 뜬다.
+      .hoverHighlight(isEnabled: !isSelected, horizontal: 2, vertical: 2)
     }
     .buttonStyle(.plain)
+    // 칸 안의 `CalendarDayCell`도 접근성 요소를 하나로 묶지만, 바깥 버튼이 `.ignore`로 다시 묶어 이 레이블과 특성만 읽힌다.
+    // `.ignore` 뒤에는 버튼 특성이 빠질 수 있어 명시한다.
+    .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText(date, progress))
+    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
   }
 
   private func accessibilityText(_ date: CalendarDate, _ progress: DayProgress?) -> String {
