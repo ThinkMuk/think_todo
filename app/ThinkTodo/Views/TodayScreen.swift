@@ -65,6 +65,7 @@ struct TodayScreen: View {
     .padding(.top, DesignTokens.Space.sm)
     .padding(.bottom, DesignTokens.Space.xs)
     .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 }
 

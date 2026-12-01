@@ -126,18 +126,19 @@ struct DayListView<Header: View, Footer: View>: View {
               Button {
                 Task { await model.postpone(todo.id, to: todo.date.adding(days: 1)) }
               } label: {
-                Image(systemName: AppAction.postponeTomorrow.symbolName)
+                // 스와이프 버튼은 아이콘만 그린다. 이름은 `Label`의 제목이 접근성 이름이 된다.
+                Label(AppAction.postponeTomorrow.accessibilityLabel, systemImage: AppAction.postponeTomorrow.symbolName)
+                  .labelStyle(.iconOnly)
               }
-              .accessibilityLabel(AppAction.postponeTomorrow.accessibilityLabel)
               .tint(DesignTokens.Palette.brand)
             }
             .swipeActions(edge: .trailing) {
               Button(role: .destructive) {
                 Task { await model.delete(todo.id) }
               } label: {
-                Image(systemName: AppAction.delete.symbolName)
+                Label(AppAction.delete.accessibilityLabel, systemImage: AppAction.delete.symbolName)
+                  .labelStyle(.iconOnly)
               }
-              .accessibilityLabel(AppAction.delete.accessibilityLabel)
               // 스와이프 버튼의 아이콘은 시스템이 흰색으로 그려 색을 못 바꾼다. 밝은 danger 바탕에는 대비가 3:1 아래라
               // 디자인의 삭제 버튼 바탕(dangerSoft)을 쓴다.
               .tint(DesignTokens.Palette.dangerSoft)
@@ -226,7 +227,10 @@ struct DayListView<Header: View, Footer: View>: View {
     }
     if selection == nil {
       // 보이는 글자 오른쪽의 기본 화살표(›)가 디자인과 맞지 않아 투명한 링크를 행 뒤에 깐다. 행 전체를 누르면 상세로 간다.
-      content.background { NavigationLink(value: todo.id) { EmptyView() }.opacity(0) }
+      // 눌러서 상세가 열린다는 것을 알리려고 행에 버튼 특성을 더한다(체크 토글은 따로 남는다).
+      content
+        .accessibilityAddTraits(.isButton)
+        .background { NavigationLink(value: todo.id) { EmptyView() }.opacity(0) }
     } else {
       content.tag(todo.id)
     }

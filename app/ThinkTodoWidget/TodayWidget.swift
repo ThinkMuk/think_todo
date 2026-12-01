@@ -4,7 +4,7 @@ import ThinkTodoPersistence
 import WidgetKit
 import os
 
-/// 오늘 할 일만 보이는 위젯. 소형과 중형은 같은 줄 수(`maxLines`)를 쓰고 중형은 제목이 더 길게 보인다.
+/// 오늘 할 일만 보이는 위젯. 머리글이 있어 소형은 3줄, 중형은 4줄(`maxLines(for:)`)이고 중형은 제목이 더 길게 보인다.
 struct TodayWidget: Widget {
   /// `Widget`은 메인 액터에 묶여 있어, 인텐트(`ToggleTodoIntent`)가 이 값을 읽을 수 있게 `nonisolated`로 둔다.
   nonisolated static let kind = "TodayWidget"
@@ -116,8 +116,12 @@ struct TodayProvider: TimelineProvider {
 // MARK: - 화면
 
 struct TodayWidgetView: View {
-  /// 소형과 중형이 같은 높이라 같은 줄 수다. "외 n개" 줄도 한 줄로 센다(머리글은 따로 센다).
-  static let maxLines = 4
+  /// 머리글 아래에 그릴 수 있는 줄 수. 소형은 머리글과 함께 4줄이 넘쳐 3줄이다. "외 n개" 줄도 한 줄로 센다(머리글은 따로 센다).
+  static func maxLines(for family: WidgetFamily) -> Int {
+    family == .systemSmall ? 3 : 4
+  }
+
+  @Environment(\.widgetFamily) private var family
 
   let entry: TodayEntry
 
@@ -135,7 +139,7 @@ struct TodayWidgetView: View {
     case .todos(let rows) where rows.isEmpty:
       message("오늘 할 일이 없어요")
     case .todos(let rows):
-      let layout = TodayLayout(rows: rows, capacity: Self.maxLines)
+      let layout = TodayLayout(rows: rows, capacity: Self.maxLines(for: family))
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
         header(done: rows.filter(\.isDone).count, total: rows.count)
         ForEach(layout.visible) { row in

@@ -15,11 +15,13 @@
     }
 
     /// 서버 주소가 저장돼 있으면 true. `AppEnvironment`가 시작할 때 서버 주소로 받아들이는 값과 같은 기준이다
-    /// (키가 없거나 URL로 읽히지 않는 빈 문자열이면 서버가 없는 것).
+    /// (키가 없거나, URL로 읽히지 않거나, http·https와 호스트가 없는 값이면 서버가 없는 것).
     @MainActor
     static func isServerConfigured(defaults: UserDefaults) -> Bool {
-      guard let saved = defaults.string(forKey: AppEnvironment.serverURLKey) else { return false }
-      return URL(string: saved) != nil
+      guard let saved = defaults.string(forKey: AppEnvironment.serverURLKey), let url = URL(string: saved) else {
+        return false
+      }
+      return AppEnvironment.origin(of: url) != nil
     }
 
     /// 요청이 있고 서버 주소가 없고 카테고리·할 일·루틴이 하나도 없을 때만 true. 삭제 표시가 된 레코드도 있는 것으로 센다.

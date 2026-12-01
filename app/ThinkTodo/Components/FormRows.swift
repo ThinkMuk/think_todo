@@ -82,6 +82,8 @@ struct CategoryPickerRow: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("카테고리")
       .accessibilityValue(chosenName)
+      // `.ignore`로 묶으면 `Menu`의 버튼 특성이 빠질 수 있어 명시한다.
+      .accessibilityAddTraits(.isButton)
     #else
       FormRow("카테고리") {
         HStack(spacing: DesignTokens.Space.xs) {

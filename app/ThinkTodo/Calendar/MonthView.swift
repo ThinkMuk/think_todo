@@ -3,6 +3,7 @@ import ThinkTodoCore
 
 /// 월 달력: 날짜마다 `CalendarDayCell`(진행 링 + 날짜 + 아래 `완료/전체`)을 그린다. 날짜를 누르면 `onSelect`로 알리기만 한다(화면은 닫히지 않는다).
 /// 높이는 내용만큼이다. 읽기는 `AppScreens`가 하므로 이 뷰는 읽지 않는다.
+/// 오류 알림은 이 뷰가 아니라 쓰는 쪽(`CalendarScreen`)이 띄운다(iOS에서는 목록 행 안이라 스크롤로 사라지면 알림이 안 뜰 수 있다).
 struct MonthView: View {
   @Bindable var model: MonthViewModel
   /// 고른 날. 칸에 선택 면을 깐다.
@@ -38,14 +39,6 @@ struct MonthView: View {
     }
     .padding(.horizontal, DesignTokens.Space.xs)
     .frame(maxWidth: .infinity)
-    .alert(
-      "문제가 생겼어요",
-      isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
-    ) {
-      Button("확인", role: .cancel) {}
-    } message: {
-      Text(model.errorMessage ?? "")
-    }
   }
 
   private var header: some View {
@@ -85,9 +78,11 @@ struct MonthView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // 칸 안의 `CalendarDayCell`도 접근성 요소를 하나로 묶지만, 바깥 버튼이 `.ignore`로 다시 묶어 이 레이블과 특성만 읽힌다.
+    // `.ignore` 뒤에는 버튼 특성이 빠질 수 있어 명시한다.
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText(date, progress))
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
+    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
   }
 
   private func accessibilityText(_ date: CalendarDate, _ progress: DayProgress?) -> String {

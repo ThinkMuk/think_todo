@@ -93,6 +93,9 @@
       #expect(!DemoSeed.isServerConfigured(defaults: defaults))
       defaults.set("", forKey: AppEnvironment.serverURLKey)
       #expect(!DemoSeed.isServerConfigured(defaults: defaults))
+      // 앱은 http·https와 호스트가 없는 값을 서버 주소로 받아들이지 않는다.
+      defaults.set("todo.example.com", forKey: AppEnvironment.serverURLKey)
+      #expect(!DemoSeed.isServerConfigured(defaults: defaults))
       defaults.set("https://todo.example.com", forKey: AppEnvironment.serverURLKey)
       #expect(DemoSeed.isServerConfigured(defaults: defaults))
       defaults.removeObject(forKey: AppEnvironment.serverURLKey)

@@ -27,6 +27,16 @@ struct CalendarScreen: View {
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
+      // 월 달력의 읽기 오류. 달력이 목록 행 안에 있어 스크롤로 사라져도 뜨도록 목록 바깥(iOS·맥 공통)에서 띄운다.
+      .alert(
+        "문제가 생겼어요",
+        isPresented: Binding(
+          get: { screens.month.errorMessage != nil }, set: { if !$0 { screens.month.dismissError() } })
+      ) {
+        Button("확인", role: .cancel) {}
+      } message: {
+        Text(screens.month.errorMessage ?? "")
+      }
   }
 
   @ViewBuilder
