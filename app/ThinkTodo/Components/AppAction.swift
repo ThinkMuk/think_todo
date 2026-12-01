@@ -38,10 +38,18 @@ enum AppAction: CaseIterable {
     case .routineAdd: "추가"
     case .routineSkip: "오늘은 쉬기"
     case .postponeTomorrow: "내일로"
-    case .postponePick: "다른 날로"
+    case .postponePick: "미루기"
     case .delete: "삭제"
     case .add: "추가"
     case .close: "닫기"
+    }
+  }
+
+  /// 버튼에 글자를 함께 보이는 동작인가. 아니면 아이콘만 보이고 `accessibilityLabel`로 읽는다.
+  var showsTitle: Bool {
+    switch self {
+    case .reorder, .reorderDone, .postponePick: true
+    case .routineAdd, .routineSkip, .postponeTomorrow, .delete, .add, .close: false
     }
   }
 
@@ -52,7 +60,7 @@ enum AppAction: CaseIterable {
     case .routineAdd: "오늘 할 일에 추가"
     case .routineSkip: "오늘은 쉬기"
     case .postponeTomorrow: "내일로 미루기"
-    case .postponePick: "다른 날로 미루기"
+    case .postponePick: "날짜 골라 미루기"
     case .delete: "삭제"
     case .add: "할 일 추가"
     case .close: "닫기"

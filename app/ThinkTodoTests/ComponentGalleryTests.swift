@@ -63,6 +63,13 @@ import Testing
     #expect(!action.accessibilityLabel.isEmpty)
   }
 
+  /// 글자를 보이는 동작은 편집·완료·미루기뿐이다. 나머지는 아이콘만 보인다.
+  @Test func onlyThreeActionsShowTitle() {
+    let titled = AppAction.allCases.filter(\.showsTitle)
+    #expect(titled == [.reorder, .reorderDone, .postponePick])
+    #expect(titled.map(\.title) == ["편집", "완료", "미루기"])
+  }
+
   // MARK: SF Symbol
 
   /// 이 플랫폼에 그 이름의 심벌이 있는가. 이름 오타로 빈 아이콘이 나오는 것을 막는다.

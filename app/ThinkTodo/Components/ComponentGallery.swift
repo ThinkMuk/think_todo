@@ -667,10 +667,8 @@ private struct RowsMoreSection: View {
         .lineLimit(2)
     } trailing: {
       HStack(spacing: DesignTokens.Space.xxs) {
-        Button(AppAction.routineSkip.title) {}
-          .buttonStyle(.app(.plain, size: .compact))
-        Button(AppAction.routineAdd.title) {}
-          .buttonStyle(.app(.secondary, size: .compact))
+        IconButton(.routineSkip) {}
+        IconButton(.routineAdd, tone: .brand) {}
       }
     }
   }
@@ -854,9 +852,10 @@ private struct ActionsSection: View {
       ForEach(AppAction.allCases, id: \.self) { action in
         HStack(spacing: DesignTokens.Space.sm) {
           IconButton(action) {}
-          Text(action.title)
+          Text(action.showsTitle ? action.title : "아이콘만")
             .font(DesignTokens.Typography.label)
-            .foregroundStyle(DesignTokens.Palette.textPrimary)
+            .foregroundStyle(
+              action.showsTitle ? DesignTokens.Palette.textPrimary : DesignTokens.Palette.textMuted)
             .frame(width: 92, alignment: .leading)
           VStack(alignment: .leading, spacing: 0) {
             Text(action.accessibilityLabel)
