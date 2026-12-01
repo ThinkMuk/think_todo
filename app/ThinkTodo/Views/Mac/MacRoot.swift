@@ -23,6 +23,8 @@
     @State private var inputFocusToken = 0
     /// "빠른 메모 열기" 요청(`RootView`가 건다. 딥링크와 앱 메뉴의 ⌘N이 켠다). 켜지면 받자마자 끄고(`AddRequest`), 보드로 돌아와 빠른 메모를 연다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 앱이 다시 앞으로 올 때(`.active`) 오늘 목록의 제자리 행을 정리하는 데 쓴다(다시 읽기는 `RootView`가 같은 신호로 한다).
+    @Environment(\.scenePhase) private var scenePhase
     /// 빠른 메모 시트를 올려 달라는 상태. 위 막대의 "새 할 일"과 위 요청이 켠다.
     @State private var showsQuickMemo = false
     /// 열어 달라는 요청이 올 때마다 올라가는 값. 빠른 메모가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
@@ -56,6 +58,10 @@
       .onChange(of: screens.picked.date) { _, _ in
         selection = nil
         screens.today.settle()
+      }
+      // 앱이 다시 앞으로 오면 방금 체크해 제자리에 둔 밀린 일 행도 정리한다(설계 6.6).
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active { screens.today.settle() }
       }
       // 고른 할 일이 사라지면 상세 칸을 닫는다.
       .onChange(of: selectionIsStale) { _, isStale in
