@@ -4,8 +4,9 @@
   import ThinkTodoCore
 
   /// 스크린샷용 데모 데이터. 실행 인자 `-seedDemo`가 있고 저장소에 카테고리·할 일·루틴이 하나도 없을 때만 넣는다.
+  /// 서버 주소가 설정돼 있으면 넣지 않는다(데모 레코드가 동기화로 실제 서버에 올라가는 것을 막는다).
   /// DEBUG 빌드에만 있다(이 파일 전체가 `#if DEBUG` 안이라 Release에는 심벌이 들어가지 않는다).
-  /// 코어의 `TodoService`로 넣으므로 레코드는 화면에서 만든 것과 같고, 서버 설정이 있으면 동기화 대상으로 쌓인다.
+  /// 코어의 `TodoService`로 넣으므로 레코드는 화면에서 만든 것과 같다.
   enum DemoSeed {
     static let argument = "-seedDemo"
 
@@ -13,18 +14,31 @@
       arguments.contains(argument)
     }
 
-    /// 요청이 있고 카테고리·할 일·루틴이 하나도 없을 때만 true. 삭제 표시가 된 레코드도 있는 것으로 센다.
-    static func shouldSeed(arguments: [String], existing: ChangeSet) -> Bool {
-      isRequested(in: arguments) && existing.categories.isEmpty && existing.todos.isEmpty && existing.routines.isEmpty
+    /// 서버 주소가 저장돼 있으면 true. `AppEnvironment`가 시작할 때 서버 주소로 받아들이는 값과 같은 기준이다
+    /// (키가 없거나 URL로 읽히지 않는 빈 문자열이면 서버가 없는 것).
+    @MainActor
+    static func isServerConfigured(defaults: UserDefaults) -> Bool {
+      guard let saved = defaults.string(forKey: AppEnvironment.serverURLKey) else { return false }
+      return URL(string: saved) != nil
     }
 
-    /// 요청과 빈 저장소 조건이 맞으면 `seed`로 넣고 true. 아니면 아무것도 쓰지 않고 false.
+    /// 요청이 있고 서버 주소가 없고 카테고리·할 일·루틴이 하나도 없을 때만 true. 삭제 표시가 된 레코드도 있는 것으로 센다.
+    /// `hasServer`는 `isServerConfigured`의 결과다. 기본값이 false라 호출하는 쪽이 넘기지 않으면 서버 없음으로 본다.
+    static func shouldSeed(arguments: [String], existing: ChangeSet, hasServer: Bool = false) -> Bool {
+      isRequested(in: arguments) && !hasServer
+        && existing.categories.isEmpty && existing.todos.isEmpty && existing.routines.isEmpty
+    }
+
+    /// 요청·서버 없음·빈 저장소 조건이 맞으면 `seed`로 넣고 true. 아니면 아무것도 쓰지 않고 false.
     @discardableResult
     static func seedIfRequested(
-      arguments: [String], store: any LocalStore, service: TodoService, today: CalendarDate = .today()
+      arguments: [String], store: any LocalStore, service: TodoService, today: CalendarDate = .today(),
+      hasServer: Bool = false
     ) async throws -> Bool {
-      guard isRequested(in: arguments) else { return false }
-      guard shouldSeed(arguments: arguments, existing: try await store.fetchAll()) else { return false }
+      guard isRequested(in: arguments), !hasServer else { return false }
+      guard shouldSeed(arguments: arguments, existing: try await store.fetchAll(), hasServer: hasServer) else {
+        return false
+      }
       try await seed(service: service, today: today)
       return true
     }
@@ -196,7 +210,8 @@
           .task { @MainActor in
             do {
               try await DemoSeed.seedIfRequested(
-                arguments: arguments, store: environment.store, service: environment.service)
+                arguments: arguments, store: environment.store, service: environment.service,
+                hasServer: DemoSeed.isServerConfigured(defaults: SharedStoreLocation.userDefaults))
             } catch {
               // 시드 실패가 앱을 막지 않게 한다. 스크린샷용이라 로그만 남긴다.
               print("DemoSeed: 데모 데이터를 넣지 못했습니다: \(error)")
@@ -208,7 +223,7 @@
   }
 
   extension View {
-    /// `-seedDemo` 실행 인자가 있으면 저장소가 비었을 때 데모 데이터를 넣은 뒤에 이 화면을 보인다.
+    /// `-seedDemo` 실행 인자가 있으면 서버 주소가 없고 저장소가 비었을 때 데모 데이터를 넣은 뒤에 이 화면을 보인다.
     func seedsDemoDataOnRequest(_ environment: AppEnvironment) -> some View {
       modifier(DemoSeedGate(environment: environment))
     }

@@ -1,14 +1,21 @@
 import SwiftUI
 
 /// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 면, 높이 54, 모서리 Radius.control. 빈 입력(공백뿐)이면 버튼 비활성.
+/// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(추가한 뒤 키보드를 그대로 두는 데 쓴다). 안 주면 포커스는 시스템에 맡긴다.
+/// `onSubmit`은 입력을 지우지 않는다. 지우는 일은 추가가 성공했는지 아는 쪽이 한다.
 struct QuickAddField: View {
   private let placeholder: String
   @Binding private var text: String
+  private let focus: FocusState<Bool>.Binding?
   private let onSubmit: () -> Void
 
-  init(_ placeholder: String = "할 일 추가", text: Binding<String>, onSubmit: @escaping () -> Void) {
+  init(
+    _ placeholder: String = "할 일 추가", text: Binding<String>, focus: FocusState<Bool>.Binding? = nil,
+    onSubmit: @escaping () -> Void
+  ) {
     self.placeholder = placeholder
     _text = text
+    self.focus = focus
     self.onSubmit = onSubmit
   }
 
@@ -26,6 +33,7 @@ struct QuickAddField: View {
         .tint(DesignTokens.Palette.brandBright)
         .submitLabel(.done)
         .onSubmit(submit)
+        .modifier(OptionalFocus(focus: focus))
       Button(action: submit) {
         Image(systemName: AppAction.add.symbolName)
           // 36 원 안에 들어가야 하므로 글자 크기 설정을 따르지 않는 고정 크기다.
@@ -50,6 +58,20 @@ struct QuickAddField: View {
   private func submit() {
     guard !isBlank else { return }
     onSubmit()
+  }
+}
+
+/// `QuickAddField`의 포커스 바인딩이 있을 때만 `focused`를 건다(`focused`는 바인딩이 꼭 있어야 한다).
+private struct OptionalFocus: ViewModifier {
+  let focus: FocusState<Bool>.Binding?
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let focus {
+      content.focused(focus)
+    } else {
+      content
+    }
   }
 }
 

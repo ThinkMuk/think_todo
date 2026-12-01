@@ -63,6 +63,42 @@
       #expect(!DemoSeed.shouldSeed(arguments: seedArguments, existing: ChangeSet(todos: [deleted])))
     }
 
+    @Test func shouldSeedIsFalseWhenAServerIsConfigured() {
+      #expect(!DemoSeed.shouldSeed(arguments: seedArguments, existing: ChangeSet(), hasServer: true))
+      #expect(DemoSeed.shouldSeed(arguments: seedArguments, existing: ChangeSet(), hasServer: false))
+    }
+
+    @Test func seedIfRequestedWritesNothingWhenAServerIsConfigured() async throws {
+      let (store, service) = makeStore()
+      let seeded = try await DemoSeed.seedIfRequested(
+        arguments: seedArguments, store: store, service: service, today: today, hasServer: true)
+      #expect(!seeded)
+      #expect(try await store.fetchAll().isEmpty)
+    }
+
+    @Test func seedIfRequestedStillSeedsWhenNoServerIsConfigured() async throws {
+      let (store, service) = makeStore()
+      let seeded = try await DemoSeed.seedIfRequested(
+        arguments: seedArguments, store: store, service: service, today: today, hasServer: false)
+      #expect(seeded)
+      #expect(!(try await store.fetchAll().isEmpty))
+    }
+
+    @MainActor
+    @Test func isServerConfiguredReadsTheSavedServerAddress() throws {
+      let suite = "DemoSeedTests-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+
+      #expect(!DemoSeed.isServerConfigured(defaults: defaults))
+      defaults.set("", forKey: AppEnvironment.serverURLKey)
+      #expect(!DemoSeed.isServerConfigured(defaults: defaults))
+      defaults.set("https://todo.example.com", forKey: AppEnvironment.serverURLKey)
+      #expect(DemoSeed.isServerConfigured(defaults: defaults))
+      defaults.removeObject(forKey: AppEnvironment.serverURLKey)
+      #expect(!DemoSeed.isServerConfigured(defaults: defaults))
+    }
+
     @Test func seedIfRequestedWritesNothingWithoutTheArgument() async throws {
       let (store, service) = makeStore()
       let seeded = try await DemoSeed.seedIfRequested(

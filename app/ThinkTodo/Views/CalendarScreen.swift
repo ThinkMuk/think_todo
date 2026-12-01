@@ -1,7 +1,8 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 달력 화면의 내용. iOS는 위에 월 달력, 아래에 고른 날의 하루 목록. 맥(선택 바인딩을 줄 때)은 왼쪽 달력, 오른쪽 고른 날 목록.
+/// 달력 화면의 내용. iOS는 월 달력이 고른 날의 하루 목록 맨 위 줄이라 둘이 같이 스크롤된다(작은 화면에서 목록이 가려지지 않게).
+/// 맥(선택 바인딩을 줄 때)은 왼쪽 달력, 오른쪽 고른 날 목록.
 /// 날짜를 눌러도 화면은 닫히지 않고 목록만 바뀐다. 달을 넘겨도 고른 날은 그대로다.
 struct CalendarScreen: View {
   let screens: AppScreens
@@ -39,12 +40,7 @@ struct CalendarScreen: View {
           .frame(minWidth: 280, maxWidth: .infinity)
       }
     } else {
-      VStack(spacing: 0) {
-        monthView
-          // 달력은 내용 높이만 차지하고 남는 높이를 모두 목록에 준다.
-          .fixedSize(horizontal: false, vertical: true)
-        DayListView(model: screens.picked)
-      }
+      DayListView(model: screens.picked, header: { monthView })
     }
   }
 
