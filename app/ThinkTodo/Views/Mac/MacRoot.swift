@@ -43,6 +43,7 @@
       }
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .background(shortcuts)
+      .boardKeys(isBoard: pane == .board, sheetShown: showsQuickMemo, onAction: move)
       // 창 최소 크기. 이 폭에서도 고른 날 칸이 최소 폭을 지키도록 `MacLayout`이 칸을 줄인다.
       .frame(minWidth: MacLayout.minWindowWidth, minHeight: MacLayout.minWindowHeight)
       .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, _ in
@@ -203,19 +204,18 @@
 
     // MARK: 단축키
 
-    /// 보이지 않는 단축키 버튼들. ⌘T 오늘, ⌘← → 하루, ⌥⌘← → 한 주, esc는 상세가 열려 있을 때만 닫는다.
+    /// 고른 날을 `BoardShortcut`이 정한 만큼 옮긴다(⌘← → 하루, ⌥⌘← → 한 주). 키는 `boardKeys`가 받는다.
+    /// 글 칸에 포커스가 있거나 관리 화면이면 키가 여기까지 오지 않는다.
+    /// `boardKeys`가 나타날 때의 클로저를 계속 쓰므로 `screens`(참조)만 건드린다.
+    private func move(_ shortcut: BoardShortcut) {
+      pick(screens.picked.date.adding(days: shortcut.dayOffset))
+    }
+
+    /// 보이지 않는 단축키 버튼들. ⌘T 오늘, esc는 상세가 열려 있을 때만 닫는다.
     private var shortcuts: some View {
       Group {
         Button("오늘로") { pick(screens.todayDate) }
           .keyboardShortcut("t", modifiers: .command)
-        Button("전날") { pick(screens.picked.date.adding(days: -1)) }
-          .keyboardShortcut(.leftArrow, modifiers: .command)
-        Button("다음 날") { pick(screens.picked.date.adding(days: 1)) }
-          .keyboardShortcut(.rightArrow, modifiers: .command)
-        Button("지난주") { pick(screens.picked.date.adding(days: -7)) }
-          .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-        Button("다음 주") { pick(screens.picked.date.adding(days: 7)) }
-          .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
         if selection != nil {
           Button("상세 닫기") { selection = nil }
             .keyboardShortcut(.cancelAction)
