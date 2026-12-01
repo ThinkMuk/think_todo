@@ -72,8 +72,10 @@ struct TodayBriefingList: View {
   private var rows: some View {
     let briefing = model.briefing
 
-    BriefingMessageCard(briefing.message)
-      .padding(.bottom, DesignTokens.Space.xs)
+    BriefingSummaryLine(briefing.message)
+      // 위로는 머리(제목·날짜)에 붙고, 아래로는 첫 섹션 머리글과 떨어진다.
+      .padding(.top, DesignTokens.Space.xs)
+      .padding(.bottom, DesignTokens.Space.sm)
       .listRowInsets(Self.rowInsets)
       .listRowSeparator(.hidden)
       .listRowBackground(Color.clear)

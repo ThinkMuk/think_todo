@@ -736,13 +736,13 @@ private struct RowsMoreSection: View {
   }
 }
 
-/// 오늘 브리핑: 메시지 카드, 상태 머리글(고정 / 접힘·펼침), 행 4종. 행은 canvas 위에 바로 놓인다(카드 안이 아니다).
+/// 오늘 브리핑: 한 줄 요약, 상태 머리글(고정 / 접힘·펼침), 행 4종. 행은 canvas 위에 바로 놓인다(카드 안이 아니다).
 private struct BriefingSection: View {
   @State private var isDoneExpanded = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-      BriefingMessageCard("오늘 1개 남았고, 밀린 일이 2개 있어요.")
+      BriefingSummaryLine("오늘 1개 남았고, 밀린 일이 2개 있어요.")
       GalleryCaption("머리글 · 고정 / 눌러서 접고 펼침")
       VStack(spacing: 0) {
         StatusSectionHeader("밀린 일", count: 2)
