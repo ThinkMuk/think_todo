@@ -1,7 +1,7 @@
 import Foundation
 
-/// 빠른 메모 시트(`QuickMemoSheet`)가 적던 글을 어떻게 다룰지 정하는 순수 판단.
-/// 시트는 iOS에만 있어 맥 테스트가 컴파일하지 못하므로, 판단만 이 파일로 빼 두었다.
+/// 빠른 메모 본문(`QuickMemoForm`)이 적던 글을 어떻게 다룰지 정하는 순수 판단.
+/// 뷰를 띄우지 않고 단위 테스트로 확인하려고 판단만 이 파일로 빼 두었다.
 enum QuickMemoDraft {
   /// 공백과 줄바꿈뿐이거나 비어 있으면 true. 저장할 것이 없다.
   static func isBlank(_ text: String) -> Bool {

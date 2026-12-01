@@ -14,8 +14,14 @@
     @State private var section: AppSection = .today
     /// 오른쪽 상세 칸에 열린 할 일. 오늘과 달력은 서로 다른 하루 뷰모델이라 id가 서로 통하지 않는다. 섹션을 바꾸면 지운다.
     @State private var selectedTodo: UUID?
-    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 섹션으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    /// "빠른 메모 열기" 요청(`RootView`가 건다. 딥링크와 앱 메뉴의 ⌘N이 켠다). 켜지면 받자마자 끄고(`AddRequest`), 오늘 섹션으로 옮겨 빠른 메모를 연다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 빠른 메모 시트를 올려 달라는 상태. 오늘 화면의 `+`와 위 요청이 켠다.
+    @State private var showsQuickMemo = false
+    /// 열어 달라는 요청이 올 때마다 올라가는 값. 빠른 메모가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
+    @State private var memoFocusToken = 0
+    /// 빠른 메모 시트가 화면에 실제로 떠 있는지(시트 내용이 나타나고 사라지는 때를 따른다). 알림을 미루는 근거다.
+    @State private var memoOnScreen = false
 
     init(screens: AppScreens) {
       self.screens = screens
@@ -31,9 +37,39 @@
       // 사이드바와 상세 칸의 기본 폭(ideal)도 최솟값으로 두어, 처음 열린 최소 크기 창에서도 네 칸이 들어간다.
       // 설계의 "좁으면 상세부터 접힌다"는 이 최소 크기로 대신한다.
       .frame(minWidth: 1000, minHeight: 600)
-      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
-        if requested { show(.today) }
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, _ in
+        if AddRequest.consume(addFocusRequest) {
+          show(.today)
+          memoFocusToken += 1
+          showsQuickMemo = true
+        }
       }
+      // 시트가 떠 있는 동안 오늘 목록의 오류 알림을 미룬다(시트가 저장 실패를 직접 알린다).
+      .environment(\.defersErrorAlert, memoOnScreen)
+      // 맥의 빠른 메모는 팝오버가 아니라 시트다. 팝오버는 바깥 클릭으로 닫히고, 적던 글을 지키는 `interactiveDismissDisabled`가 통하는지 보장이 없다.
+      // 시트는 닫는 길이 오른쪽 위 닫기 아이콘과 esc뿐이고, 둘 다 적던 글을 저장한 뒤 닫는다(`QuickMemoForm`).
+      .sheet(isPresented: $showsQuickMemo) {
+        QuickMemoForm(
+          model: screens.today, focusToken: memoFocusToken,
+          closeRule: QuickMemoPresentation.rule(opener: .addButton, current: nil, alwaysStaysOpen: true),
+          onClose: { showsQuickMemo = false }
+        )
+        // 폭은 카테고리 편집 시트(`CategoryEditView`)의 최소 폭과 같은 값이다.
+        .frame(width: 400)
+        .presentationBackground(DesignTokens.Palette.surface)
+        .onAppear { memoOnScreen = true }
+        .onDisappear { memoOnScreen = false }
+      }
+    }
+
+    /// 오늘 화면의 `+`가 쓰는 바인딩. 켜면 토큰을 올려(이미 열려 있어도 입력이 다시 포커스를 받게) 빠른 메모 시트를 연다.
+    private var isAddPresented: Binding<Bool> {
+      Binding(
+        get: { showsQuickMemo },
+        set: { requested in
+          if requested { memoFocusToken += 1 }
+          showsQuickMemo = requested
+        })
     }
 
     private var sidebar: some View {
@@ -78,7 +114,7 @@
     private var detail: some View {
       switch section {
       case .today:
-        TodayScreen(screens: screens, selection: $selectedTodo)
+        TodayScreen(screens: screens, selection: $selectedTodo, isAddPresented: isAddPresented)
           .todoInspector(model: screens.today, selection: $selectedTodo)
       case .calendar:
         CalendarScreen(screens: screens, selection: $selectedTodo)

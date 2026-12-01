@@ -14,7 +14,7 @@ enum GallerySection: String, CaseIterable {
   case type
   case buttons, buttonStates
   case fields, fieldsMemo
-  case rows, rowsMore
+  case rows, rowsMore, briefing
   case calendar, calendarWidths, calendarCells
   case actions
   case navigation
@@ -32,6 +32,7 @@ enum GallerySection: String, CaseIterable {
     case .fieldsMemo: "메모 입력"
     case .rows: "목록 행"
     case .rowsMore: "목록 행 · 완료와 루틴 후보"
+    case .briefing: "오늘 브리핑"
     case .calendar: "달력 칸"
     case .calendarWidths: "달력 칸 · 폭별"
     case .calendarCells: "달력 칸 · 한 칸 폭"
@@ -162,6 +163,7 @@ private struct GallerySectionView: View {
     case .fieldsMemo: FieldsMemoSection()
     case .rows: RowsSection()
     case .rowsMore: RowsMoreSection()
+    case .briefing: BriefingSection()
     case .calendar: CalendarSection()
     case .calendarWidths: CalendarWidthsSection()
     case .calendarCells: CalendarCellsSection()
@@ -729,6 +731,40 @@ private struct RowsMoreSection: View {
       HStack(spacing: DesignTokens.Space.xxs) {
         IconButton(.routineSkip) {}
         IconButton(.routineAdd, tone: .brand) {}
+      }
+    }
+  }
+}
+
+/// 오늘 브리핑: 한 줄 요약, 상태 머리글(고정 / 접힘·펼침), 행 4종. 행은 canvas 위에 바로 놓인다(카드 안이 아니다).
+private struct BriefingSection: View {
+  @State private var isDoneExpanded = true
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      BriefingSummaryLine("오늘 1개 남았고, 밀린 일이 2개 있어요.")
+      GalleryCaption("머리글 · 고정 / 눌러서 접고 펼침")
+      VStack(spacing: 0) {
+        StatusSectionHeader("밀린 일", count: 2)
+        BriefingRow(
+          title: "영어 단어 30개 외우기", isDone: false, hasMemo: true, colorHex: "#56CCF2",
+          detail: BriefingRowDetail(date: CalendarDate(year: 2026, month: 11, day: 29), categoryName: "공부"),
+          onToggle: {})
+        Hairline(leadingInset: rowHairlineInset)
+        BriefingRow(
+          title: "약국에서 비타민과 마스크를 사고 우체국에 들러 택배 찾아오기", isDone: false, hasMemo: false, colorHex: nil,
+          detail: BriefingRowDetail(date: CalendarDate(year: 2026, month: 11, day: 28), categoryName: nil),
+          onToggle: {})
+        StatusSectionHeader("오늘 남은 일", count: 1)
+        BriefingRow(
+          title: "러닝 30분", isDone: false, hasMemo: false, colorHex: "#43654B",
+          detail: BriefingRowDetail(date: nil, categoryName: "운동"), onToggle: {})
+        StatusSectionHeader("끝낸 일", count: 1, isExpanded: isDoneExpanded) { isDoneExpanded.toggle() }
+        if isDoneExpanded {
+          BriefingRow(
+            title: "스트레칭 10분", isDone: true, hasMemo: false, colorHex: "#43654B",
+            detail: BriefingRowDetail(date: nil, categoryName: "운동"), onToggle: {})
+        }
       }
     }
   }

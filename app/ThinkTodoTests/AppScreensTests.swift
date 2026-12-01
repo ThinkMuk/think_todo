@@ -126,4 +126,31 @@ private final class DayClock {
     #expect(screens.picked.date == target)
     #expect(screens.today.date == dec3)
   }
+
+  @Test func onlyTodayModelLoadsPast() async throws {
+    let (screens, environment, _) = try makeScreens()
+    _ = try await environment.service.addTodo(title: "어제 일", date: dec3.adding(days: -1), categoryId: nil)
+    await screens.reloadAll()
+
+    #expect(screens.today.past.map(\.todo.title) == ["어제 일"])
+    #expect(screens.picked.past.isEmpty)
+  }
+
+  /// 오늘 탭의 체크가 `reloadAll`을 띄워도(화면이 읽는 도중 끼어들어도) 끝낸 지난 할 일은 자리에 남는다.
+  @Test func checkedPastTodoStaysInPlaceAfterReloadAll() async throws {
+    let (screens, environment, _) = try makeScreens()
+    let past = try await environment.service.addTodo(
+      title: "어제 일", date: dec3.adding(days: -1), categoryId: nil)
+    await screens.reloadAll()
+
+    await screens.today.toggle(past.id)
+    await screens.pendingReload?.value
+
+    #expect(screens.today.briefing.overdue.map(\.id) == [past.id])
+    #expect(screens.today.briefing.overdueCount == 0)
+    #expect(screens.today.kept == [past.id])
+
+    screens.today.settle()
+    #expect(screens.today.briefing.overdue.isEmpty)
+  }
 }

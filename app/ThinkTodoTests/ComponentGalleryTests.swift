@@ -30,6 +30,8 @@ import Testing
       // 맥 포인터 섹션의 이름은 공백 없는 rawValue다("맥 포인터"는 제목일 뿐이다).
       #expect(ComponentGallery.requested(in: ["-gallery", "macPointer"]) == .section(.macPointer))
       #expect(GallerySection.macPointer.title == "맥 포인터")
+      #expect(ComponentGallery.requested(in: ["-gallery", "briefing"]) == .section(.briefing))
+      #expect(GallerySection.briefing.title == "오늘 브리핑")
     }
 
     @Test func everySectionNameIsParsed() {
@@ -71,6 +73,15 @@ import Testing
     let titled = AppAction.allCases.filter(\.showsTitle)
     #expect(titled == [.reorder, .reorderDone, .postponePick])
     #expect(titled.map(\.title) == ["편집", "완료", "미루기"])
+  }
+
+  /// 지난 날짜 할 일을 오늘로 옮기는 동작은 아이콘만 보인다(글자는 편집·완료·미루기뿐).
+  @Test func postponeTodayIsIconOnly() {
+    let action = AppAction.postponeToday
+    #expect(action.symbolName == "arrow.uturn.down")
+    #expect(action.title == "오늘로")
+    #expect(action.accessibilityLabel == "오늘로 옮기기")
+    #expect(!action.showsTitle)
   }
 
   // MARK: 입력

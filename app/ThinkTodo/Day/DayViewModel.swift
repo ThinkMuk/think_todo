@@ -15,6 +15,13 @@ final class DayViewModel {
   private(set) var categories: [TodoCategory] = []
   /// 화면이 알림으로 보이는 오류 문구. 없으면 nil.
   private(set) var errorMessage: String?
+  /// 오늘 앞선 14일(`PastTodos.windowDays`)의 할 일. `includesPast`가 꺼져 있으면 늘 비어 있다.
+  private(set) var past: [PastTodo] = []
+  /// 이번에 체크를 바꾼 할 일의 id. 그 행은 자리를 정리하기(`settle`) 전까지 제자리에 남는다. 저장하지 않는다.
+  private(set) var kept: Set<UUID> = []
+
+  /// 오늘 탭의 모델만 켠다. 지난 할 일을 읽고, 체크한 행을 제자리에 남긴다.
+  private let includesPast: Bool
 
   /// 로컬 저장소를 바꾸는 쓰기(추가, 완료 토글, 삭제, 순서, 수정, 미루기, 후보 처리)가 성공한 뒤 불린다.
   /// 읽기(`load`)와 실패한 쓰기에서는 부르지 않는다. A4의 SyncScheduler가 여기에 동기화 예약을 건다.
@@ -22,16 +29,37 @@ final class DayViewModel {
 
   /// 늦게 끝난 읽기가 나중에 시작한 읽기의 결과를 덮어쓰지 않게 한다.
   private var loadGeneration = 0
+  /// 체크를 바꾸는 쓰기가 성공했지만 아직 `kept`에 넣지 않은 id. 그 쓰기 뒤에 읽은 결과가 들어올 때 함께 반영한다.
+  /// 쓰기 직후 곧바로 `kept`를 바꾸면, 다른 화면의 다시 읽기가 끼어들어 옛 `snapshot`과 새 `kept`가 한 프레임 섞여 보일 수 있다.
+  private var pendingFlips: Set<UUID> = []
 
-  init(service: TodoService, date: CalendarDate = .today(), onLocalChange: @escaping @MainActor () -> Void = {}) {
+  init(
+    service: TodoService, date: CalendarDate = .today(), includesPast: Bool = false,
+    onLocalChange: @escaping @MainActor () -> Void = {}
+  ) {
     self.service = service
     self.date = date
+    self.includesPast = includesPast
     self.onLocalChange = onLocalChange
     snapshot = DaySnapshot.make(date: date, categories: [], todos: [], routines: [], skips: [])
   }
 
+  /// 화면에 그릴 세 섹션과 맨 위 문장. 상태에서 계산할 뿐이라 따로 저장하지 않는다.
+  var briefing: TodayBriefing {
+    TodayBriefing.make(snapshot: snapshot, past: past, kept: kept)
+  }
+
+  /// 그날의 할 일에서, 없으면 지난 할 일에서 찾는다(밀린 일 행의 상세가 연다).
   func todo(id: UUID) -> Todo? {
     snapshot.groups.lazy.flatMap(\.todos).first { $0.id == id }
+      ?? past.first { $0.id == id }?.todo
+  }
+
+  /// 체크를 바꾼 행을 제자리에 두던 것을 끝낸다. 끝낸 지난 할 일은 목록에서 빠지고, 오늘 할 일은 제 섹션으로 옮겨 간다.
+  /// 아직 `kept`에 넣지 않은 체크도 함께 놓는다(뒤늦은 읽기가 방금 놓은 행을 되살리지 않게).
+  func settle() {
+    kept.removeAll()
+    pendingFlips.removeAll()
   }
 
   // MARK: - 읽기
@@ -39,20 +67,30 @@ final class DayViewModel {
   func load() async {
     loadGeneration += 1
     let generation = loadGeneration
+    let target = date
     do {
-      let next = try await service.day(date)
+      let next = try await service.day(target)
       let allCategories = try await service.categories()
+      var nextPast: [PastTodo] = []
+      if includesPast { nextPast = try await service.pastTodos(before: target) }
       guard generation == loadGeneration else { return }
+      // 그날 할 일과 지난 할 일은 같은 읽기에서 함께 바꾼다(한쪽만 새로워 보이지 않게).
       snapshot = next
       categories = allCategories
+      past = nextPast
+      kept.formSymmetricDifference(pendingFlips)
+      pendingFlips.removeAll()
     } catch {
       guard generation == loadGeneration else { return }
       errorMessage = Self.message(for: error)
     }
   }
 
+  /// 날짜를 옮기면 자리에 남기던 행은 놓는다(날이 바뀌면 어제 끝낸 일은 더 밀린 일이 아니다).
   func select(_ newDate: CalendarDate) async {
     date = newDate
+    kept.removeAll()
+    pendingFlips.removeAll()
     await load()
   }
 
@@ -76,8 +114,12 @@ final class DayViewModel {
     return await perform { _ = try await self.service.addTodo(title: title, date: target, categoryId: categoryId) }
   }
 
+  /// 오늘 모델(`includesPast`)은 쓰기가 성공하면 그 행을 `kept`에 넣거나 뺀다(다시 누르면 제자리로 돌아온다).
   func toggle(_ id: UUID) async {
-    await perform { try await self.service.toggleDone(id) }
+    await perform {
+      try await self.service.toggleDone(id)
+      if self.includesPast { self.pendingFlips.formSymmetricDifference([id]) }
+    }
   }
 
   func delete(_ id: UUID) async {
@@ -118,8 +160,15 @@ final class DayViewModel {
   }
 
   /// 할 일을 `target` 날짜로 옮긴다(복사가 아니다). 코어가 도착한 날의 맨 뒤에 놓는다.
+  /// 오늘 모델은 옮긴 행을 `kept`에서 뺀다(체크해 둔 밀린 일을 오늘로 미뤄도 "남은 일"에 완료 모양으로 남지 않는다).
   func postpone(_ id: UUID, to target: CalendarDate) async -> Bool {
-    await perform { try await self.service.postpone(id, to: target) }
+    await perform {
+      try await self.service.postpone(id, to: target)
+      if self.includesPast {
+        self.kept.remove(id)
+        self.pendingFlips.remove(id)
+      }
+    }
   }
 
   func accept(_ routine: Routine) async {

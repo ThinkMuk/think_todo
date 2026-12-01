@@ -8,6 +8,8 @@ enum AppAction: CaseIterable {
   case routineAdd
   /// 루틴 후보를 오늘은 건너뛰기.
   case routineSkip
+  /// 지난 날짜의 할 일을 오늘로 옮기기.
+  case postponeToday
   /// 내일로 미루기.
   case postponeTomorrow
   /// 날짜를 골라 미루기.
@@ -23,6 +25,7 @@ enum AppAction: CaseIterable {
     case .reorderDone: "checkmark"
     case .routineAdd: "plus"
     case .routineSkip: "moon.zzz"
+    case .postponeToday: "arrow.uturn.down"
     case .postponeTomorrow: "arrow.turn.up.right"
     case .postponePick: "calendar.badge.clock"
     case .delete: "trash"
@@ -37,6 +40,7 @@ enum AppAction: CaseIterable {
     case .reorderDone: "완료"
     case .routineAdd: "추가"
     case .routineSkip: "오늘은 쉬기"
+    case .postponeToday: "오늘로"
     case .postponeTomorrow: "내일로"
     case .postponePick: "미루기"
     case .delete: "삭제"
@@ -49,7 +53,7 @@ enum AppAction: CaseIterable {
   var showsTitle: Bool {
     switch self {
     case .reorder, .reorderDone, .postponePick: true
-    case .routineAdd, .routineSkip, .postponeTomorrow, .delete, .add, .close: false
+    case .routineAdd, .routineSkip, .postponeToday, .postponeTomorrow, .delete, .add, .close: false
     }
   }
 
@@ -59,6 +63,7 @@ enum AppAction: CaseIterable {
     case .reorderDone: "순서 편집 마치기"
     case .routineAdd: "오늘 할 일에 추가"
     case .routineSkip: "오늘은 쉬기"
+    case .postponeToday: "오늘로 옮기기"
     case .postponeTomorrow: "내일로 미루기"
     case .postponePick: "날짜 골라 미루기"
     case .delete: "삭제"

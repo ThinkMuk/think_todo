@@ -67,7 +67,7 @@ struct TodoDetailView: View {
           }
         }
         HStack(spacing: DesignTokens.Space.xs) {
-          PostponeMenu(date: todo.date) { target in Task { await postpone(to: target) } }
+          PostponeMenu(date: todo.date, today: CalendarDate.today()) { target in Task { await postpone(to: target) } }
           Spacer(minLength: 0)
           IconButton(.delete, tone: .danger) { Task { await deleteTodo() } }
         }

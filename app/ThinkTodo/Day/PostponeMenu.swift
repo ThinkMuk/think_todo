@@ -1,21 +1,28 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 할 일을 미루는 두 버튼: 아이콘 "내일로"(그 할 일 날짜의 다음 날)와 글자 "미루기"(달력에서 고른 날).
+/// 할 일을 미루는 버튼들: `PostponePlan`의 빠른 미루기마다 아이콘 하나(오늘 이후의 할 일은 "내일로"=그 날짜의 다음 날,
+/// 지난 날짜의 할 일은 "오늘로"와 "내일로")와 글자 "미루기"(달력에서 고른 날).
 /// 실제로 옮기는 일(코어 `postpone`)은 `onPostpone`을 받는 쪽이 한다.
 struct PostponeMenu: View {
   /// 지금 그 할 일이 있는 날짜.
   let date: CalendarDate
+  /// 오늘 날짜. 지난 날짜의 할 일을 어디로 미룰지 정한다(`PostponePlan`).
+  let today: CalendarDate
   let onPostpone: (CalendarDate) -> Void
 
   @State private var isPicking = false
   @State private var picked: Date = .now
 
+  private var plan: PostponePlan { PostponePlan.make(todoDate: date, today: today) }
+
   var body: some View {
     HStack(spacing: DesignTokens.Space.xxs) {
-      IconButton(.postponeTomorrow) { onPostpone(date.adding(days: 1)) }
+      ForEach(plan.quick, id: \.action) { item in
+        IconButton(item.action) { onPostpone(item.date) }
+      }
       Button(AppAction.postponePick.title) {
-        picked = date.adding(days: 1).startOfDay ?? .now
+        picked = plan.pickerDefault.startOfDay ?? .now
         isPicking = true
       }
       .buttonStyle(.app(.secondary, size: .compact))

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// 앱이 URL로 열릴 때 할 일. 지금은 `thinktodo://add`(오늘 탭으로 가서 아래 입력창에 포커스) 하나뿐이다.
+/// 앱이 URL로 열릴 때 할 일. 지금은 `thinktodo://add`(오늘 탭으로 가서 빠른 메모를 연다) 하나뿐이다.
 /// 잠금화면 위젯이 이 주소로 앱을 연다.
 enum AppDeepLink: Equatable {
   case add
@@ -23,11 +23,11 @@ enum AppDeepLink: Equatable {
 }
 
 extension EnvironmentValues {
-  /// "오늘 탭의 추가 입력창에 포커스를 주어 달라"는 요청. 딥링크가 켜고, 받는 쪽이 끈다(iOS는 `PhoneRoot`가 받자마자 끄고 빠른 메모 시트를 연다. 맥은 오늘 목록의 입력창이 포커스를 준 뒤 끈다).
+  /// "빠른 메모를 열어 달라"는 요청. 딥링크가 켜고(맥은 앱 메뉴의 ⌘N도), 받는 쪽(`PhoneRoot`, `MacRoot`)이 받자마자 끄고(`AddRequest`) 오늘로 옮겨 빠른 메모를 연다.
   /// 오늘이 아닌 목록(달력의 고른 날)은 이 값을 받지 않는다.
   @Entry var addFocusRequest: Binding<Bool> = .constant(false)
 
-  /// 켜져 있는 동안 오늘 목록(`DayListView`)은 오류 알림을 미룬다(iOS `PhoneRoot`가 빠른 메모 시트가 화면에 있는 동안 켠다).
+  /// 켜져 있는 동안 오늘 목록(`TodayBriefingList`)은 오류 알림을 미룬다(`PhoneRoot`·`MacRoot`가 빠른 메모 시트가 화면에 있는 동안 켠다).
   /// 시트가 직접 저장 실패 알림을 보이므로, 같은 오류를 목록이 시트 밑에서 또 띄우다 시트를 닫아 버리지 않게 한다.
   @Entry var defersErrorAlert: Bool = false
 }

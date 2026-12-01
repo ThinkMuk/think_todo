@@ -19,8 +19,6 @@ struct DayListView<Header: View, Footer: View>: View {
   private let footer: Footer
   /// `header`에 내용이 있는지. 있으면 빈 화면 안내를 목록 위에 덮지 않고 머리글 아래 줄로 둔다(달력이 가려지지 않게).
   private let hasHeader: Bool
-  /// 아래 입력창에 포커스를 주어 달라는 요청(딥링크). 오늘 화면만 `requestingAddFocus(_:)`로 건다.
-  private var addFocusRequest: Binding<Bool> = .constant(false)
   /// 위 화면(빠른 메모 시트)이 떠 있어 오류 알림을 미뤄야 하는지(`PhoneRoot`가 건다).
   @Environment(\.defersErrorAlert) private var defersErrorAlert
   #if os(iOS)
@@ -61,13 +59,6 @@ struct DayListView<Header: View, Footer: View>: View {
     self.header = header()
     self.footer = footer()
     hasHeader = Header.self != EmptyView.self
-  }
-
-  /// 아래 입력창이 `request`를 받아 포커스를 주게 한다(받으면 끈다). 오늘 화면만 건다.
-  func requestingAddFocus(_ request: Binding<Bool>) -> Self {
-    var copy = self
-    copy.addFocusRequest = request
-    return copy
   }
 
   var body: some View {
@@ -116,9 +107,7 @@ struct DayListView<Header: View, Footer: View>: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        AddTodoField(
-          categories: model.categories, categoryId: $chipSelection, focusRequest: addFocusRequest
-        ) { title, categoryId in
+        AddTodoField(categories: model.categories, categoryId: $chipSelection) { title, categoryId in
           await model.addTodo(title: title, categoryId: categoryId)
         }
       }
@@ -373,7 +362,7 @@ struct DayListView<Header: View, Footer: View>: View {
 
 /// 섹션 머리글 틀. `.plain` 목록에서는 머리글이 위에 고정되는데 바탕이 투명하면 아래로 지나가는 행의 체크박스·제목과
 /// 스와이프로 드러난 버튼이 글자 뒤로 비쳐 겹친다. 목록 바탕과 같은 색으로 줄 전체를 채워 아래 행을 가린다.
-private struct PinnedSectionHeader<Content: View>: View {
+struct PinnedSectionHeader<Content: View>: View {
   private let content: Content
 
   init(@ViewBuilder content: () -> Content) {

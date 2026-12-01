@@ -17,11 +17,11 @@ private final class ChangeCounter {
 
   /// 테스트 중의 `AppEnvironment`는 메모리 저장소로 조립된다.
   private func makeModel(
-    date: CalendarDate? = nil, counter: ChangeCounter? = nil
+    date: CalendarDate? = nil, includesPast: Bool = false, counter: ChangeCounter? = nil
   ) throws -> (model: DayViewModel, service: TodoService) {
     let service = try AppEnvironment(mode: .test).service
     let model = DayViewModel(
-      service: service, date: date ?? day,
+      service: service, date: date ?? day, includesPast: includesPast,
       onLocalChange: { counter?.count += 1 })
     return (model, service)
   }
@@ -404,5 +404,183 @@ private final class ChangeCounter {
 
     #expect(model.snapshot.groups.compactMap(\.category).isEmpty)  // 그날 할 일이 있는 카테고리만 묶음이 된다
     #expect(model.categories.map(\.name) == ["집", "공부"])  // 고르는 목록에는 전부 나온다
+  }
+
+  // MARK: - 오늘 모델: 지난 할 일과 자리에 남길 행
+
+  private var yesterday: CalendarDate { day.adding(days: -1) }
+
+  @Test func todayModelLoadsPastTodos() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    _ = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    _ = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+
+    await model.load()
+
+    #expect(model.past.count == 1)
+    #expect(model.briefing.overdueCount == 1)
+    #expect(model.snapshot.totalCount == 1)
+  }
+
+  @Test func modelWithoutPastLoadsNone() async throws {
+    let (model, service) = try makeModel(includesPast: false)
+    _ = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    _ = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+
+    await model.load()
+
+    #expect(model.past.isEmpty)
+    #expect(model.briefing.overdueCount == 0)
+  }
+
+  @Test func todoByIdFindsPastTodos() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await model.load()
+
+    #expect(model.todo(id: past.id)?.title == "어제 일")
+    #expect(model.todo(id: UUID()) == nil)
+  }
+
+  @Test func togglingAPastTodoKeepsItInPlace() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    _ = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+    await model.load()
+    let doneBefore = model.snapshot.doneCount
+    let totalBefore = model.snapshot.totalCount
+
+    await model.toggle(past.id)
+
+    #expect(model.todo(id: past.id)?.isDone == true)
+    #expect(model.briefing.overdue.map(\.id) == [past.id])
+    #expect(model.briefing.overdueCount == 0)
+    // 밀린 일을 끝내도 오늘의 숫자는 그대로다.
+    #expect(model.snapshot.doneCount == doneBefore)
+    #expect(model.snapshot.totalCount == totalBefore)
+
+    model.settle()
+    #expect(model.briefing.overdue.isEmpty)
+    #expect(model.todo(id: past.id)?.isDone == true)  // 정리해도 상세가 찾을 수는 있다
+  }
+
+  @Test func togglingTwiceLeavesTheRowWhereItWas() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let todo = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+    await model.load()
+
+    await model.toggle(todo.id)
+    await model.toggle(todo.id)
+
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.remaining.map(\.id) == [todo.id])
+    #expect(model.briefing.done.isEmpty)
+  }
+
+  @Test func togglingATodayTodoKeepsItInRemainingUntilSettled() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let todo = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+    await model.load()
+
+    await model.toggle(todo.id)
+
+    #expect(model.briefing.remaining.map(\.id) == [todo.id])
+    #expect(model.briefing.doneCount == 1)
+    #expect(model.briefing.remainingCount == 0)
+
+    model.settle()
+    #expect(model.briefing.remaining.isEmpty)
+    #expect(model.briefing.done.map(\.id) == [todo.id])
+  }
+
+  @Test func failedToggleLeavesKeptAlone() async throws {
+    let (model, _) = try makeModel(includesPast: true)
+    await model.load()
+
+    await model.toggle(UUID())
+
+    #expect(model.errorMessage != nil)
+    #expect(model.kept.isEmpty)
+  }
+
+  @Test func modelWithoutPastKeepsNothing() async throws {
+    let (model, service) = try makeModel(includesPast: false)
+    let todo = try await service.addTodo(title: "오늘 일", date: day, categoryId: nil)
+    await model.load()
+
+    await model.toggle(todo.id)
+
+    #expect(model.kept.isEmpty)
+    #expect(model.snapshot.doneCount == 1)
+  }
+
+  @Test func postponingAPastTodoToTodayMovesItToRemaining() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await model.load()
+    #expect(model.past.count == 1)
+
+    #expect(await model.postpone(past.id, to: day))
+
+    #expect(model.past.isEmpty)
+    #expect(model.briefing.remaining.map(\.id) == [past.id])
+  }
+
+  @Test func selectingANewDayClearsKeptAndMakesYesterdayOverdue() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let notDone = try await service.addTodo(title: "안 끝낸 일", date: day, categoryId: nil)
+    let checked = try await service.addTodo(title: "방금 끝낸 일", date: day, categoryId: nil)
+    await model.load()
+    await model.toggle(checked.id)
+    #expect(model.kept == [checked.id])
+
+    // 자정을 넘겨 오늘이 바뀐다.
+    await model.select(day.adding(days: 1))
+
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.overdue.map(\.id) == [notDone.id])
+  }
+
+  @Test func postponingACheckedPastTodoToTodayDropsItFromKeptAndShowsItAsDone() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await model.load()
+    await model.toggle(past.id)
+    #expect(model.kept == [past.id])  // 체크한 밀린 일은 자리에 남아 있다
+
+    #expect(await model.postpone(past.id, to: day))
+
+    // 정리하기 전에 오늘로 옮겨도 "남은 일"에 완료 모양으로 남지 않는다.
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.done.map(\.id) == [past.id])
+    #expect(model.briefing.remaining.isEmpty)
+    #expect(model.briefing.overdue.isEmpty)
+  }
+
+  @Test func settlingBetweenAToggleAndItsReloadDoesNotRestoreKept() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await model.load()
+    // 체크 쓰기가 성공한 뒤, 그 결과를 반영하는 읽기가 시작되기 전에 자리를 정리한다(`perform`이 쓰기 직후 변경 신호를 보낸다).
+    model.onLocalChange = { [model] in model.settle() }
+
+    await model.toggle(past.id)
+
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.overdue.isEmpty)
+    #expect(model.todo(id: past.id)?.isDone == true)
+  }
+
+  @Test func detailPostponeOfAPastTodoToTodayClosesTheDetailSource() async throws {
+    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(폰의 `TodoDetailHost`, 맥의 `TodoInspectorContent`).
+    // 달력에서 어제를 고른 모델(지난 할 일 읽기 없음)에서 지난 날짜 할 일을 오늘로 미루면 그 모델에서 할 일이 사라져 그 근거가 생긴다.
+    let (calendarModel, service) = try makeModel(date: yesterday, includesPast: false)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await calendarModel.load()
+    #expect(calendarModel.todo(id: past.id) != nil)
+
+    #expect(await calendarModel.postpone(past.id, to: day))
+
+    #expect(calendarModel.todo(id: past.id) == nil)
   }
 }
