@@ -6,6 +6,8 @@
 - `app`: Spring Boot 서버. 바깥에 포트를 열지 않는다. Caddy만 접근한다.
 - `db`: PostgreSQL 17. 바깥에 포트를 열지 않는다. 데이터는 Docker 볼륨에 있다.
 
+지금 운영 중인 구성 전체는 그림 [deploy-architecture.svg](deploy-architecture.svg)에 있다.
+
 파일은 `server/compose.prod.yaml`, `server/Caddyfile`, `server/caddy/Dockerfile`, `server/prod.env.example`, `server/scripts/`, `.github/workflows/deploy.yml`이다. 아래 명령은 따로 적지 않으면 VM에서 저장소의 `server/` 폴더에 들어가서 실행한다.
 
 ## 1. 클라우드 계정과 VM
@@ -50,7 +52,7 @@ sudo iptables -I INPUT "$n" -p udp --dport 443 -j ACCEPT
 sudo netfilter-persistent save
 ```
 
-첫 명령의 출력에서 `REJECT` 줄이 있는지 먼저 본다. 줄이 없으면 `n`이 비어서 `-I`가 실패한다. 이 명령은 아직 실제 VM에서 돌려 보지 않았다(11장).
+첫 명령의 출력에서 `REJECT` 줄이 있는지 먼저 본다. 줄이 없으면 `n`이 비어서 `-I`가 실패한다. 이 명령은 2026-12-01 실제 VM에서 돌렸고 80·443이 열렸다(11장).
 
 **공인 IP는 임시(ephemeral)다.** 인스턴스를 만들 때 붙은 공인 IPv4는 예약 IP가 아니다. OCI 문서 기준으로 인스턴스를 정지·재시작해도 유지되고, 인스턴스를 종료(terminate)하면 사라진다. 직접 재시작해 확인하지는 않았다. 그래서 위의 "고정 IP" 요건은 정지·재시작에 한해 문서에 기대고 있다. A1로 옮기거나 인스턴스를 종료하고 새로 만들면 IP가 바뀌므로, 그때 2장의 DDNS 레코드를 새 IP로 고친다. 고치는 동안 앱은 서버에 닿지 못한다.
 
@@ -63,7 +65,7 @@ docker compose -f compose.prod.yaml --env-file prod.env build app
 docker compose -f compose.prod.yaml --env-file prod.env up -d
 ```
 
-이렇게 나눠도 1GB에서 버티는지는 실제 VM에서 아직 확인하지 못했다(11장).
+이렇게 나눠서 2026-12-01 실제 VM에서 스왑 2GB를 둔 채로 1GB에서 버텼다(4장, 11장).
 
 ## 2. 도메인
 
@@ -136,6 +138,8 @@ docker compose -f compose.prod.yaml --env-file prod.env up -d --build
 
 첫 빌드에는 몇 분 걸린다(서버 Maven 빌드, Caddy 플러그인 빌드). 필수 변수가 비어 있으면 compose가 어떤 변수가 비었는지 알려 주고 멈춘다. 메모리 1GB VM(1장의 Oracle E2.1.Micro)에서는 위 한 줄 대신 1장 "Oracle Cloud에서 주의할 것"의 순서(`build caddy`, `build app`, `up -d`)로 한다.
 
+실제 측정(2026-12-01, Oracle E2.1.Micro 1GB + 스왑 2GB): 첫 빌드는 `build caddy` 22분 4초, `build app` 7분 19초였다. 이 순서대로 따로 돌렸고 OOM은 없었다.
+
 상태 확인:
 
 ```bash
@@ -161,7 +165,7 @@ docker compose -f compose.prod.yaml --env-file prod.env logs --tail 50 app
 
 이후 코드를 갱신할 때는 같은 `up -d --build`를 다시 실행하면 바뀐 이미지의 서비스만 교체한다. 7장을 설정하면 `main`에 올릴 때 자동으로 이 일을 한다. `Caddyfile`도 이미지 안에 들어 있어서, 그 파일만 바꿔도 `caddy` 컨테이너가 새로 만들어져 교체된다(로컬에서 아래 `BUILDX_NO_DEFAULT_ATTESTATIONS=1`을 준 상태로 확인했다: `caddy`만 교체되고 `app`, `db`는 그대로였다).
 
-다만 빌드 증명 메타데이터가 기본으로 켜진 환경에서는 빌드마다 이미지 식별자가 달라져, 바뀐 것이 없어도 `app`과 `caddy`가 매번 교체된다(로컬 Docker Desktop에서 확인했다). 교체되는 동안 `app`이 다시 뜨는 1분쯤 응답이 끊긴다. 손으로 실행할 때 `BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose ...`처럼 앞에 붙이면 막을 수 있고, `deploy.sh`는 이미 이 값을 넣고 돈다. Linux VM에서 실제로 어떻게 되는지는 확인하지 못했다.
+다만 빌드 증명 메타데이터가 기본으로 켜진 환경에서는 빌드마다 이미지 식별자가 달라져, 바뀐 것이 없어도 `app`과 `caddy`가 매번 교체된다(로컬 Docker Desktop에서 확인했다). 교체되는 동안 `app`이 다시 뜨는 1분쯤 응답이 끊긴다. 손으로 실행할 때 `BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose ...`처럼 앞에 붙이면 막을 수 있고, `deploy.sh`는 이미 이 값을 넣고 돈다. Oracle VM(Linux)에서 바뀐 것 없이 다시 배포했을 때는 빌드 단계가 전부 캐시에서 나왔고 컨테이너도 교체되지 않았다(Actions 배포 잡 15초).
 
 **메모리 1GB VM에서 `--build`의 위험.** `up -d --build`는 서비스가 돌고 있는 채로도 이미지를 다시 빌드한다. Maven 빌드와 Caddy 이미지의 Go 빌드는 메모리를 많이 써서, 이미 컨테이너 셋이 350MB 안팎을 쓰는 1GB VM에서는 빌드 중에 메모리가 모자랄 수 있다. 그러면 빌드가 죽거나, 리눅스가 메모리를 확보하려고 돌고 있는 `app`이나 `db` 프로세스를 강제로 끝낼 수 있다(일반적인 위험이고, 이 구성으로 1GB VM에서 재현해 본 것은 아니다). 1장의 스왑을 반드시 만들어 두고, 빌드하는 몇 분 동안 서버가 느려질 수 있다고 생각한다. 이 일이 잦아지면 메모리가 더 큰 VM으로 옮기거나, 이미지를 다른 곳에서 빌드해 레지스트리로 받는 방식을 검토한다(지금은 채택하지 않았다. 11장).
 
@@ -183,6 +187,17 @@ rclone 설치는 공식 문서(https://rclone.org/install/)를 따른다.
 rclone config          # 새 리모트를 만든다. 이름은 예를 들어 backup
 rclone lsd backup:     # 접속이 되는지 확인
 ```
+
+### 지금 쓰는 구성: Google Drive
+
+저장소는 Google Drive다. rclone 리모트 이름은 `backup`, 업로드 대상은 `backup:think-todo`, 범위(scope)는 `drive.file`이다.
+
+- rclone의 공용 client_id 대신 직접 만든 Google Cloud 프로젝트(`think-todo-backup`)의 OAuth 클라이언트(데스크톱 앱 유형, 이름 `rclone-vm`)에서 나온 client_id와 secret을 `rclone config`에 넣었다. 공용 client_id는 여러 사람이 할당량을 나눠 쓰고, rclone도 본인 것을 만들라고 안내한다.
+- OAuth 동의 화면은 External에 "In production"으로 게시했다. Testing 상태로 두면 리프레시 토큰이 7일 뒤 만료되어 cron 백업이 조용히 끊긴다. `drive.file`만 쓰는 구성에서는 심사 제출 없이 게시됐다.
+- 게시하려면 홈페이지 URL, 개인정보처리방침 URL, Authorized domain이 필요했다. 그래서 `server/Caddyfile`에 `/`와 `/privacy` 정적 안내 페이지를 두었다(인증 없이 열린다). 동의 화면 Branding에 `https://<도메인>/`, `https://<도메인>/privacy`를, Authorized domain에 도메인을 넣었다. DuckDNS 하위 이름도 받아들여졌다. 이 두 경로를 지우면 동의 화면의 URL이 깨진다.
+- `drive.file`은 그 client_id가 만든 파일만 보인다. client_id를 바꾸면 이전에 올린 폴더가 `rclone ls`에 `directory not found`로 나온다. 오류가 아니다. `backup.sh`를 한 번 돌리면 새 폴더가 생긴다(Drive에는 같은 이름 폴더가 둘이 된다).
+- VM에는 브라우저가 없어서 rclone 인증은 `rclone config`의 원격(headless) 절차로 했다. 절차는 https://rclone.org/remote_setup/ 를 따른다.
+- 2026-12-01에 수동 실행으로 덤프 1개가 Drive에 올라간 것과 cron 등록(`crontab -l`)을 확인했다. cron이 실제로 03:17에 돈 것과 복원 시험(6장)은 아직 확인하지 않았다.
 
 ### 수동으로 한 번 돌려 보기
 
@@ -337,6 +352,23 @@ GitHub 저장소의 Settings, Secrets and variables, Actions에 추가한다.
 
 VM에서 `git fetch origin`이 되어야 한다. 비공개 저장소는 1장의 deploy key로 이미 되어 있어야 한다.
 
+### 켜는 순서와 확인한 것
+
+순서는 이렇다.
+
+1. 배포 키의 공개키를 VM의 `authorized_keys`에 등록한다.
+2. 그 키로 손으로 한 번 배포해 본다. `ssh -i 배포키 사용자@주소 <40자리 SHA>`로 부른다. 셸이 열리지 않고 `deploy.sh` 출력만 나오면 맞다.
+3. Secrets 4개를 등록한다. `gh secret set 이름 -R 소유자/저장소`로 넣고, 비밀키는 `< 파일`로 넣는다.
+4. PC의 키 파일을 지운다.
+5. 저장소의 Actions를 켠다.
+6. Actions 탭 또는 `gh workflow run deploy --ref main`으로 수동 실행한다.
+
+Secrets가 없는 상태에서 Actions가 켜져 있으면 push마다 deploy 잡이 실패한다. 그래서 Secrets를 넣은 뒤에 켠다.
+
+2026-12-01에 확인했다. 수동 실행이 통과했다(test 잡 57초, deploy 잡 15초). GitHub 러너에서 VM 22번 포트로 SSH가 닿았고, 호스트 키 확인과 `restrict,command=` 강제 실행이 동작했다. `server/` 변경 push로 자동으로 도는 것은 아직 보지 않았다.
+
+`actions/setup-java@v4`가 deprecated라는 경고가 한 번 나왔다. 동작에는 영향이 없다.
+
 ## 8. 서버를 띄운 뒤 이력 올리기
 
 투두메이트에서 뽑은 이력을 서버에 한 번 올린다. 절차와 도구는 `tools/todomate/README.md`에 있다. 여기서는 순서만 적는다.
@@ -396,18 +428,26 @@ docker compose -f compose.prod.yaml --env-file prod.env logs --tail 5 caddy
 
 ## 11. 이 문서로 확인하지 못한 것
 
-- 실제 VM에서의 HTTPS 인증서 발급(로컬 시험은 `http://localhost`로 TLS 없이 했다).
-- `.github/workflows/deploy.yml`의 실행(문법 검사만 했고, Actions에서 돌려 본 적이 없다).
-- `deploy.sh`의 실제 실행. SHA 검증(잘못된 입력은 `git`·`docker`를 부르기 전에 종료 코드 2로 끝난다)과, `git`·`docker`를 흉내 낸 대역으로 호출 순서와 건강 확인 실패 시 종료 코드 1만 시험했다. 진짜 `git merge --ff-only`, SSH 접속, `authorized_keys`의 `restrict,command=` 강제 실행, Actions에서의 호출은 해 보지 않았다(7장).
-- rclone으로 실제 원격 저장소에 올리는 단계(로컬 덤프 생성과 복원은 시험했다).
+2026-12-01 실제 배포에서 확인된 것:
+
+- 실제 VM에서의 HTTPS 인증서 발급: Let's Encrypt 인증서가 발급됐고 http는 308로 https에 넘어간다.
+- `.github/workflows/deploy.yml`의 실행: 수동 실행이 통과했다(7장). push로 도는 것은 아래에 남아 있다.
+- `deploy.sh`의 실제 실행: `git merge --ff-only`, SSH 접속, `authorized_keys`의 `restrict,command=` 강제 실행, Actions에서의 호출이 모두 동작했다(7장).
+- rclone으로 실제 원격 저장소에 올리는 단계: Google Drive에 업로드를 확인했다(5장).
+- Linux VM에서 `up -d --build`가 바뀐 것 없이도 매번 교체하는지: 이 VM에서는 교체하지 않았다. 컨테이너가 Running으로 유지됐다(4장).
+- 메모리 1GB VM에서 `--build`가 버티는지: 스왑 2GB를 둔 상태에서 버텼다. 시간은 4장에 있다.
+- Oracle VM 안 iptables 설정(1장): 실제로 돌렸고 80·443이 열렸다.
+
+아직 확인하지 못한 것:
+
 - `BACKUP_PING_URL`로 실제 감시 서비스에 신호를 보내는 단계(5장). 로컬 수신기로만 시험했다.
 - Linux VM에서 Caddy가 보는 클라이언트 IP(10장).
 - 요청 제한에 걸렸을 때(429) 앱이 어떻게 보이는지. 앱에는 429를 따로 다루는 코드가 없다.
 - 3장 "키 바꾸는 절차"의 `app` 재생성 명령. 옵션(`--no-deps`, `--force-recreate`)이 있는 것만 확인했고, 이 구성으로 실행해 보지 않았다.
-- Linux VM에서 `up -d --build`가 바뀐 것 없이도 `app`과 `caddy`를 매번 교체하는지(4장). 맥의 Docker Desktop에서 본 현상이고, `BUILDX_NO_DEFAULT_ATTESTATIONS=1`로 끄는 것까지 거기서 확인했다.
-- 메모리 1GB VM에서 `--build`가 실제로 얼마나 버티는지(4장). 시험한 적이 없다. 실제 VM(Oracle E2.1.Micro)에서도 아직 빌드해 보지 않았다. 1장에서 나눈 첫 빌드 순서(`build caddy`, `build app`)도 같다. 너무 느리거나 실패하면 다른 곳에서 빌드하는 방식을 검토한다("남긴 것").
-- Oracle VM 안 iptables 설정(1장). 명령을 돌려 본 적이 없다.
 - Oracle 공인 IP가 정지·재시작에 유지되는지(1장). OCI 문서를 읽은 것이고, 직접 재시작해 확인하지 않았다.
+- cron이 실제로 03:17에 돈 결과(5장). 등록(`crontab -l`)까지만 확인했다.
+- 실제 Drive에 올라간 덤프로 하는 복원 시험(6장).
+- `server/` 변경 push로 자동 배포가 도는 것(7장). 수동 실행만 확인했다.
 
 ## 남긴 것
 

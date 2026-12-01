@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 850" width="1340" height="850" font-family="-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>think-todo 배포 구성 (2026-12-01)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f3a4a"/>
+    </marker>
+    <marker id="arrowDim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7a8494"/>
+    </marker>
+    <style>
+      .bg { fill: #fbfaf7; }
+      .h1 { font-size: 20px; font-weight: 700; fill: #1d2430; }
+      .sub { font-size: 12px; fill: #5c6675; }
+      .t { font-size: 14px; font-weight: 700; fill: #1d2430; }
+      .b { font-size: 12px; fill: #333c4a; }
+      .s { font-size: 11px; fill: #5c6675; }
+      .lbl { font-size: 11px; font-weight: 600; fill: #2f3a4a; }
+      .lblDim { font-size: 11px; fill: #5c6675; }
+      .ext { fill: #ffffff; stroke: #6b7686; stroke-width: 1.4; }
+      .region { fill: #fff5e8; stroke: #d98324; stroke-width: 1.6; }
+      .vm { fill: #f1f5fb; stroke: #5b7db1; stroke-width: 1.6; }
+      .compose { fill: #edf6ef; stroke: #4f9a6a; stroke-width: 1.4; stroke-dasharray: 6 4; }
+      .svc { fill: #ffffff; stroke: #4f9a6a; stroke-width: 1.6; }
+      .host { fill: #ffffff; stroke: #5b7db1; stroke-width: 1.4; }
+      .note { fill: #fffdf3; stroke: #c9b458; stroke-width: 1.2; }
+      .flow { fill: none; stroke: #2f3a4a; stroke-width: 1.8; }
+      .rel { fill: none; stroke: #7a8494; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1340" height="850"/>
+  <text class="h1" x="30" y="36">think-todo 배포 구성</text>
+  <text class="sub" x="232" y="36">2026-12-01 기준 · 비용 0원(Oracle Always Free, Pay As You Go 전환 없음)</text>
+
+  <!-- 왼쪽: DuckDNS -->
+  <rect class="ext" x="30" y="70" width="240" height="84" rx="8"/>
+  <text class="t" x="46" y="94">DuckDNS (무료 DDNS)</text>
+  <text class="b" x="46" y="114">think-todo.duckdns.org</text>
+  <text class="s" x="46" y="132">A 레코드 → VM 공인 IPv4</text>
+  <text class="s" x="46" y="146">IP가 바뀌면 레코드를 손으로 고친다</text>
+
+  <!-- 왼쪽: 기기 -->
+  <rect class="ext" x="30" y="206" width="240" height="128" rx="8"/>
+  <text class="t" x="46" y="230">내 기기 (Mac · iPhone)</text>
+  <text class="b" x="46" y="250">SwiftUI 앱 · 오프라인 우선</text>
+  <text class="s" x="46" y="268">기기 로컬 저장소에 먼저 쓰고</text>
+  <text class="s" x="46" y="282">연결되면 push / pull 로 맞춘다</text>
+  <text class="s" x="46" y="300">설정: 서버 주소 + 서버 키</text>
+  <text class="s" x="46" y="314">(키는 기기 키체인에 보관)</text>
+
+  <!-- 왼쪽: GitHub -->
+  <rect class="ext" x="30" y="446" width="240" height="268" rx="8"/>
+  <text class="t" x="46" y="470">GitHub</text>
+  <text class="b" x="46" y="490">ThinkMuk/think_todo (비공개)</text>
+  <rect x="44" y="502" width="212" height="112" rx="6" fill="#f4f6f9" stroke="#b9c1cd"/>
+  <text class="lbl" x="54" y="520">Actions 워크플로 deploy</text>
+  <text class="s" x="54" y="538">main 에 server/ 변경 push,</text>
+  <text class="s" x="54" y="552">또는 수동 실행</text>
+  <text class="s" x="54" y="572">1. ./mvnw test (Testcontainers)</text>
+  <text class="s" x="54" y="586">2. 통과하면 SSH 로 SHA 전달</text>
+  <text class="s" x="54" y="604">deploy 잡은 main 에서만</text>
+  <rect x="44" y="624" width="212" height="78" rx="6" fill="#f4f6f9" stroke="#b9c1cd"/>
+  <text class="lbl" x="54" y="642">Secrets 4개</text>
+  <text class="s" x="54" y="658">DEPLOY_SSH_KEY · DEPLOY_USER</text>
+  <text class="s" style="font-size:10px" x="54" y="672">DEPLOY_HOST · DEPLOY_KNOWN_HOSTS</text>
+  <text class="s" x="54" y="690">배포 키 사본은 여기에만 있다</text>
+
+  <!-- 가운데: OCI 리전 -->
+  <rect class="region" x="400" y="60" width="600" height="760" rx="12"/>
+  <text class="t" x="418" y="84">Oracle Cloud · Always Free · Osaka (ap-osaka-1)</text>
+  <text class="s" x="418" y="102">VCN think-todo-vcn 10.0.0.0/16 · 공개 서브넷 · 인터넷 게이트웨이</text>
+  <text class="s" x="418" y="118">보안 목록(인바운드): TCP 22 · 80 · 443, UDP 443</text>
+
+  <!-- VM -->
+  <rect class="vm" x="420" y="132" width="560" height="672" rx="10"/>
+  <text class="t" x="438" y="156">VM think-todo · VM.Standard.E2.1.Micro</text>
+  <text class="s" x="438" y="173">1 OCPU(버스트) · 메모리 1GB + 스왑 2GB · Ubuntu 24.04 · 사용자 ubuntu</text>
+  <text class="s" x="438" y="188">VM 안 iptables: 80/tcp · 443/tcp · 443/udp 허용 · 저장소 ~/think-todo</text>
+
+  <!-- Compose -->
+  <rect class="compose" x="440" y="202" width="520" height="312" rx="10"/>
+  <text class="lbl" x="456" y="224">Docker Compose 프로젝트 think-todo-prod (compose.prod.yaml)</text>
+
+  <rect class="svc" x="460" y="238" width="480" height="118" rx="8"/>
+  <text class="t" x="476" y="262">caddy</text>
+  <text class="s" x="528" y="262">게시 포트 80 · 443 (바깥에 열린 것은 이것뿐)</text>
+  <text class="b" x="476" y="283">자동 HTTPS — Let's Encrypt 인증서 발급·갱신, http → https 308</text>
+  <text class="b" x="476" y="301">요청 제한 — IP 마다 1분 120회, 넘으면 429 (health 는 제외)</text>
+  <text class="b" x="476" y="319">안내 페이지 — / 와 /privacy 는 정적 HTML (인증 없음)</text>
+  <text class="b" x="476" y="337">그 밖의 경로 — reverse_proxy app:8080</text>
+
+  <rect class="svc" x="460" y="396" width="225" height="104" rx="8"/>
+  <text class="t" x="476" y="420">app</text>
+  <text class="s" x="512" y="420">Spring Boot · 포트 미게시</text>
+  <text class="b" x="476" y="441">Bearer APP_API_KEY 확인</text>
+  <text class="s" x="476" y="459">GET /api/v1/health</text>
+  <text class="s" x="476" y="473">POST /api/v1/sync/push</text>
+  <text class="s" x="476" y="487">GET /api/v1/sync/pull · -Xmx256m</text>
+
+  <rect class="svc" x="715" y="396" width="225" height="104" rx="8"/>
+  <text class="t" x="731" y="420">db</text>
+  <text class="s" x="760" y="420">PostgreSQL 17 · 포트 미게시</text>
+  <text class="b" x="731" y="441">Docker 볼륨에 데이터 보관</text>
+  <text class="s" x="731" y="459">shared_buffers 64MB</text>
+  <text class="s" x="731" y="473">max_connections 30</text>
+  <text class="s" x="731" y="487">Flyway 가 스키마를 올린다</text>
+
+  <!-- caddy -> app, app -> db -->
+  <path class="flow" d="M572,356 L572,394" marker-end="url(#arrow)"/>
+  <text class="lblDim" x="582" y="380">내부 네트워크 :8080</text>
+  <path class="flow" d="M685,448 L713,448" marker-end="url(#arrow)"/>
+
+  <!-- deploy.sh -->
+  <rect class="host" x="440" y="536" width="250" height="136" rx="8"/>
+  <text class="t" x="456" y="560">deploy.sh</text>
+  <text class="s" x="528" y="560">authorized_keys 가 강제 실행</text>
+  <text class="s" x="456" y="580">restrict,command="…/deploy.sh" 로 묶인</text>
+  <text class="s" x="456" y="594">배포 전용 키: 셸 없음, 이 스크립트만</text>
+  <text class="b" x="456" y="614">1. SHA 형식 확인(40자리 16진수)</text>
+  <text class="b" x="456" y="631">2. git fetch → merge --ff-only SHA</text>
+  <text class="b" x="456" y="648">3. compose up -d --build --wait</text>
+  <text class="b" x="456" y="665">4. app 의 health 확인</text>
+
+  <!-- backup -->
+  <rect class="host" x="710" y="536" width="250" height="136" rx="8"/>
+  <text class="t" x="726" y="560">backup.sh</text>
+  <text class="s" x="800" y="560">cron 17 3 * * * (매일)</text>
+  <text class="b" x="726" y="582">1. db 컨테이너에서 pg_dump</text>
+  <text class="b" x="726" y="599">2. gzip → ~/think-todo-backups</text>
+  <text class="b" x="726" y="616">3. rclone copyto backup:think-todo</text>
+  <text class="s" x="726" y="636">로컬은 최근 14개만 남긴다</text>
+  <text class="s" x="726" y="650">Drive 쪽 오래된 덤프는 손으로 정리</text>
+  <text class="s" x="726" y="664">로그: backup.log</text>
+
+  <!-- deploy.sh -> compose, backup -> db -->
+  <path class="flow" d="M565,536 L565,516" marker-end="url(#arrow)"/>
+  <path class="rel" d="M835,536 L835,502" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="845" y="527">pg_dump</text>
+
+  <!-- VM 에만 있는 것 -->
+  <rect class="note" x="440" y="694" width="520" height="94" rx="8"/>
+  <text class="lbl" x="456" y="716">VM 에만 있고 저장소에는 없는 것</text>
+  <text class="s" x="456" y="735">prod.env — DOMAIN, APP_API_KEY, DB_PASSWORD (compose 가 --env-file 로 읽는다)</text>
+  <text class="s" x="456" y="752">rclone 설정 — Drive 토큰과 OAuth client secret</text>
+  <text class="s" x="456" y="769">GitHub deploy key(읽기 전용) — 비공개 저장소를 git fetch 하는 데 쓴다</text>
+
+  <!-- 오른쪽: Let's Encrypt -->
+  <rect class="ext" x="1080" y="238" width="230" height="84" rx="8"/>
+  <text class="t" x="1096" y="262">Let's Encrypt</text>
+  <text class="b" x="1096" y="282">TLS 인증서 (ACME)</text>
+  <text class="s" x="1096" y="300">2026-12-01 발급</text>
+  <text class="s" x="1096" y="314">Caddy 가 만료 전에 갱신한다</text>
+
+  <!-- 오른쪽: Google OAuth -->
+  <rect class="ext" x="1080" y="356" width="230" height="150" rx="8"/>
+  <text class="t" x="1096" y="380">Google Cloud OAuth</text>
+  <text class="b" x="1096" y="400">프로젝트 think-todo-backup</text>
+  <text class="s" x="1096" y="418">동의 화면: External · In production</text>
+  <text class="s" x="1096" y="432">(심사 없음, 토큰이 7일에 끊기지 않게)</text>
+  <text class="s" x="1096" y="450">클라이언트 rclone-vm (데스크톱 앱)</text>
+  <text class="s" x="1096" y="464">범위 drive.file — 이 클라이언트가</text>
+  <text class="s" x="1096" y="478">만든 파일만 보고 쓴다</text>
+  <text class="s" x="1096" y="496">게시 요건: 홈페이지 · 개인정보 URL</text>
+
+  <!-- 오른쪽: Google Drive -->
+  <rect class="ext" x="1080" y="556" width="230" height="100" rx="8"/>
+  <text class="t" x="1096" y="580">Google Drive (내 계정)</text>
+  <text class="b" x="1096" y="600">폴더 think-todo</text>
+  <text class="s" x="1096" y="618">thinktodo-날짜T시각Z.sql.gz</text>
+  <text class="s" x="1096" y="632">VM 이 사라져도 남는 백업</text>
+  <text class="s" x="1096" y="646">복원 절차: docs/deploy.md 6장</text>
+
+  <!-- 화살표: 기기 -> DuckDNS -->
+  <path class="rel" d="M150,206 L150,156" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="160" y="186">이름 조회</text>
+
+  <!-- 화살표: DuckDNS -> 리전 -->
+  <path class="rel" d="M270,112 L398,112" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="284" y="104">공인 IP 를 가리킨다</text>
+
+  <!-- 화살표: 기기 -> caddy -->
+  <path class="flow" d="M270,290 L458,290" marker-end="url(#arrow)"/>
+  <text class="lbl" x="282" y="268">HTTPS 443</text>
+  <text class="lblDim" x="282" y="282">Bearer 서버 키</text>
+  <text class="lblDim" x="282" y="306">push · pull</text>
+
+  <!-- 화살표: Actions -> deploy.sh -->
+  <path class="flow" d="M270,586 L438,586" marker-end="url(#arrow)"/>
+  <text class="lbl" x="282" y="564">SSH 22</text>
+  <text class="lblDim" x="282" y="578">배포 전용 키</text>
+  <text class="lblDim" x="282" y="602">커밋 SHA 하나만</text>
+
+  <!-- 화살표: deploy.sh -> GitHub (git fetch) -->
+  <path class="rel" d="M440,650 L272,650" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="282" y="642">git fetch</text>
+  <text class="lblDim" x="282" y="666">읽기 전용 deploy key</text>
+
+  <!-- 화살표: caddy <-> Let's Encrypt -->
+  <path class="flow" d="M940,272 L1078,272" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text class="lblDim" x="1004" y="264">발급 · 갱신</text>
+
+  <!-- 화살표: OAuth -> caddy 안내 페이지 -->
+  <path class="rel" d="M1080,490 L1030,490 L1030,318 L942,318" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="1038" y="336">/ 와 /privacy 를</text>
+  <text class="lblDim" x="1038" y="349">URL 로 등록</text>
+
+  <!-- 화살표: backup -> Drive -->
+  <path class="flow" d="M960,606 L1078,606" marker-end="url(#arrow)"/>
+  <text class="lbl" x="1004" y="584">rclone</text>
+  <text class="lblDim" x="1004" y="598">HTTPS 업로드</text>
+
+  <!-- 화살표: OAuth -> Drive -->
+  <path class="rel" d="M1195,506 L1195,554" marker-end="url(#arrowDim)"/>
+  <text class="lblDim" x="1205" y="534">이 클라이언트로 인증</text>
+
+  <!-- 범례 -->
+  <path class="flow" d="M30,790 L78,790" marker-end="url(#arrow)"/>
+  <text class="s" x="88" y="794">요청 · 데이터가 흐르는 길</text>
+  <path class="rel" d="M30,812 L78,812" marker-end="url(#arrowDim)"/>
+  <text class="s" x="88" y="816">조회 · 설정으로 이어진 관계</text>
+  <text class="s" x="30" y="760">LLM 은 이 VM 에 올리지 않는다.</text>
+</svg>

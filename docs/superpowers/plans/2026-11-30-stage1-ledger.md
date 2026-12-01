@@ -266,3 +266,14 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 - 교체 직후 `rclone ls backup:think-todo` → `directory not found`: `drive.file`은 그 client_id가 만든 것만 보여서 옛 폴더가 안 보인다(정상). `backup.sh` 재실행으로 새 폴더 생성, `thinktodo-20261201T051806Z.sql.gz`(1477바이트) 업로드 확인. Drive에는 같은 이름 폴더가 둘(옛 것은 사용자가 지워도 됨).
 - cron 등록 확인(`crontab -l`): `PATH`, `BACKUP_RCLONE_REMOTE=backup:think-todo`, `BACKUP_KEEP=14`, `17 3 * * *` backup.sh → `~/think-todo-backups/backup.log`. 백업 설정 완료. 복원 시험은 아직.
 
+## GitHub Actions 자동 배포 (2026-12-01)
+
+- 배포 전용 키(사용자가 Mac에서 생성)를 VM `authorized_keys`에 `restrict,command=".../deploy.sh"`로 등록. 그 키로 수동 배포 1회 성공: 접속해도 `deploy.sh`만 실행됐고, 이미지 빌드 뒤 세 컨테이너 Healthy, `{"status":"ok"}`, "배포 완료: f728da6…".
+- Secrets 4개 등록(사용자, `gh secret set`): `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`(도메인), `DEPLOY_USER`. 이름 4개 확인 뒤 저장소 Actions를 켰다(`enabled: true`, `allowed_actions: all`). Mac의 키 파일은 사용자가 지웠다(사용자 보고, 내가 확인하지는 않음).
+- 워크플로 `deploy` 수동 실행(workflow_dispatch, run 46582979315) 통과: test 잡 57초, deploy 잡 15초, 전체 1분 21초. 로그 끝 `{"status":"ok"}`, "배포 완료: f728da625b149b837c9a60356e65d7a024d35f23". 직후 공개 주소 health 200, 키 없는 pull 401.
+- GitHub 러너에서 VM 22번으로 SSH가 닿았다(OCI 보안 목록·호스트 키 일치 확인됨).
+- 바뀐 것 없는 재배포: 빌드 단계 전부 `CACHED`, 컨테이너는 `Running` 그대로였고 Recreate 줄이 없다. 맥 Docker Desktop에서 보던 "매번 교체" 현상은 이 VM에서는 나오지 않았다.
+- 경고 1건: `actions/setup-java@v4` deprecated(v5로 올리라는 안내). 동작에는 영향 없음. 후속으로 남김.
+- push 트리거(`server/` 변경 push)로 도는 것은 아직 보지 않았다. 수동 실행만 확인.
+- 배포 구성 다이어그램: `docs/deploy-architecture.svg`.
+
