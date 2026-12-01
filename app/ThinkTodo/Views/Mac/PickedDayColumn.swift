@@ -15,7 +15,7 @@
 
     @State private var text = ""
     /// 입력 줄 칩에서 고른 카테고리(nil이면 미분류). 사이드바 거르기가 카테고리를 고르면 그것을 따른다.
-    @State private var chipSelection: UUID?
+    @State private var chip = ChipChoice()
     @FocusState private var isFocused: Bool
 
     private var model: DayViewModel { screens.picked }
@@ -36,13 +36,7 @@
         list
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .onChange(of: filter, initial: true) { _, next in
-        switch next {
-        case .category(let id): chipSelection = id
-        case .uncategorized: chipSelection = nil
-        case .all: break
-        }
-      }
+      .onChange(of: filter, initial: true) { _, next in chip.filterChanged(to: next) }
       .onChange(of: focusToken) { _, _ in isFocused = true }
     }
 
@@ -65,16 +59,21 @@
 
     private var input: some View {
       QuickAddField(text: $text, focus: $isFocused, onSubmit: submit) {
-        CategoryChip(categories: model.categories, selection: $chipSelection)
+        CategoryChip(categories: model.categories, selection: chipBinding)
       }
       .padding(.horizontal, DesignTokens.Space.md)
       .padding(.bottom, DesignTokens.Space.xs)
     }
 
+    /// 칩에서 고른 것만 "직접 고른 값"으로 센다. 거르기가 바꾼 값은 `onChange`가 따로 넣는다.
+    private var chipBinding: Binding<UUID?> {
+      Binding(get: { chip.selection }, set: { chip.userPicked($0) })
+    }
+
     private func submit() {
       let title = text
       // 지워진 카테고리를 고른 채로 두었으면 미분류로 넣는다(없는 id로 할 일을 만들지 않는다).
-      let target = AddCategory.resolved(chipSelection, in: model.categories)
+      let target = AddCategory.resolved(chip.selection, in: model.categories)
       Task {
         // 저장하는 사이 덧붙여 적은 글은 지우지 않는다(빠른 메모와 같은 규칙).
         if await model.addTodo(title: title, categoryId: target) {
