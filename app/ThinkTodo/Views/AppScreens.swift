@@ -121,9 +121,13 @@ final class AppScreens {
       }
     }
 
-    /// 선택이 가리키는 할 일. 밀린 일은 오늘 모델의 지난 할 일(`past`)까지 찾는다(`DayViewModel.todo(id:)`).
+    /// 선택이 가리키는 할 일. 밀린 일은 오늘 브리핑의 밀린 일 행에 있을 때만 찾는다.
+    /// 방금 끝낸 행은 자리 정리 전까지 남아 선택이 이어지고, 정리되거나 오늘로 미뤄 행이 빠지면 nil이다(상세가 스스로 닫힌다).
     func todo(for selection: MacSelection) -> Todo? {
-      model(for: selection)?.todo(id: selection.id)
+      if selection.origin == .overdue, !today.briefing.overdue.contains(where: { $0.id == selection.id }) {
+        return nil
+      }
+      return model(for: selection)?.todo(id: selection.id)
     }
   #endif
 }

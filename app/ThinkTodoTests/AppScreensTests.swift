@@ -393,5 +393,41 @@ private final class DayClock {
       #expect(screens.todo(for: MacSelection(id: old.id, origin: .overdue))?.title == "지난 일")
       #expect(screens.todo(for: MacSelection(id: UUID(), origin: .overdue)) == nil)
     }
+
+    /// 밀린 일 선택은 오늘 브리핑의 밀린 일 행에 있을 때만 이어진다. 방금 끝낸 행은 자리 정리(`settle`) 전까지 남는다.
+    @Test func overdueSelectionFollowsTheBriefingRows() async throws {
+      let (screens, environment, _) = try makeScreens()
+      let old = try await environment.service.addTodo(title: "지난 일", date: dec3.adding(days: -2), categoryId: nil)
+      await screens.reloadAll()
+      let selection = MacSelection(id: old.id, origin: .overdue)
+      #expect(screens.todo(for: selection)?.title == "지난 일")
+
+      // 체크해도 행은 제자리에 남아 선택이 이어진다.
+      await screens.today.toggle(old.id)
+      await screens.pendingReload?.value
+      #expect(screens.today.briefing.overdue.map(\.id) == [old.id])
+      #expect(screens.todo(for: selection)?.isDone == true)
+
+      // 자리 정리로 행이 빠지면 선택은 풀린다(상세가 스스로 닫히게).
+      screens.today.settle()
+      #expect(screens.today.briefing.overdue.isEmpty)
+      #expect(screens.todo(for: selection) == nil)
+    }
+
+    /// 밀린 일을 오늘로 미루면 오늘 모델이 그 할 일을 들고 있어도 더는 밀린 일이 아니다.
+    @Test func overdueSelectionEndsWhenPostponedToToday() async throws {
+      let (screens, environment, _) = try makeScreens()
+      let old = try await environment.service.addTodo(title: "지난 일", date: dec3.adding(days: -2), categoryId: nil)
+      await screens.reloadAll()
+      let selection = MacSelection(id: old.id, origin: .overdue)
+      #expect(screens.todo(for: selection) != nil)
+
+      #expect(await screens.today.postpone(old.id, to: dec3))
+      await screens.pendingReload?.value
+
+      #expect(screens.today.todo(id: old.id)?.date == dec3)  // 오늘 목록에는 보인다
+      #expect(screens.today.briefing.overdue.isEmpty)
+      #expect(screens.todo(for: selection) == nil)
+    }
   #endif
 }
