@@ -31,6 +31,7 @@ struct TodayScreen: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: "") } }
     #endif
+    .canvasNavigationBar()
   }
 
   @ViewBuilder

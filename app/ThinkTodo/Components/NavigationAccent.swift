@@ -5,6 +5,19 @@ import SwiftUI
 // - `brand`(#43654B)는 다크 바탕에서 2.7:1이라 글자·아이콘·선택 표시에 쓰지 않는다. 버튼 같은 꽉 찬 면에만 쓴다.
 // - 노랑 `highlight`는 탭 바와 사이드바에 쓰지 않는다. 오늘 표시와 배지 전용이다.
 
+extension View {
+  /// iOS 내비게이션 막대를 늘 canvas 색으로 채운다. 스크롤 내용이 막대 아래로 올라가도 시스템의 반투명 막대 뒤로 행이 비치지 않는다.
+  /// 막대를 쓰는 화면마다 화면 쪽에 건다(스택 바깥에 거는 것은 이 화면들에서 먹지 않았다). 맥에서는 아무것도 하지 않는다.
+  func canvasNavigationBar() -> some View {
+    #if os(iOS)
+      toolbarBackground(DesignTokens.Palette.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+    #else
+      self
+    #endif
+  }
+}
+
 /// 사이드바 행. 고르면 selectedFill 면 + brandBright 아이콘 + textPrimary 굵은 글자, 아니면 textSecondary.
 struct SidebarRowLabel: View {
   private let title: String

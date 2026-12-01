@@ -55,6 +55,7 @@ struct RoutineListView: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
+    .canvasNavigationBar()
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "루틴 추가") {

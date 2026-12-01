@@ -56,6 +56,7 @@ struct TodoDetailView: View {
       form
         .navigationTitle("상세")
         .navigationBarTitleDisplayMode(.inline)
+        .canvasNavigationBar()
     #endif
   }
 

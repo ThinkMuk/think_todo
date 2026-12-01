@@ -58,6 +58,9 @@ import Testing
       Pairing(name: "brandBright on selectedFill", foreground: Hex.brandBright, background: Hex.selectedFill, minimum: 4.5),
       Pairing(name: "textSecondary on selectedFill", foreground: Hex.textSecondary, background: Hex.selectedFill, minimum: 4.5),
       Pairing(name: "danger on dangerSoft", foreground: Hex.danger, background: Hex.dangerSoft, minimum: 4.5),
+      // 비활성 보조·삭제 버튼의 글자.
+      Pairing(name: "textMuted on brandSoft", foreground: Hex.textMuted, background: Hex.brandSoft, minimum: 4.5),
+      Pairing(name: "textMuted on dangerSoft", foreground: Hex.textMuted, background: Hex.dangerSoft, minimum: 4.5),
       Pairing(name: "onHighlight on highlight", foreground: Hex.onHighlight, background: Hex.highlight, minimum: 4.5),
     ]
     return pairings

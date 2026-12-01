@@ -500,7 +500,7 @@ private struct PressedButtonSample: View {
 private struct ButtonStatesSection: View {
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-      buttonRow(.large, label: "비활성 · 큰 버튼 (주 버튼은 raised 면, 나머지는 투명도 0.4)", disabled: true)
+      buttonRow(.large, label: "비활성 · 큰 버튼 (글자는 textMuted, 주 버튼은 raised 면, 나머지는 자기 면)", disabled: true)
       buttonRow(.compact, label: "비활성 · 작은 버튼", disabled: true)
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
         GalleryCaption("눌림 · 정적 견본 (주 버튼은 0.98배, 글자 버튼은 투명도 0.6)")

@@ -33,10 +33,9 @@ struct SettingsView: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: "") } }
-      // 머리가 스크롤 내용 안에 있어, 막대를 투명하게 두면 올라가는 "설정" 글자가 상태 막대 뒤로 비친다. 막대 바탕을 canvas로 채운다.
-      .toolbarBackground(DesignTokens.Palette.canvas, for: .navigationBar)
-      .toolbarBackground(.visible, for: .navigationBar)
     #endif
+    // 머리가 스크롤 내용 안에 있어, 막대를 투명하게 두면 올라가는 "설정" 글자가 상태 막대 뒤로 비친다. 막대 바탕을 canvas로 채운다.
+    .canvasNavigationBar()
     .task { await model.refresh() }
     // 동기화가 끝날 때마다 올리지 못한 변경 수를 다시 읽는다.
     .onChange(of: model.scheduler.finishedRuns) { Task { await model.refresh() } }

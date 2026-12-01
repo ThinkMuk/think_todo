@@ -52,31 +52,31 @@ struct AppButtonStyle: ButtonStyle {
     let opacity: Double
   }
 
-  /// 글자만 있는 버튼은 눌림을 투명도로 보인다. 비활성은 주 버튼만 색을 바꾸고 나머지는 흐리게 한다.
+  /// 글자만 있는 버튼은 눌림을 투명도로 보인다. 비활성은 투명도를 낮추지 않고(낮추면 글자 대비가 2.4:1까지 떨어진다)
+  /// 글자를 textMuted로 바꾼다. 주 버튼의 꽉 찬 면은 raised로 낮추고, 나머지는 자기 면(brandSoft·dangerSoft·투명)을 그대로 둔다.
+  /// textMuted는 이 면들 위에서 모두 4.5:1 이상이다. 비활성은 눌려도 바뀌지 않는다.
   nonisolated static func appearance(kind: Kind, isPressed: Bool, isEnabled: Bool) -> Appearance {
     let palette = DesignTokens.Palette.self
+    let pressed = isPressed && isEnabled
     let foreground: Color
-    switch kind {
-    case .primary: foreground = isEnabled ? palette.onBrand : palette.textMuted
-    case .secondary, .plain: foreground = palette.brandBright
-    case .destructive: foreground = palette.danger
+    if !isEnabled {
+      foreground = palette.textMuted
+    } else {
+      switch kind {
+      case .primary: foreground = palette.onBrand
+      case .secondary, .plain: foreground = palette.brandBright
+      case .destructive: foreground = palette.danger
+      }
     }
     let background: Color
     switch kind {
     case .primary:
-      background = isEnabled ? (isPressed ? palette.brandPressed : palette.brand) : palette.raised
-    case .secondary: background = isPressed ? palette.brandSoftPressed : palette.brandSoft
+      background = isEnabled ? (pressed ? palette.brandPressed : palette.brand) : palette.raised
+    case .secondary: background = pressed ? palette.brandSoftPressed : palette.brandSoft
     case .plain: background = .clear
-    case .destructive: background = isPressed ? palette.dangerSoftPressed : palette.dangerSoft
+    case .destructive: background = pressed ? palette.dangerSoftPressed : palette.dangerSoft
     }
-    let opacity: Double
-    if kind == .primary {
-      opacity = 1
-    } else if !isEnabled {
-      opacity = 0.4
-    } else {
-      opacity = kind == .plain && isPressed ? 0.6 : 1
-    }
+    let opacity = kind == .plain && pressed ? 0.6 : 1
     return Appearance(foreground: foreground, background: background, opacity: opacity)
   }
 }

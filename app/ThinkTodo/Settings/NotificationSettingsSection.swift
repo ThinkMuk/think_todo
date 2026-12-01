@@ -14,7 +14,7 @@ struct NotificationSettingsSection: View {
             isOn: Binding(get: { model.isEnabled }, set: { value in Task { await model.setEnabled(value) } })
           )
           .tint(DesignTokens.Palette.brand)
-          .formRowStyle()
+          .formToggleStyle()
           if model.isEnabled {
             Hairline()
             DatePicker("시각", selection: timeBinding, displayedComponents: .hourAndMinute)

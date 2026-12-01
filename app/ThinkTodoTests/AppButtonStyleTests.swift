@@ -41,8 +41,13 @@ import Testing
     #expect(appearance(.plain, pressed: true).opacity == 0.6)
   }
 
-  @Test(arguments: [Kind.secondary, .plain, .destructive])
-  func disabledNonPrimaryFadesToFortyPercent(_ kind: Kind) {
-    #expect(appearance(kind, enabled: false).opacity == 0.4)
+  /// 비활성 보조·글자·삭제 버튼은 흐리게(투명도) 하지 않고 글자만 textMuted로 바꾼다. 면은 자기 것을 그대로 둔다.
+  @Test(arguments: [
+    (Kind.secondary, Palette.brandSoft), (Kind.plain, Color.clear), (Kind.destructive, Palette.dangerSoft),
+  ])
+  func disabledNonPrimaryMutesTextAndKeepsItsFace(_ kind: Kind, _ face: Color) {
+    #expect(appearance(kind, enabled: false) == .init(foreground: Palette.textMuted, background: face, opacity: 1))
+    // 비활성이면 눌려도 바뀌지 않는다.
+    #expect(appearance(kind, pressed: true, enabled: false) == appearance(kind, enabled: false))
   }
 }

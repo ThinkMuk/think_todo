@@ -34,6 +34,7 @@ struct ManageScreen: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: "") } }
     #endif
+    .canvasNavigationBar()
   }
 
   /// 아이콘 + 이름 + 오른쪽 화살표. 링크는 평평한 스타일로 두어 글자색을 우리 토큰으로 그린다.

@@ -47,6 +47,16 @@ extension View {
       .foregroundStyle(DesignTokens.Palette.textPrimary)
       .frame(minHeight: DesignTokens.Size.hitTarget)
   }
+
+  /// 카드 안의 시스템 `Toggle`. iOS의 스위치는 카드 안쪽 여백의 오른쪽 끝(구분선·날짜 칸의 끝)보다 2pt 밖으로 나와 그만큼 안으로 당긴다
+  /// (2x·3x 화면에서 모두 2pt로 재 봤다). 맥은 그대로다.
+  func formToggleStyle() -> some View {
+    #if os(iOS)
+      formRowStyle().padding(.trailing, 2)
+    #else
+      formRowStyle()
+    #endif
+  }
 }
 
 /// 카테고리 고르기 행: 왼쪽 "카테고리", 오른쪽에 고른 카테고리 색 점·이름·위아래 화살표. 상세와 루틴 편집이 같이 쓴다.

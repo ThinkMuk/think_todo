@@ -41,7 +41,7 @@ struct RoutineEditView: View {
           Hairline()
           Toggle("켜기", isOn: $draft.isActive)
             .tint(DesignTokens.Palette.brand)
-            .formRowStyle()
+            .formToggleStyle()
         }
       }
       .padding(DesignTokens.Space.md)
