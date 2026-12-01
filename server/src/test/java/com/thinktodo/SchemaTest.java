@@ -86,11 +86,15 @@ class SchemaTest extends IntegrationTestBase {
 	}
 
 	@Test
-	void refreshTokensColumns() {
-		assertThat(columns("refresh_tokens")).containsExactlyInAnyOrder(
-				"token_hash text not null",
-				"expires_at timestamp with time zone not null",
-				"created_at timestamp with time zone not null");
+	void refreshTokensTableIsDropped() {
+		// V2__drop_refresh_tokens.sql. 로그인을 없앴으니 인증 전용 테이블이 스키마에 남지 않는다.
+		Boolean tableIsGone = jdbc.sql("select to_regclass('refresh_tokens') is null").query(Boolean.class).single();
+		Integer migrations = jdbc.sql("select count(*) from flyway_schema_history where version = '2' and success")
+				.query(Integer.class)
+				.single();
+
+		assertThat(tableIsGone).isTrue();
+		assertThat(migrations).isEqualTo(1);
 	}
 
 	@Test
@@ -109,7 +113,7 @@ class SchemaTest extends IntegrationTestBase {
 				.list();
 
 		assertThat(primaryKeys).containsExactlyInAnyOrder(
-				"categories.id", "todos.id", "routines.id", "routine_skips.id", "refresh_tokens.token_hash");
+				"categories.id", "todos.id", "routines.id", "routine_skips.id");
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 import Foundation
 
 /// 서버와 주고받는 호출이 실패하는 이유. `SyncEngine`은 이 값으로 결과를 가른다.
+/// `unauthorized`는 서버가 키를 거절했다(401)는 뜻이다. 다시 보내도 같은 결과라 재시도하지 않는다.
 public enum APIError: Error, Equatable { case unauthorized, offline, server(status: Int) }
 
 /// push 응답의 `status`(계약 5장).
@@ -47,7 +48,7 @@ public struct PullResult: Codable, Sendable {
   }
 }
 
-/// 서버 호출. 실패는 `APIError`로 던진다(401은 `.unauthorized`, 네트워크 실패는 `.offline`).
+/// 서버 호출. 실패는 `APIError`로 던진다(401 = 서버가 키를 거절함은 `.unauthorized`, 네트워크 실패는 `.offline`).
 public protocol SyncAPI: Sendable {
   func push(_ changes: ChangeSet) async throws -> PushResult
   func pull(since: Int64, limit: Int) async throws -> PullResult

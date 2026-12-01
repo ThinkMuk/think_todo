@@ -38,90 +38,33 @@ func httpResponse(for request: URLRequest, status: Int) -> HTTPURLResponse {
     headerFields: ["Content-Type": "application/json; charset=utf-8"])!
 }
 
-/// 토큰 회전을 서버처럼 따르는 가짜 전송: 만료된 액세스 토큰은 401이고, 리프레시 토큰은 한 번 쓰면 무효가 된다.
-/// 같은 리프레시 토큰을 두 번 쓰면 두 번째는 401이라 `rejectedRefreshCalls`가 올라간다.
-actor RotatingBackend: HTTPTransport {
-  private var validAccess: String
-  private var validRefresh: String
-  private var rotations = 0
+/// 서버가 기대하는 키를 따르는 가짜 전송: `/api/v1/health`는 키 없이 200이고, `sync/pull`과 `sync/push`는 `Authorization`이
+/// `Bearer <기대하는 키>`와 정확히 같을 때만 200이다. 아니면 본문 없는 401이다(헤더 없음, 스킴 틀림, 키 틀림이 모두 같다).
+/// 다른 경로는 404다. 받은 요청은 전부 기록한다. 200 본문은 빈 pull 응답과 빈 push 응답이다.
+actor KeyCheckingBackend: HTTPTransport {
+  private let expectedKey: String
+  private(set) var requests: [URLRequest] = []
 
-  /// 리프레시는 만료된 액세스 토큰으로 온 요청이 이만큼 도착한 뒤에 응답한다(요청들이 모두 진행 중임을 보장).
-  private let refreshWaitsForStaleArrivals: Int
-  /// 이 쿼리로 온 만료 요청은 `releaseHeld()`가 불릴 때까지 401 응답을 내보내지 않는다.
-  private let heldQuery: String?
-  private var held: [CheckedContinuation<Void, Never>] = []
-
-  private(set) var refreshCalls = 0
-  private(set) var rejectedRefreshCalls = 0
-  private(set) var staleArrivals = 0
-  /// 200을 돌려준 요청의 `Authorization` 헤더 값.
-  private(set) var servedAuthorizations: [String] = []
-
-  init(
-    validAccess: String, validRefresh: String, refreshWaitsForStaleArrivals: Int = 0,
-    heldQuery: String? = nil
-  ) {
-    self.validAccess = validAccess
-    self.validRefresh = validRefresh
-    self.refreshWaitsForStaleArrivals = refreshWaitsForStaleArrivals
-    self.heldQuery = heldQuery
-  }
-
-  /// 리프레시가 한 번 돈 뒤 서버가 유효하다고 보는 토큰 쌍(`rotation` 번째).
-  static func rotatedTokens(_ rotation: Int) -> Tokens {
-    Tokens(
-      accessToken: "test-access-r\(rotation)", refreshToken: "test-refresh-r\(rotation)",
-      accessExpiresAt: Date(timeIntervalSince1970: 1_796_015_991.349))
-  }
-
-  var heldCount: Int { held.count }
-
-  func releaseHeld() {
-    let waiting = held
-    held = []
-    for continuation in waiting { continuation.resume() }
+  init(expectedKey: String) {
+    self.expectedKey = expectedKey
   }
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-    if request.url?.path == "/api/v1/auth/refresh" { return await refresh(request) }
-
-    let authorization = request.value(forHTTPHeaderField: "Authorization") ?? ""
-    guard authorization == "Bearer \(validAccess)" else {
-      staleArrivals += 1
-      if let heldQuery, request.url?.query == heldQuery {
-        await withCheckedContinuation { held.append($0) }
+    requests.append(request)
+    switch request.url?.path {
+    case "/api/v1/health":
+      return (Data(#"{"status":"UP"}"#.utf8), httpResponse(for: request, status: 200))
+    case "/api/v1/sync/pull", "/api/v1/sync/push":
+      guard request.value(forHTTPHeaderField: "Authorization") == "Bearer \(expectedKey)" else {
+        return (Data(), httpResponse(for: request, status: 401))
       }
-      return (Data(), httpResponse(for: request, status: 401))
+      let body =
+        request.url?.path == "/api/v1/sync/pull"
+        ? #"{"changes":{"categories":[],"todos":[],"routines":[],"routineSkips":[]},"nextSeq":0,"hasMore":false}"#
+        : #"{"results":[],"rejected":[],"serverSeq":0}"#
+      return (Data(body.utf8), httpResponse(for: request, status: 200))
+    default:
+      return (Data(), httpResponse(for: request, status: 404))
     }
-    servedAuthorizations.append(authorization)
-    return (Data(#"{"ok":true}"#.utf8), httpResponse(for: request, status: 200))
-  }
-
-  private func refresh(_ request: URLRequest) async -> (Data, HTTPURLResponse) {
-    refreshCalls += 1
-    let deadline = ContinuousClock.now + .seconds(5)
-    while staleArrivals < refreshWaitsForStaleArrivals, ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(2))
-    }
-    // 기다리던 요청이 다 오지 않은 채 시간이 다 됐다면 동시성 가정이 깨진 것이니 조용히 넘기지 않고 테스트를 실패시킨다.
-    if staleArrivals < refreshWaitsForStaleArrivals {
-      Issue.record(
-        "리프레시 전에 만료 요청 \(refreshWaitsForStaleArrivals)개를 기다렸지만 \(staleArrivals)개만 도착했다")
-    }
-
-    let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
-    guard body?["refreshToken"] == validRefresh else {
-      rejectedRefreshCalls += 1
-      return (Data(), httpResponse(for: request, status: 401))
-    }
-    rotations += 1
-    let issued = Self.rotatedTokens(rotations)
-    validAccess = issued.accessToken
-    validRefresh = issued.refreshToken
-    let json = """
-      {"accessToken":"\(issued.accessToken)","refreshToken":"\(issued.refreshToken)",\
-      "accessExpiresAt":"2026-11-30T05:19:51.349Z"}
-      """
-    return (Data(json.utf8), httpResponse(for: request, status: 200))
   }
 }

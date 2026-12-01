@@ -6,9 +6,7 @@ spring:
     username: ${DB_USER}
     password: ${DB_PASSWORD}
 
-# 계정 하나와 JWT 비밀키. 기본값을 두지 않아서 환경 변수가 없으면 기동에 실패한다.
+# 서버 키 하나. 기본값을 두지 않아서 환경 변수가 없으면 기동에 실패한다.
 app:
   auth:
-    username: ${APP_USERNAME}
-    password-hash: ${APP_PASSWORD_HASH}
-    jwt-secret: ${JWT_SECRET}
+    api-key: ${APP_API_KEY}

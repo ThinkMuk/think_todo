@@ -147,7 +147,7 @@ abstract class SyncTestBase extends IntegrationTestBase {
 
 	ResponseSpec pushRaw(Object body) {
 		return client.post().uri("/api/v1/sync/push")
-				.header("Authorization", "Bearer " + accessToken())
+				.header("Authorization", bearer())
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(body)
 				.exchange();
@@ -162,7 +162,7 @@ abstract class SyncTestBase extends IntegrationTestBase {
 
 	ResponseSpec pullRaw(String query) {
 		return client.get().uri("/api/v1/sync/pull" + query)
-				.header("Authorization", "Bearer " + accessToken())
+				.header("Authorization", bearer())
 				.exchange();
 	}
 

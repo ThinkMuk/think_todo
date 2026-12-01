@@ -32,7 +32,7 @@ if [ -f "$ENV_FILE" ]; then
   compose+=(--env-file "$ENV_FILE")
 fi
 
-# 덤프에는 모든 할 일과 비밀번호 해시가 들어 있다. 나만 읽게 한다.
+# 덤프에는 모든 할 일이 들어 있다. 나만 읽게 한다.
 umask 077
 mkdir -p "$BACKUP_DIR"
 

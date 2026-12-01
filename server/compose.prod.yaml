@@ -42,9 +42,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/thinktodo
       DB_USER: ${DB_USER:-thinktodo}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
-      APP_USERNAME: ${APP_USERNAME:?APP_USERNAME is required}
-      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH is required}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      APP_API_KEY: ${APP_API_KEY:?APP_API_KEY is required}
       # Dockerfile을 바꾸지 않고 JVM 메모리를 정한다. 메모리 1GB 안팎 VM 기준 기본값이고, 2GB 이상이면 prod.env에서 늘린다.
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xmx256m -XX:+UseSerialGC}
     healthcheck:

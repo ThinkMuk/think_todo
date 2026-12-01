@@ -24,9 +24,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/thinktodo
       DB_USER: ${DB_USER:-thinktodo}
       DB_PASSWORD: ${DB_PASSWORD:-thinktodo-dev}
-      APP_USERNAME: ${APP_USERNAME:?APP_USERNAME is required}
-      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH is required}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      APP_API_KEY: ${APP_API_KEY:?APP_API_KEY is required}
     ports:
       - "127.0.0.1:8080:8080"
 

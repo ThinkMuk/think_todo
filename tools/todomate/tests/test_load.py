@@ -1,5 +1,6 @@
-"""load.py 테스트. 가짜 HTTP 서버(스레드)가 계약 4장 병합 규칙과 5장 login/push를 흉내 낸다.
-실제 서버와 todo mate 서비스에는 요청하지 않는다. 비밀번호는 테스트 안의 가짜 값이다."""
+"""load.py 테스트. 가짜 HTTP 서버(스레드)가 계약 4장 병합 규칙과 5장 push(Authorization: Bearer 고정 키)를 흉내 낸다.
+실제 서버와 todo mate 서비스에는 요청하지 않는다. 키는 테스트 안의 가짜 값이다."""
+import contextlib
 import http.server
 import io
 import json
@@ -21,29 +22,24 @@ import transform  # noqa: E402
 import uuid5  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
-USERNAME = "fixture-user"
-PASSWORD = "Zz9!fake-pw-for-tests"
+KEY = "test-key-not-a-real-secret-000000000000"
 TS = "2025-12-01T00:00:00.000Z"
 
 
 # ---------------------------------------------------------------- 가짜 서버
 
 class FakeServer:
-    """계약 5장의 login/push와 4장의 병합을 구현한다. 테스트가 동작을 바꾸는 손잡이를 가진다."""
+    """계약 5장의 push(Authorization: Bearer 고정 키)와 4장의 병합을 구현한다. 테스트가 동작을 바꾸는 손잡이를 가진다."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.store = {}                 # (type, id) -> record
         self.seq = 0
-        self.logins = 0
-        self.tokens = set()
+        self.requests = []              # 받은 요청마다 (경로, Authorization 헤더). 인증 검사 전에 쌓는다
         self.push_attempts = 0          # 인증 검사 전에 센다
         self.push_sizes = []            # 인증을 통과한 push마다 레코드 수
         self.push_kinds = []            # 같은 push의 (카테고리 수, 할 일 수)
-        self.push_overrides = {}        # push 시도 번호(1부터) -> (status, obj, headers)
-        self.revoke_at = set()          # 이 시도 번호에서 모든 토큰을 무효로 한다(만료 흉내)
-        self.always_401_on_push = False
-        self.login_override = None      # (status, obj, headers)
+        self.push_overrides = {}        # push 시도 번호(1부터) -> (status, obj, headers). 인증을 통과한 뒤에 적용한다
         self.drop_result = False        # results에서 하나를 빼고 돌려준다
         self.mangle_response = None     # 200 응답 본문(dict)을 보내기 직전에 고치는 함수
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -85,35 +81,18 @@ class FakeServer:
 
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-                if self.path == "/api/v1/auth/login":
-                    fake.login(self, raw)
-                elif self.path == "/api/v1/sync/push":
+                fake.requests.append((self.path, self.headers.get("Authorization", "")))
+                if self.path == "/api/v1/sync/push":
                     fake.push(self, raw)
                 else:
                     fake.reply(self, 404)
 
         return Handler
 
-    def login(self, h, raw):
-        with self.lock:
-            if self.login_override:
-                status, obj, headers = self.login_override
-                return self.reply(h, status, obj, headers)
-            body = json.loads(raw)
-            if body.get("username") != USERNAME or body.get("password") != PASSWORD:
-                return self.reply(h, 401)
-            self.logins += 1
-            token = "token-%d" % self.logins
-            self.tokens.add(token)
-            self.reply(h, 200, {"accessToken": token, "refreshToken": "r", "accessExpiresAt": "2030-01-01T00:00:00.000Z"})
-
     def push(self, h, raw):
         with self.lock:
             self.push_attempts += 1
-            if self.push_attempts in self.revoke_at:
-                self.tokens.clear()
-            auth = h.headers.get("Authorization", "")
-            if self.always_401_on_push or not auth.startswith("Bearer ") or auth[7:] not in self.tokens:
+            if h.headers.get("Authorization", "") != "Bearer " + KEY:
                 return self.reply(h, 401)
             changes = json.loads(raw)["changes"]
             kinds = (("categories", "category"), ("todos", "todo"), ("routines", "routine"),
@@ -184,8 +163,16 @@ def no_input(prompt=""):
     raise AssertionError("이 상황에서는 확인을 묻지 않아야 한다")
 
 
-def no_password(prompt=""):
-    raise AssertionError("이 상황에서는 비밀번호를 묻지 않아야 한다")
+def no_key(prompt=""):
+    raise AssertionError("이 상황에서는 서버 키를 묻지 않아야 한다")
+
+
+def at_terminal():
+    return True
+
+
+def not_at_terminal():
+    return False
 
 
 class LoadTestBase(unittest.TestCase):
@@ -200,11 +187,11 @@ class LoadTestBase(unittest.TestCase):
     def write_changes(self, changes):
         (self.out / "changes.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2), "utf-8")
 
-    def run_load(self, server=None, getpass_fn=None, input_fn=no_input, extra=()):
-        argv = ["--server", server or self.fake.url, "--username", USERNAME, "--out", str(self.out)] + list(extra)
+    def run_load(self, server=None, getpass_fn=None, input_fn=no_input, extra=(), isatty_fn=at_terminal):
+        argv = ["--server", server or self.fake.url, "--out", str(self.out)] + list(extra)
         out, err = io.StringIO(), io.StringIO()
         code = load.main(argv, stdout=out, stderr=err,
-                         getpass_fn=getpass_fn or (lambda prompt="": PASSWORD), input_fn=input_fn)
+                         getpass_fn=getpass_fn or (lambda prompt="": KEY), input_fn=input_fn, isatty_fn=isatty_fn)
         return code, out.getvalue(), err.getvalue()
 
 
@@ -288,21 +275,43 @@ class LoadTest(LoadTestBase):
                         self.assertEqual(self.fake.store[(kind, record["id"])], record)   # 한글·이모지까지 그대로
                 self.assertEqual(len(self.fake.store), sum(expected))
 
-    def test_dry_run_sends_nothing_and_asks_no_password(self):
+    def test_dry_run_sends_nothing_and_asks_no_key(self):
         self.write_changes(synthetic_changes(100, 1100))
-        code, out, err = self.run_load(getpass_fn=no_password, extra=["--dry-run"])
+        code, out, err = self.run_load(getpass_fn=no_key, extra=["--dry-run"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.fake.logins, 0)
+        self.assertEqual(self.fake.requests, [])
         self.assertEqual(self.fake.push_attempts, 0)
         self.assertIn("배치 3개", out)
         self.assertIn("1200", out)
 
     def test_empty_changes_connect_nowhere(self):
         self.write_changes(synthetic_changes(0, 0))
-        code, out, err = self.run_load(getpass_fn=no_password)
+        code, out, err = self.run_load(getpass_fn=no_key)
         self.assertEqual(code, 0, err)
         self.assertIn("보낼 레코드가 없다", out)
-        self.assertEqual(self.fake.push_attempts + self.fake.logins, 0)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_push_sends_bearer_key(self):
+        self.write_changes(synthetic_changes(100, 1100))
+        code, out, err = self.run_load()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.fake.requests), 3)
+        for path, auth in self.fake.requests:
+            self.assertEqual(path, "/api/v1/sync/push")              # 로그인 같은 다른 요청은 없다
+            self.assertEqual(auth, "Bearer " + KEY)                  # 모든 배치에 같은 키
+
+    def test_key_is_asked_once_with_the_server_key_prompt_and_stripped(self):
+        self.write_changes(synthetic_changes(1, 1))
+        prompts = []
+
+        def getpass_fn(prompt=""):
+            prompts.append(prompt)
+            return "  \t" + KEY + " \r\n"
+
+        code, out, err = self.run_load(getpass_fn=getpass_fn)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(prompts, ["서버 키: "])
+        self.assertEqual(self.fake.requests, [("/api/v1/sync/push", "Bearer " + KEY)])
 
 
 class LoadFailureTest(LoadTestBase):
@@ -330,38 +339,42 @@ class LoadFailureTest(LoadTestBase):
         self.assertIn("APPLIED 700", out)
         self.assertEqual(len(self.fake.store), 1200)
 
-    def test_wrong_password_401(self):
+    def test_wrong_key_401(self):
         self.write_changes(synthetic_changes(1, 3))
-        code, out, err = self.run_load(getpass_fn=lambda prompt="": "wrong-password-xyz")
+        code, out, err = self.run_load(getpass_fn=lambda prompt="": "wrong-key-xyz")
         self.assertEqual(code, load.EXIT_AUTH)
         self.assertIn("401", err)
-        self.assertIn("로그인", err)
-        self.assertEqual(self.fake.push_attempts, 0)
-        self.assertNotIn("wrong-password-xyz", out + err)
+        self.assertIn("서버가 키를 거절했다", err)
+        self.assertNotIn("로그인", err)
+        self.assertNotIn("wrong-key-xyz", out + err)
+        self.assertNotIn(KEY, out + err)
 
-    def test_expired_token_logs_in_again_once(self):
-        self.write_changes(synthetic_changes(100, 1100))
-        self.fake.revoke_at = {2}                                  # 두 번째 배치에서 토큰이 만료된 것처럼
-        code, out, err = self.run_load()
-        self.assertEqual(code, 0, err)
-        self.assertEqual(self.fake.logins, 2)
-        self.assertEqual(self.fake.push_sizes, [500, 500, 200])
-        self.assertEqual(len(self.fake.store), 1200)
-
-    def test_push_401_after_relogin_stops(self):
-        self.write_changes(synthetic_changes(1, 3))
-        self.fake.always_401_on_push = True
-        code, out, err = self.run_load()
-        self.assertEqual(code, load.EXIT_AUTH)
-        self.assertIn("401", err)
-        self.assertEqual(self.fake.logins, 2)                      # 처음 한 번 + 다시 로그인 한 번
+    def test_401_is_not_retried(self):
+        self.write_changes(synthetic_changes(100, 1100))               # 배치 3개
+        with self.subTest("첫 배치부터 401"):
+            code, out, err = self.run_load(getpass_fn=lambda prompt="": "wrong-key-xyz")
+            self.assertEqual(code, load.EXIT_AUTH)
+            self.assertEqual(self.fake.push_attempts, 1)               # 다시 보내지도, 뒤 배치로 가지도 않는다
+            self.assertEqual(len(self.fake.requests), 1)
+            self.assertEqual(self.fake.push_sizes, [])
+        with self.subTest("둘째 배치에서 401"):
+            self.fake.push_attempts = 0
+            self.fake.requests.clear()
+            self.fake.push_sizes.clear()
+            self.fake.push_overrides[2] = (401, None, None)            # 서버가 도중에 키를 바꾼 것처럼
+            code, out, err = self.run_load()
+            self.assertEqual(code, load.EXIT_AUTH)
+            self.assertEqual(self.fake.push_attempts, 2)               # 둘째 배치를 한 번만 보내고 멈춘다
+            self.assertEqual(self.fake.push_sizes, [500, 500])         # 첫 배치와 둘째 배치가 한 번씩, 셋째는 없다
+            self.assertIn("2/3", err)                                  # 어느 배치에서 멈췄는지는 알려 준다
+            self.assertNotIn("다시 로그인", err)
 
     def test_network_error(self):
         self.write_changes(synthetic_changes(1, 3))
         code, out, err = self.run_load(server="http://127.0.0.1:%d" % free_port())
         self.assertEqual(code, load.EXIT_NETWORK)
         self.assertIn("연결", err)
-        self.assertNotIn(PASSWORD, out + err)
+        self.assertNotIn(KEY, out + err)
 
     def test_server_error_500(self):
         self.write_changes(synthetic_changes(1, 3))
@@ -372,11 +385,15 @@ class LoadFailureTest(LoadTestBase):
 
     def test_redirect_is_not_followed(self):
         self.write_changes(synthetic_changes(1, 3))
-        self.fake.login_override = (302, None, {"Location": "http://127.0.0.1:1/elsewhere"})
+        elsewhere = FakeServer()                                       # 키가 넘어가면 여기에 요청이 찍힌다
+        self.addCleanup(elsewhere.close)
+        self.fake.push_overrides[1] = (302, None, {"Location": elsewhere.url + "/api/v1/sync/push"})
         code, out, err = self.run_load()
         self.assertEqual(code, load.EXIT_RESPONSE)
         self.assertIn("리다이렉트", err)
-        self.assertEqual(self.fake.push_attempts, 0)
+        self.assertEqual(self.fake.push_attempts, 1)
+        self.assertEqual(elsewhere.requests, [])
+        self.assertNotIn(KEY, out + err)
 
     def test_result_count_mismatch_stops(self):
         self.write_changes(synthetic_changes(1, 3))
@@ -390,34 +407,194 @@ class LoadFailureTest(LoadTestBase):
         changes["todos"][1]["title"] = ""
         changes["todos"][2]["title"] = "\ud800"                    # 짝 없는 서로게이트도 죽지 않고 거절
         (self.out / "changes.json").write_text(json.dumps(changes), "utf-8")      # ensure_ascii라 \ud800 이스케이프로 남는다
-        code, out, err = self.run_load(getpass_fn=no_password)
+        code, out, err = self.run_load(getpass_fn=no_key)
         self.assertEqual(code, load.EXIT_INVALID)
         self.assertIn("title", err)
-        self.assertEqual(self.fake.push_attempts + self.fake.logins, 0)
+        self.assertEqual(self.fake.requests, [])
 
     def test_missing_changes_file(self):
-        code, out, err = self.run_load(getpass_fn=no_password)
+        code, out, err = self.run_load(getpass_fn=no_key)
         self.assertEqual(code, load.EXIT_INPUT)
         self.assertIn("changes.json", err)
         self.assertIn("transform.py", err)
 
     def test_malformed_changes_file(self):
         (self.out / "changes.json").write_text("{not json", "utf-8")
-        code, out, err = self.run_load(getpass_fn=no_password)
+        code, out, err = self.run_load(getpass_fn=no_key)
         self.assertEqual(code, load.EXIT_INPUT)
         self.assertIn("changes.json", err)
 
     def test_bad_server_url(self):
         self.write_changes(synthetic_changes(1, 1))
         for url in ("ftp://example.com", "not-a-url", "   "):
-            code, out, err = self.run_load(server=url, getpass_fn=no_password)
+            code, out, err = self.run_load(server=url, getpass_fn=no_key)
             self.assertEqual(code, load.EXIT_INPUT, url)
 
-    def test_empty_password_is_refused(self):
+    def test_empty_key_is_refused(self):
         self.write_changes(synthetic_changes(1, 1))
-        code, out, err = self.run_load(getpass_fn=lambda prompt="": "")
+        for given in ("", "   ", "\r\n"):
+            with self.subTest(repr(given)):
+                code, out, err = self.run_load(getpass_fn=lambda prompt="", given=given: given)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertIn("서버 키가 비어 있다", err)
+                self.assertEqual(self.fake.requests, [])
+
+    def test_key_that_cannot_be_a_header_value_is_refused_without_echoing_it(self):
+        self.write_changes(synthetic_changes(1, 1))
+        for given in ("two words", "line1\nline2", "키-한글", "tab\tinside"):
+            with self.subTest(repr(given)):
+                code, out, err = self.run_load(getpass_fn=lambda prompt="", given=given: given)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertIn("서버 키", err)
+                self.assertNotIn(given, out + err)
+                self.assertEqual(self.fake.requests, [])
+
+
+class ArgumentTest(LoadTestBase):
+    def run_main(self, argv):
+        """(종료 코드, 출력 전부). 주입한 스트림 말고 진짜 stdout/stderr로 새는 것이 있으면 실패시키려고 그쪽도 붙잡는다."""
+        leaked = io.StringIO()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(leaked), contextlib.redirect_stdout(leaked):
+            code = load.main(argv, stdout=out, stderr=err, getpass_fn=no_key, input_fn=no_input, isatty_fn=at_terminal)
+        self.assertEqual(leaked.getvalue(), "")
+        return code, out.getvalue() + err.getvalue()
+
+    def base_argv(self):
+        return ["--server", self.fake.url, "--out", str(self.out)]
+
+    def test_username_argument_is_gone(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, text = self.run_main(self.base_argv() + ["--username", "someone"])
         self.assertEqual(code, load.EXIT_INPUT)
-        self.assertEqual(self.fake.logins, 0)
+        self.assertEqual(load.EXIT_INPUT, 2)
+        self.assertNotIn("someone", text)                            # 모르는 인자의 값은 출력하지 않는다
+        self.assertEqual(self.fake.requests, [])
+
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured), self.assertRaises(SystemExit) as raised:
+            load.main(["--help"], stdout=io.StringIO(), stderr=io.StringIO(), getpass_fn=no_key, input_fn=no_input)
+        self.assertEqual(raised.exception.code, 0)
+        self.assertNotIn("--username", captured.getvalue())
+        self.assertNotIn("비밀번호", captured.getvalue())
+        self.assertFalse(hasattr(load.Session, "login"))
+
+    def test_key_cannot_be_passed_as_an_argument(self):
+        self.write_changes(synthetic_changes(1, 1))
+        cases = [([flag, KEY], 2) for flag in ("--key", "--password", "--token")]
+        cases += [([flag + "=" + KEY], 1) for flag in ("--key", "--password", "--token")]
+        cases += [([KEY], 1), (["a key with spaces " + KEY], 1)]       # 위치 인자로도, 공백이 든 값으로도
+        for index, (extra, count) in enumerate(cases):
+            with self.subTest(case=index):
+                code, text = self.run_main(self.base_argv() + extra)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertNotIn(KEY, text)                          # stderr·stdout 어디에도 키가 없다
+                self.assertIn("알 수 없는 인자가 %d개" % count, text)
+                self.assertIn("값은 출력하지 않는다", text)
+                self.assertIn("usage:", text)                        # 사용법은 보인다
+                self.assertEqual(self.fake.requests, [])
+
+    def test_other_argparse_errors_never_echo_given_values(self):
+        self.write_changes(synthetic_changes(1, 1))
+        # 줄여 쓴 플래그는 받아 주지 않으므로 모르는 인자로 센다(값은 어느 쪽이든 출력하지 않는다).
+        for name, extra, message in (
+            ("값이 붙은 플래그", ["--dry-run=" + KEY], "인자가 올바르지 않다"),
+            ("줄여 쓴 플래그에 값을 붙임", ["--dry=" + KEY], "알 수 없는 인자가 1개"),
+        ):
+            with self.subTest(name):
+                code, text = self.run_main(["--server", self.fake.url] + extra)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertNotIn(KEY, text)
+                self.assertIn(message, text)
+                self.assertIn("usage:", text)
+                self.assertEqual(self.fake.requests, [])
+
+    def test_abbreviated_options_are_not_accepted_so_a_value_never_becomes_the_server_address(self):
+        self.write_changes(synthetic_changes(1, 1))
+        cases = [
+            ["--s=" + KEY, "--out", str(self.out)],                   # --server로 줄여 쓰고 값을 붙임
+            ["--serv", KEY, "--out", str(self.out)],                  # --server로 줄여 쓰고 값을 따로 줌
+        ]
+        cases += [self.base_argv() + extra for extra in (["--s=" + KEY], ["--serv", KEY])]   # 정식 --server도 함께
+        for index, argv in enumerate(cases):
+            with self.subTest(case=index):
+                code, text = self.run_main(argv)
+                self.assertEqual(code, load.EXIT_INPUT)
+                self.assertEqual(load.EXIT_INPUT, 2)
+                self.assertNotIn(KEY, text)                          # 서버 주소로 읽혀 경고 문구에 찍히지 않는다
+                self.assertIn("usage:", text)
+                self.assertEqual(self.fake.requests, [])
+
+    def test_missing_required_argument_names_the_option_but_not_other_values(self):
+        code, text = self.run_main(["--out", str(self.out)])
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("required: --server", text)                    # 고정 문구로 바뀌지 않고 어느 옵션이 빠졌는지 알려 준다
+        self.assertNotIn("인자가 올바르지 않다", text)
+        self.assertIn("usage:", text)
+        self.assertNotIn(str(self.out), text)
+
+        code, text = self.run_main(["--server"])
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("argument --server: expected one argument", text)
+        self.assertNotIn("인자가 올바르지 않다", text)
+        self.assertIn("usage:", text)
+
+
+class TerminalTest(LoadTestBase):
+    """tty가 아니면 getpass가 입력을 화면에 그대로 보이는 대체 동작으로 넘어가므로, 키를 읽기 전에 끝낸다."""
+
+    def test_key_is_not_read_when_stdin_is_not_a_terminal(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(getpass_fn=no_key, isatty_fn=not_at_terminal)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("터미널", err)
+        self.assertIn("아무것도 보내지 않았다", err)
+        self.assertEqual(self.fake.requests, [])
+        self.assertEqual(self.fake.push_attempts, 0)
+
+    def test_check_comes_before_the_plain_http_confirmation(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_key, input_fn=no_input,
+                                       isatty_fn=not_at_terminal)       # 확인도 키도 묻지 않는다(둘 다 표준 입력을 읽는다)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertIn("터미널", err)
+
+    def test_dry_run_and_empty_changes_do_not_need_a_terminal(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(getpass_fn=no_key, extra=["--dry-run"], isatty_fn=not_at_terminal)
+        self.assertEqual(code, 0, err)
+        self.write_changes(synthetic_changes(0, 0))
+        code, out, err = self.run_load(getpass_fn=no_key, isatty_fn=not_at_terminal)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_a_terminal_reads_the_key_as_before(self):
+        self.write_changes(synthetic_changes(1, 1))
+        code, out, err = self.run_load(isatty_fn=at_terminal)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.fake.store), 2)
+
+    def test_default_check_looks_at_the_real_stdin(self):
+        self.write_changes(synthetic_changes(1, 1))
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(KEY + "\n")):       # 파이프로 키를 흘려 넣은 상황
+            code = load.main(["--server", self.fake.url, "--out", str(self.out)], stdout=out, stderr=err,
+                             getpass_fn=no_key, input_fn=no_input)
+        self.assertEqual(code, load.EXIT_INPUT)
+        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+        self.assertEqual(self.fake.requests, [])
+
+    def test_stdin_is_tty(self):
+        class Terminal:
+            def isatty(self):
+                return True
+
+        closed = io.StringIO()
+        closed.close()
+        for name, stdin, expected in (("StringIO", io.StringIO(), False), ("터미널", Terminal(), True),
+                                      ("없음", None, False), ("닫힘", closed, False)):
+            with self.subTest(name), mock.patch.object(sys, "stdin", stdin):
+                self.assertEqual(load.stdin_is_tty(), expected)
 
 
 class RejectedComparisonTest(LoadTestBase):
@@ -584,25 +761,25 @@ class RejectedComparisonTest(LoadTestBase):
 
 
 class ServerAddressTest(LoadTestBase):
-    def test_server_with_a_path_is_refused_before_the_password(self):
+    def test_server_with_a_path_is_refused_before_the_key(self):
         self.write_changes(synthetic_changes(1, 1))
         for suffix in ("/api", "/api/v1/sync/push", "/todo/", "//", "?x=1", "#frag", "/;a=b"):
             with self.subTest(suffix):
-                code, out, err = self.run_load(server=self.fake.url + suffix, getpass_fn=no_password, input_fn=no_input)
+                code, out, err = self.run_load(server=self.fake.url + suffix, getpass_fn=no_key, input_fn=no_input)
                 self.assertEqual(code, load.EXIT_INPUT)
                 self.assertIn("경로", err)
                 self.assertIn("/api/v1", err)                             # 왜 안 되는지(뒤에 그대로 이어 붙인다)를 말해 준다
-                self.assertEqual(self.fake.logins + self.fake.push_attempts, 0)
+                self.assertEqual(self.fake.requests, [])
 
     def test_dry_run_refuses_a_path_too(self):
         self.write_changes(synthetic_changes(1, 1))
-        code, out, err = self.run_load(server=self.fake.url + "/api", extra=["--dry-run"], getpass_fn=no_password)
+        code, out, err = self.run_load(server=self.fake.url + "/api", extra=["--dry-run"], getpass_fn=no_key)
         self.assertEqual(code, load.EXIT_INPUT)
         self.assertNotIn("--dry-run: 아무것도", out)
 
     def test_plain_http_confirmation_is_not_asked_for_a_refused_address(self):
         self.write_changes(synthetic_changes(1, 1))
-        code, out, err = self.run_load(server="http://example.invalid/api", getpass_fn=no_password, input_fn=no_input)
+        code, out, err = self.run_load(server="http://example.invalid/api", getpass_fn=no_key, input_fn=no_input)
         self.assertEqual(code, load.EXIT_INPUT)
 
     def test_bare_address_with_or_without_trailing_slash_works(self):
@@ -616,7 +793,7 @@ class ServerAddressTest(LoadTestBase):
 
 
 class ConfirmationTest(LoadTestBase):
-    def test_plain_http_remote_asks_before_the_password(self):
+    def test_plain_http_remote_asks_before_the_key(self):
         self.write_changes(synthetic_changes(1, 1))
         calls = []
 
@@ -624,7 +801,7 @@ class ConfirmationTest(LoadTestBase):
             calls.append("input")
             return "n"
 
-        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_password, input_fn=answer_no)
+        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_key, input_fn=answer_no)
         self.assertEqual(code, load.EXIT_DECLINED)
         self.assertEqual(calls, ["input"])
         self.assertIn("https", out + err)
@@ -635,7 +812,7 @@ class ConfirmationTest(LoadTestBase):
         def eof(prompt=""):
             raise EOFError
 
-        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_password, input_fn=eof)
+        code, out, err = self.run_load(server="http://example.invalid", getpass_fn=no_key, input_fn=eof)
         self.assertEqual(code, load.EXIT_DECLINED)
 
     def test_plain_http_remote_proceeds_after_yes(self):
@@ -646,14 +823,14 @@ class ConfirmationTest(LoadTestBase):
             calls.append("input")
             return "yes"
 
-        def password(prompt=""):
+        def key(prompt=""):
             calls.append("getpass")
-            return PASSWORD
+            return KEY
 
         with mock.patch.object(load, "is_insecure_remote", return_value=True):
-            code, out, err = self.run_load(getpass_fn=password, input_fn=answer_yes)
+            code, out, err = self.run_load(getpass_fn=key, input_fn=answer_yes)
         self.assertEqual(code, 0, err)
-        self.assertEqual(calls, ["input", "getpass"])              # 확인이 먼저, 비밀번호는 그 다음
+        self.assertEqual(calls, ["input", "getpass"])              # 확인이 먼저, 키는 그 다음
         self.assertEqual(len(self.fake.store), 2)
 
     def test_loopback_and_https_never_ask(self):
@@ -663,46 +840,71 @@ class ConfirmationTest(LoadTestBase):
 
 
 class SecretTest(LoadTestBase):
-    def test_password_never_appears_in_output_or_files(self):
+    def test_key_never_appears_in_output(self):
         scenarios = []
         changes = synthetic_changes(100, 1100)
 
         def scenario(name, prepare=None, **kw):
             self.fake.store.clear()
             self.fake.push_overrides.clear()
-            self.fake.login_override = None
-            self.fake.always_401_on_push = False
+            self.fake.mangle_response = None
             self.fake.drop_result = False
+            self.fake.push_attempts = 0
             if prepare:
                 prepare()
             self.write_changes(changes)
             code, out, err = self.run_load(**kw)
             scenarios.append((name, code, out + err))
 
+        def override(status, body):
+            return lambda: self.fake.push_overrides.update({1: (status, body, None)})
+
+        def echo_in_success(body):
+            body["note"] = KEY                                       # 성공 응답에 키가 섞여 있어도 출력하지 않는다
+
         scenario("성공")
-        scenario("서버가 비밀번호를 되돌려 보내는 400",
-                 lambda: self.fake.push_overrides.update({self.fake.push_attempts + 1: (400, {"error": "echo " + PASSWORD}, None)}))
-        scenario("본문이 JSON이 아닌 500",
-                 lambda: self.fake.push_overrides.update({self.fake.push_attempts + 1: (500, ("oops " + PASSWORD).encode(), None)}))
-        scenario("로그인 500 (비밀번호를 되돌려 보냄)",
-                 lambda: setattr(self.fake, "login_override", (500, {"error": PASSWORD}, None)))
+        scenario("성공 응답에 키가 섞임", lambda: setattr(self.fake, "mangle_response", echo_in_success))
+        scenario("서버가 키를 되돌려 보내는 400", override(400, {"error": "echo " + KEY}))
+        scenario("401 본문에 키가 섞임", override(401, {"error": "bad key " + KEY}))
+        wrong = "wrong-" + KEY[6:]
+        scenario("틀린 키로 401", getpass_fn=lambda prompt="": wrong)
+        scenario("JSON 오류 본문에 키가 섞인 500", override(500, {"error": "boom " + KEY}))
+        scenario("JSON이 아닌 오류 본문에 키가 섞인 500", override(500, ("oops " + KEY).encode()))
+        scenario("error 필드가 없는 JSON 본문에 키가 섞인 503", override(503, {"detail": KEY}))
         scenario("네트워크 오류", server="http://127.0.0.1:%d" % free_port())
-        scenario("푸시 401", lambda: setattr(self.fake, "always_401_on_push", True))
 
         for name, code, text in scenarios:
-            self.assertNotIn(PASSWORD, text, name)
+            self.assertNotIn(KEY, text, name)
+            self.assertNotIn("Bearer", text, name)
         by_name = {name: (code, text) for name, code, text in scenarios}
         self.assertEqual(by_name["성공"][0], 0)
-        self.assertIn("***", by_name["서버가 비밀번호를 되돌려 보내는 400"][1])        # 지워서 보여 준다
+        self.assertEqual(by_name["성공 응답에 키가 섞임"][0], 0)
+        self.assertEqual(by_name["401 본문에 키가 섞임"][0], load.EXIT_AUTH)
+        self.assertEqual(by_name["틀린 키로 401"][0], load.EXIT_AUTH)
+        self.assertNotIn(wrong, by_name["틀린 키로 401"][1])             # 실제로 입력한 키도 출력에 없다
+        for name in ("서버가 키를 되돌려 보내는 400", "JSON 오류 본문에 키가 섞인 500",
+                     "JSON이 아닌 오류 본문에 키가 섞인 500", "error 필드가 없는 JSON 본문에 키가 섞인 503"):
+            self.assertIn("***", by_name[name][1], name)             # 지워서 보여 준다
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["changes.json"])  # load는 아무것도 쓰지 않는다
+        for path in self.tmp.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(KEY.encode(), path.read_bytes(), str(path))
+
+    def test_redact_also_covers_the_json_escaped_form(self):
+        key = 'ab"c\\d'
+        session = load.Session("http://127.0.0.1:1", key)
+        escaped = json.dumps(key)[1:-1]
+        self.assertNotEqual(escaped, key)
+        text = session.redact("raw %s and escaped %s" % (key, escaped))
+        self.assertEqual(text, "raw *** and escaped ***")
 
     def test_unexpected_exception_prints_only_its_type(self):
         self.write_changes(synthetic_changes(1, 1))
-        with mock.patch.object(load, "push_all", side_effect=RuntimeError("boom " + PASSWORD)):
+        with mock.patch.object(load, "push_all", side_effect=RuntimeError("boom " + KEY)):
             code, out, err = self.run_load()
         self.assertEqual(code, load.EXIT_INTERNAL)
         self.assertIn("RuntimeError", err)
-        self.assertNotIn(PASSWORD, out + err)
+        self.assertNotIn(KEY, out + err)
         self.assertNotIn("boom", out + err)
 
 

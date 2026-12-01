@@ -7,7 +7,7 @@
   }
 
   /// 맥의 루트: 왼쪽 사이드바, 가운데 내용, 오른쪽 상세 칸(오늘·달력만). 창은 하나다(앱이 `Window`로 연다).
-  /// 읽기와 쓰기 신호는 `AppScreens`가 이어 주고, 로그인 시트·앞으로 나옴 처리는 `RootView`가 창 전체에 건다.
+  /// 읽기와 쓰기 신호는 `AppScreens`가 이어 주고, 앞으로 나옴 처리는 `RootView`가 창 전체에 건다.
   struct MacRoot: View {
     let screens: AppScreens
 
