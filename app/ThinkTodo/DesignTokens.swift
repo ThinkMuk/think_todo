@@ -357,6 +357,9 @@ extension DesignTokens {
     static let display = Font.system(.largeTitle, weight: .bold)
     static let title = Font.system(.title2, weight: .bold)
     static let heading = Font.system(.headline, weight: .bold)
+    /// 화면 맨 위의 한 줄 요약. 본문보다 한 단계 크다.
+    static let lead = Font.system(.title3)
+    static let leadStrong = Font.system(.title3, weight: .bold)
     static let body = Font.system(.body)
     static let bodyStrong = Font.system(.body, weight: .semibold)
     /// 섹션 제목, 버튼(중·소).

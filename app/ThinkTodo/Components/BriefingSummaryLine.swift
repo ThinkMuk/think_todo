@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// 오늘 탭 맨 위의 한 줄 요약. 섹션 개수와 같은 숫자로 만든 문장을 면 없이 canvas 위에 바로 놓는다.
-/// 왼쪽의 가는 강조 막대가 머리글·제목과 같은 선에 서고, 숫자와 단위("2개")만 또렷하게, 나머지는 한 단계 흐리게 보인다.
-/// 둥근 면에 담으면 입력창이나 버튼처럼 읽히고 글이 다른 줄보다 안으로 들어가므로 면을 쓰지 않는다.
+/// 오늘 탭 맨 위의 한 줄 요약. 섹션 개수와 같은 숫자로 만든 문장을 면도 막대도 없이 canvas 위에 바로 놓는다.
+/// 꾸밈은 글자만으로 한다: 문장은 본문보다 한 단계 크고 흐리게, 숫자와 단위("2개")는 굵게 하고 뜻에 따라 색을 달리한다
+/// (오늘 남은 수는 초록, 밀린 수는 노랑, 루틴 후보 수는 흰색).
 struct BriefingSummaryLine: View {
-  /// 강조 막대의 굵기.
-  private static var barWidth: CGFloat { 3 }
-
   private let message: String
 
   init(_ message: String) {
@@ -18,27 +15,45 @@ struct BriefingSummaryLine: View {
       .reduce(Text(verbatim: "")) { line, segment in
         line
           + Text(verbatim: segment.text)
-          .font(segment.isCount ? DesignTokens.Typography.bodyStrong : DesignTokens.Typography.body)
-          .foregroundColor(segment.isCount ? DesignTokens.Palette.textPrimary : DesignTokens.Palette.textSecondary)
+          .font(segment.kind == .plain ? DesignTokens.Typography.lead : DesignTokens.Typography.leadStrong)
+          .foregroundColor(Self.color(segment.kind))
       }
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.leading, Self.barWidth + DesignTokens.Space.sm)
-      .padding(.vertical, DesignTokens.Space.xxs)
       .frame(maxWidth: .infinity, alignment: .leading)
-      // 막대는 글의 높이를 따라간다(큰 글자에서 여러 줄이 되어도 같이 길어진다).
-      .overlay(alignment: .leading) {
-        Capsule()
-          .fill(DesignTokens.Palette.brandBright)
-          .frame(width: Self.barWidth)
-      }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(message)
   }
 
-  /// 문장의 한 토막. `isCount`면 숫자와 바로 뒤 단위("11개")다.
+  private static func color(_ kind: Segment.Kind) -> Color {
+    switch kind {
+    case .plain: DesignTokens.Palette.textSecondary
+    case .remaining: DesignTokens.Palette.brandBright
+    case .overdue: DesignTokens.Palette.highlight
+    case .candidate: DesignTokens.Palette.textPrimary
+    }
+  }
+
+  /// 문장의 한 토막. `kind`가 `.plain`이 아니면 숫자와 바로 뒤 단위("11개")이고, 무엇을 센 수인지를 담는다.
   struct Segment: Equatable {
+    enum Kind: Equatable {
+      case plain
+      /// 오늘 남은 일의 수.
+      case remaining
+      /// 밀린 일의 수.
+      case overdue
+      /// 루틴 후보의 수.
+      case candidate
+    }
+
     let text: String
-    let isCount: Bool
+    let kind: Kind
+  }
+
+  /// 숫자 바로 앞의 글을 보고 무엇을 센 수인지 정한다. 문장은 `TodayBriefing.message`가 만든다.
+  private nonisolated static func countKind(after plain: String) -> Segment.Kind {
+    if plain.hasSuffix("밀린 일이 ") { return .overdue }
+    if plain.hasSuffix("루틴 후보가 ") { return .candidate }
+    return .remaining
   }
 
   /// 줄바꿈 방지를 넣은 문장을 "숫자+단위"와 그 밖의 글로 나눈다. 단위는 숫자 바로 뒤의 글자 하나다.
@@ -46,9 +61,11 @@ struct BriefingSummaryLine: View {
     var result: [Segment] = []
     var plain = ""
     var count = ""
+    var countKind = Segment.Kind.remaining
     func flush(_ text: inout String, isCount: Bool) {
       guard !text.isEmpty else { return }
-      result.append(Segment(text: text, isCount: isCount))
+      if !isCount { countKind = Self.countKind(after: text) }
+      result.append(Segment(text: text, kind: isCount ? countKind : .plain))
       text = ""
     }
     var takesUnit = false
