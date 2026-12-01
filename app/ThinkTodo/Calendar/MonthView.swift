@@ -76,6 +76,8 @@ struct MonthView: View {
       )
       .frame(height: Self.cellVariant.preferredHeight)
       .contentShape(Rectangle())
+      // 맥: 고르지 않은 날에 포인터가 올라오면 선택 면(안쪽 2)과 같은 자리에 옅은 면이 뜬다.
+      .hoverHighlight(isEnabled: !isSelected, horizontal: 2, vertical: 2)
     }
     .buttonStyle(.plain)
     // 칸 안의 `CalendarDayCell`도 접근성 요소를 하나로 묶지만, 바깥 버튼이 `.ignore`로 다시 묶어 이 레이블과 특성만 읽힌다.

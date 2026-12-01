@@ -62,18 +62,19 @@ struct SettingsView: View {
               .textInputAutocapitalization(.never)
             #endif
             .onSubmit { Task { await model.save() } }
-          Button("저장") { Task { await model.save() } }
-            .buttonStyle(.app(.primary, fullWidth: true))
-            .disabled(!model.hasUnsavedEdits || model.isSaving)
-          // 저장된 값을 확인한다. 입력 중인 값이 있으면 먼저 저장해야 그 값으로 확인한다.
-          Button("연결 확인") { Task { await model.checkConnection() } }
-            .buttonStyle(.app(.secondary, fullWidth: true))
-            .disabled(!model.hasServer || model.hasUnsavedEdits || model.isSaving || model.isCheckingConnection)
-          if model.hasKey {
-            Button("키 지우기", role: .destructive) { Task { await model.clearKey() } }
-              .buttonStyle(.app(.destructive, fullWidth: true))
-              .disabled(model.isSaving)
-          }
+          #if os(macOS)
+            // 맥은 포인터라 버튼을 중간 크기에 내용 폭으로 두고 오른쪽에 모은다. 가장 중요한 저장이 맨 오른쪽이다.
+            HStack(spacing: DesignTokens.Space.xs) {
+              Spacer(minLength: 0)
+              if model.hasKey { clearKeyButton }
+              checkConnectionButton
+              saveButton
+            }
+          #else
+            saveButton
+            checkConnectionButton
+            if model.hasKey { clearKeyButton }
+          #endif
           if let message = model.connectionMessage {
             Text(message)
               .font(DesignTokens.Typography.caption)
@@ -105,9 +106,14 @@ struct SettingsView: View {
           valueRow("아직 올리지 못한 변경", value: model.unsyncedCount.map { "\($0)개" } ?? "—")
           Hairline()
           valueRow("마지막 동기화", value: model.lastSyncedText)
-          Button("지금 동기화") { model.syncNow() }
-            .buttonStyle(.app(.secondary, fullWidth: true))
-            .disabled(model.isSyncing || !model.canSync)
+          #if os(macOS)
+            HStack(spacing: 0) {
+              Spacer(minLength: 0)
+              syncNowButton
+            }
+          #else
+            syncNowButton
+          #endif
         }
       }
       if model.keyRejected || model.hasRejectedChanges {
@@ -124,6 +130,40 @@ struct SettingsView: View {
         .padding(.horizontal, DesignTokens.Space.xs)
       }
     }
+  }
+
+  /// 설정 화면의 글자 버튼 모양. iOS는 카드 폭을 채우는 큰 버튼, 맥은 포인터라 중간 크기에 내용 폭이다.
+  private func actionStyle(_ kind: AppButtonStyle.Kind) -> AppButtonStyle {
+    #if os(macOS)
+      .app(kind, size: .medium)
+    #else
+      .app(kind, fullWidth: true)
+    #endif
+  }
+
+  private var saveButton: some View {
+    Button("저장") { Task { await model.save() } }
+      .buttonStyle(actionStyle(.primary))
+      .disabled(!model.hasUnsavedEdits || model.isSaving)
+  }
+
+  /// 저장된 값을 확인한다. 입력 중인 값이 있으면 먼저 저장해야 그 값으로 확인한다.
+  private var checkConnectionButton: some View {
+    Button("연결 확인") { Task { await model.checkConnection() } }
+      .buttonStyle(actionStyle(.secondary))
+      .disabled(!model.hasServer || model.hasUnsavedEdits || model.isSaving || model.isCheckingConnection)
+  }
+
+  private var clearKeyButton: some View {
+    Button("키 지우기", role: .destructive) { Task { await model.clearKey() } }
+      .buttonStyle(actionStyle(.destructive))
+      .disabled(model.isSaving)
+  }
+
+  private var syncNowButton: some View {
+    Button("지금 동기화") { model.syncNow() }
+      .buttonStyle(actionStyle(.secondary))
+      .disabled(model.isSyncing || !model.canSync)
   }
 
   /// 왼쪽 이름, 오른쪽 값. 이름과 값을 한 번에 읽는다.

@@ -57,6 +57,15 @@ struct TodayScreen: View {
     }
   }
 
+  /// `완료/전체` 글꼴. 맥은 글자 크기 기준이 작아(본문 13) 큰 숫자(22)가 제목 "오늘"(26)과 다투므로 한 단계 낮춘 `title`을 쓴다.
+  private var countFont: Font {
+    #if os(macOS)
+      DesignTokens.Typography.title
+    #else
+      DesignTokens.Typography.number
+    #endif
+  }
+
   /// 큰 제목 "오늘", 그 아래 "12월 1일 화요일", 오른쪽에 `완료/전체`. 부제목 자리가 iOS 17에는 없어 목록 위에 직접 쌓는다.
   private var header: some View {
     let snapshot = screens.today.snapshot
@@ -71,7 +80,7 @@ struct TodayScreen: View {
       }
       Spacer(minLength: 0)
       Text("\(snapshot.doneCount)/\(snapshot.totalCount)")
-        .font(DesignTokens.Typography.number)
+        .font(countFont)
         .monospacedDigit()
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .accessibilityLabel("\(snapshot.totalCount)개 중 \(snapshot.doneCount)개 완료")

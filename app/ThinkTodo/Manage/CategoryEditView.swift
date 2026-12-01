@@ -57,11 +57,13 @@ struct CategoryEditView: View {
     }
     .manageErrorAlert(model)
     #if os(macOS)
-      .frame(minWidth: 400, minHeight: 280)
+      // 포인터 밀도(칸 30)라 내용이 낮아졌다. 폭은 그대로 두고 최소 높이만 줄인다(넘치면 스크롤).
+      .frame(minWidth: 400, minHeight: 220)
     #endif
   }
 
-  /// 여섯 색. 칸마다 44 터치 영역에 28 원을 놓고, 고른 색은 바깥 고리와 체크로 보인다(색만으로 구분하지 않는다).
+  /// 여섯 색. 칸마다 `hitTarget` 터치 영역(터치 44, 맥 30)에 색 원(`swatch`: 터치 28, 맥 18)을 놓고,
+  /// 고른 색은 바깥 고리(`controlCompact`)와 체크로 보인다(색만으로 구분하지 않는다).
   private var colorChoices: some View {
     HStack(spacing: 0) {
       ForEach(DesignTokens.categoryPalette) { choice in
@@ -70,11 +72,11 @@ struct CategoryEditView: View {
           Circle()
             // 카드는 surface 면이라 그 면 기준으로 색을 보정한다(목록의 점과 같은 색으로 보이게).
             .fill(DesignTokens.categoryMarkColor(forHex: choice.hex, on: DesignTokens.Palette.Hex.surface))
-            .frame(width: 28, height: 28)
+            .frame(width: DesignTokens.Density.current.swatch, height: DesignTokens.Density.current.swatch)
             .overlay {
               if isSelected {
                 Image(systemName: "checkmark")
-                  .font(.system(size: 13, weight: .bold))
+                  .font(.system(size: DesignTokens.Density.current.swatchGlyph, weight: .bold))
                   .foregroundStyle(DesignTokens.Palette.canvas)
               }
             }

@@ -19,15 +19,19 @@ extension View {
 }
 
 /// 사이드바 행. 고르면 selectedFill 면 + brandBright 아이콘 + textPrimary 굵은 글자, 아니면 textSecondary.
+/// 맥에서 고르지 않은 행에 포인터가 올라오면 옅은 호버 면이 뜬다(고른 행은 자기 면이 있어 뜨지 않는다). 행 높이는 `Size.hitTarget`(터치 44, 맥 30).
 struct SidebarRowLabel: View {
   private let title: String
   private let systemImage: String
   private let isSelected: Bool
+  private let forcedHover: Bool
 
-  init(_ title: String, systemImage: String, isSelected: Bool) {
+  /// `forcedHover`는 갤러리가 호버 모양을 정지 그림으로 보일 때만 켠다.
+  init(_ title: String, systemImage: String, isSelected: Bool, forcedHover: Bool = false) {
     self.title = title
     self.systemImage = systemImage
     self.isSelected = isSelected
+    self.forcedHover = forcedHover
   }
 
   var body: some View {
@@ -35,8 +39,8 @@ struct SidebarRowLabel: View {
       Image(systemName: systemImage)
         .font(DesignTokens.Typography.body)
         .foregroundStyle(isSelected ? DesignTokens.Palette.brandBright : DesignTokens.Palette.textSecondary)
-        // 아이콘마다 너비가 달라도 글자 시작선이 맞게 한다.
-        .frame(width: 24)
+        // 아이콘마다 너비가 달라도 글자 시작선이 맞게 한다(터치 24, 맥 21).
+        .frame(width: DesignTokens.Size.iconGlyph + 8)
       Text(title)
         .font(isSelected ? DesignTokens.Typography.bodyStrong : DesignTokens.Typography.body)
         .foregroundStyle(isSelected ? DesignTokens.Palette.textPrimary : DesignTokens.Palette.textSecondary)
@@ -50,6 +54,7 @@ struct SidebarRowLabel: View {
       in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
     )
     .contentShape(Rectangle())
+    .hoverHighlight(isEnabled: !isSelected, forced: forcedHover)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }

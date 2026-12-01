@@ -18,6 +18,7 @@ enum GallerySection: String, CaseIterable {
   case calendar, calendarWidths, calendarCells
   case actions
   case navigation
+  case macPointer
 
   var title: String {
     switch self {
@@ -36,6 +37,7 @@ enum GallerySection: String, CaseIterable {
     case .calendarCells: "달력 칸 · 한 칸 폭"
     case .actions: "아이콘 동작"
     case .navigation: "내비게이션"
+    case .macPointer: "맥 포인터"
     }
   }
 }
@@ -165,6 +167,7 @@ private struct GallerySectionView: View {
     case .calendarCells: CalendarCellsSection()
     case .actions: ActionsSection()
     case .navigation: NavigationSection()
+    case .macPointer: MacPointerSection()
     }
   }
 }
@@ -609,9 +612,11 @@ private struct SampleTodoRow: View {
   var hasMemo = false
   var isSelected = false
   var colorHex: String?
+  /// 맥 포인터가 올라온 모습을 정지 그림으로 보인다.
+  var forcedHover = false
 
   var body: some View {
-    ListRowFrame(isSelected: isSelected) {
+    ListRowFrame(isSelected: isSelected, forcedHover: forcedHover) {
       // 선택된 행은 체크가 selectedFill 위에 놓이므로 그 면을 기준으로 색을 보정한다.
       CheckToggle(
         isDone: isDone, colorHex: colorHex,
@@ -962,6 +967,125 @@ private struct NavigationSection: View {
       }
       GalleryCaption(
         "대표색(brand)은 다크 바탕에서 2.7:1이라 꽉 찬 면에만 쓴다. 선택 표시는 brandBright, 노랑은 오늘과 배지 전용이다.")
+    }
+  }
+}
+
+// MARK: - 맥 포인터
+
+/// 맥 포인터 밀도 견본. 버튼 세 크기와 버튼 줄은 어느 기기에서 열어도 맥 값(`Density.pointer`)으로 그린다.
+/// 사이드바·목록 행·입력 높이·아이콘 버튼은 실행한 플랫폼의 밀도를 따르므로 맥에서 열어야 맥 값이다.
+/// 호버와 키보드 포커스는 정지 그림이다(`forcedHover`, `focusBorderPreview`).
+private struct MacPointerSection: View {
+  @State private var focusedText = "영어 단어 30개 외우기"
+  @State private var idleText = ""
+
+  private static let pointer = DesignTokens.Density.pointer
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      sidebarRows
+      listRows
+      buttonSizes
+      iconButtons
+      inputs
+      inspectorHeader
+      buttonRow
+    }
+  }
+
+  private var sidebarRows: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("사이드바 행 · 보통 / 호버 / 선택 (높이 = 최소 클릭 영역)")
+      SurfaceCard(.surface, padding: DesignTokens.Space.xs) {
+        VStack(spacing: DesignTokens.Space.xxs) {
+          SidebarRowLabel("달력", systemImage: "calendar", isSelected: false)
+          SidebarRowLabel("카테고리", systemImage: "folder", isSelected: false, forcedHover: true)
+          SidebarRowLabel("오늘", systemImage: "checklist", isSelected: true)
+        }
+      }
+    }
+  }
+
+  private var listRows: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("목록 행 · 보통 / 호버 / 선택 (호버는 raised 면, 선택 행에는 뜨지 않는다)")
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          SampleTodoRow(title: "러닝 30분", colorHex: "#43654B")
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "영어 단어 30개 외우기", colorHex: "#56CCF2", forcedHover: true)
+          Hairline(leadingInset: rowHairlineInset)
+          SampleTodoRow(title: "장보기", isSelected: true)
+        }
+      }
+    }
+  }
+
+  @MainActor
+  private func sizeRow(_ size: AppButtonStyle.Size, label: String) -> some View {
+    let height = Int(size.height(in: Self.pointer))
+    return VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("\(label) · 높이 \(height)")
+      HStack(spacing: DesignTokens.Space.xs) {
+        Button("저장") {}.buttonStyle(.app(.primary, size: size, density: Self.pointer))
+        Button("보조") {}.buttonStyle(.app(.secondary, size: size, density: Self.pointer))
+        Button("글자") {}.buttonStyle(.app(.plain, size: size, density: Self.pointer))
+        Button("삭제") {}.buttonStyle(.app(.destructive, size: size, density: Self.pointer))
+      }
+    }
+  }
+
+  private var buttonSizes: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+      sizeRow(.large, label: "큰 버튼")
+      sizeRow(.medium, label: "중간 버튼")
+      sizeRow(.compact, label: "작은 버튼 (최소 클릭 영역 \(Int(Self.pointer.hitTarget)))")
+    }
+  }
+
+  private var iconButtons: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("아이콘 버튼 · 보통 / 호버 (neutral / brand / danger)")
+      HStack(spacing: DesignTokens.Space.sm) {
+        IconButton(.reorder, tone: .neutral) {}
+        IconButton(.routineAdd, tone: .brand) {}
+        IconButton(.delete, tone: .danger) {}
+        Rectangle().fill(DesignTokens.Palette.line).frame(width: 1, height: DesignTokens.Size.controlCompact)
+        IconButton(.reorder, tone: .neutral, forcedHover: true) {}
+        IconButton(.routineAdd, tone: .brand, forcedHover: true) {}
+        IconButton(.delete, tone: .danger, forcedHover: true) {}
+      }
+    }
+  }
+
+  private var inputs: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("입력 · 키보드 포커스 (brandBright 1.5 테두리) / 포커스 없음")
+      QuickAddField(text: $focusedText, onSubmit: {}).focusBorderPreview()
+      QuickAddField(text: $idleText, onSubmit: {})
+    }
+  }
+
+  private var inspectorHeader: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("인스펙터 머리 · 작은 \"할 일\" + 닫기, 아래 선 1")
+      InspectorHeader {}
+        .frame(width: 280)
+    }
+  }
+
+  private var buttonRow: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+      GalleryCaption("설정 버튼 줄 · 중간 크기, 내용 폭, 오른쪽 정렬, 주 버튼이 맨 오른쪽")
+      SurfaceCard {
+        HStack(spacing: DesignTokens.Space.xs) {
+          Spacer(minLength: 0)
+          Button("키 지우기") {}.buttonStyle(.app(.destructive, size: .medium, density: Self.pointer))
+          Button("연결 확인") {}.buttonStyle(.app(.secondary, size: .medium, density: Self.pointer))
+          Button("저장") {}.buttonStyle(.app(.primary, size: .medium, density: Self.pointer))
+        }
+      }
     }
   }
 }

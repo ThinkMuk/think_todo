@@ -284,18 +284,72 @@ extension DesignTokens {
     static let sheet: CGFloat = 28
   }
 
-  /// 컨트롤 높이와 터치 영역.
-  enum Size {
-    static let controlLarge: CGFloat = 54
-    static let controlMedium: CGFloat = 44
-    static let controlCompact: CGFloat = 36
+  /// 컨트롤 크기 한 벌. 손가락(터치)용과 포인터(맥)용 두 벌이 이름 붙은 값으로 있고, `current`가 플랫폼에 맞는 쪽을 고른다.
+  /// 뷰는 값마다 `#if`를 쓰지 않고 `Size`(= `Density.current`)만 읽는다. 갤러리는 `Density.pointer`를 직접 넘겨 맥 밀도를 어느 플랫폼에서도 그린다.
+  struct Density: Equatable, Sendable {
+    var controlLarge: CGFloat
+    var controlMedium: CGFloat
+    var controlCompact: CGFloat
     /// 입력 캡슐(할 일 추가·빠른 메모)의 높이.
-    static let inputBar: CGFloat = 48
-    /// 눌러야 하는 것의 최소 터치 영역.
-    static let hitTarget: CGFloat = 44
-    static let rowMin: CGFloat = 56
+    var inputBar: CGFloat
+    /// 눌러야 하는 것의 최소 클릭·터치 영역.
+    var hitTarget: CGFloat
+    var rowMin: CGFloat
     /// 체크 원의 지름.
-    static let check: CGFloat = 26
+    var check: CGFloat
+    /// 아이콘 버튼의 심벌 글자 크기(`controlCompact` 원 안에 들어가야 해서 글자 크기 설정을 따르지 않는 고정 크기).
+    var iconGlyph: CGFloat
+    /// 목록 행 위아래 안쪽 여백. 행 높이는 `hitTarget + 2 * rowInset`이 되고 `rowMin`보다 작아지지 않는다.
+    var rowInset: CGFloat
+
+    /// 손가락용(iOS). 값을 바꾸면 iOS 화면이 달라진다.
+    static let touch = Density(
+      controlLarge: 54, controlMedium: 44, controlCompact: 36, inputBar: 48, hitTarget: 44, rowMin: 56, check: 26,
+      iconGlyph: 16, rowInset: 8)
+
+    // 맥은 포인터라 44pt 터치 기준 대신 30pt를 최소 클릭 영역으로 쓴다.
+    /// 포인터용(맥).
+    static let pointer = Density(
+      controlLarge: 36, controlMedium: 30, controlCompact: 26, inputBar: 36, hitTarget: 30, rowMin: 40, check: 20,
+      iconGlyph: 13, rowInset: 5)
+
+    /// 이 플랫폼이 쓰는 밀도.
+    static var current: Density {
+      #if os(macOS)
+        .pointer
+      #else
+        .touch
+      #endif
+    }
+
+    // MARK: 값에서 이어지는 치수. 터치에서는 예전에 적어 두던 숫자와 같다(2, 14, 2pt, 28, 13).
+
+    /// 입력 캡슐 안 오른쪽 버튼 영역이 캡슐 가장자리에서 떨어진 길이(터치 2).
+    var quickAddTrailingInset: CGFloat { (inputBar - hitTarget) / 2 }
+    /// 섹션 머리글 + 버튼의 보이는 아이콘이 클릭 영역 오른쪽 끝에서 떨어진 길이(터치 14).
+    var iconTrailingBleed: CGFloat { (hitTarget - iconGlyph) / 2 }
+    /// 체크 원 테두리 굵기(지름 26에서 2).
+    var checkStroke: CGFloat { check / 13 }
+    /// 카테고리 색 견본의 지름: 고름 링(`controlCompact`) 안쪽 4pt씩 들여 둔다(터치 28).
+    var swatch: CGFloat { controlCompact - 8 }
+    /// 견본 안 체크 심벌의 글자 크기(터치 13).
+    var swatchGlyph: CGFloat { iconGlyph - 3 }
+  }
+
+  /// 컨트롤 높이와 터치·클릭 영역. 값은 `Density.current`가 정한다.
+  enum Size {
+    static var controlLarge: CGFloat { Density.current.controlLarge }
+    static var controlMedium: CGFloat { Density.current.controlMedium }
+    static var controlCompact: CGFloat { Density.current.controlCompact }
+    /// 입력 캡슐(할 일 추가·빠른 메모)의 높이.
+    static var inputBar: CGFloat { Density.current.inputBar }
+    /// 눌러야 하는 것의 최소 클릭·터치 영역.
+    static var hitTarget: CGFloat { Density.current.hitTarget }
+    static var rowMin: CGFloat { Density.current.rowMin }
+    /// 체크 원의 지름.
+    static var check: CGFloat { Density.current.check }
+    /// 아이콘 버튼의 심벌 글자 크기.
+    static var iconGlyph: CGFloat { Density.current.iconGlyph }
   }
 
   /// 글자. 전부 시스템 텍스트 스타일이라 Dynamic Type을 따른다.

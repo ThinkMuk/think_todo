@@ -38,17 +38,13 @@ struct TodoDetailView: View {
       }
   }
 
-  /// iOS는 내비게이션 바에 제목만 둔다. 맥은 오른쪽 칸 안이라 바가 없어, 내용 위쪽에 닫기 버튼을 둔다.
+  /// iOS는 내비게이션 바에 제목만 둔다. 맥은 오른쪽 칸 안이라 바가 없어, 내용 위쪽에 이름과 닫기 버튼이 있는 머리(`InspectorHeader`)를 둔다.
   /// 내일로·미루기·삭제는 두 플랫폼 모두 카드 아래 한 줄에 있다.
   @ViewBuilder
   private var content: some View {
     #if os(macOS)
       VStack(spacing: 0) {
-        HStack {
-          Spacer()
-          IconButton(.close, perform: onClose)
-        }
-        .padding(.horizontal, DesignTokens.Space.xs)
+        InspectorHeader(onClose: onClose)
         form
       }
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }

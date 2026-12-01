@@ -44,4 +44,78 @@ import Testing
     #expect(DesignTokens.categoryMarkColor(forHex: "#1A2B3C") != DesignTokens.Palette.uncategorized)
     #expect(DesignTokens.categoryMarkColor(forHex: "#1a2b3c") == DesignTokens.categoryMarkColor(forHex: "#1A2B3C"))
   }
+
+  // MARK: 밀도
+
+  private func values(_ density: DesignTokens.Density) -> [CGFloat] {
+    [
+      density.controlLarge, density.controlMedium, density.controlCompact, density.inputBar,
+      density.hitTarget, density.rowMin, density.check,
+    ]
+  }
+
+  /// iOS 화면은 한 픽셀도 달라지면 안 되므로 터치 값은 지금 값 그대로다.
+  @Test func touchDensityKeepsTheShippedValues() {
+    #expect(values(.touch) == [54, 44, 36, 48, 44, 56, 26])
+  }
+
+  @Test func pointerDensityValues() {
+    #expect(values(.pointer) == [36, 30, 26, 36, 30, 40, 20])
+  }
+
+  /// 터치 값에서 계산하는 값은 예전에 글자로 박아 두었던 숫자와 같다.
+  @Test func touchDerivedValuesEqualTheOldLiterals() {
+    let touch = DesignTokens.Density.touch
+    #expect(touch.quickAddTrailingInset == 2)
+    #expect(touch.iconTrailingBleed == 14)
+    #expect(touch.checkStroke == 2.0)
+    #expect(touch.swatch == 28)
+    #expect(touch.swatchGlyph == 13)
+    #expect(touch.iconGlyph == 16)
+    #expect(touch.rowInset == 8)
+  }
+
+  @Test func pointerHitTargetIsAtLeast28() {
+    #expect(DesignTokens.Density.pointer.hitTarget >= 28)
+  }
+
+  @Test func pointerValuesNeverExceedTouchValues() {
+    for (pointer, touch) in zip(values(.pointer), values(.touch)) {
+      #expect(pointer <= touch)
+    }
+    #expect(DesignTokens.Density.pointer.iconGlyph <= DesignTokens.Density.touch.iconGlyph)
+    #expect(DesignTokens.Density.pointer.rowInset <= DesignTokens.Density.touch.rowInset)
+  }
+
+  /// 체크 원은 클릭 영역 안에 들어가고, 작은 컨트롤은 입력 줄보다 낮다.
+  @Test(arguments: [DesignTokens.Density.touch, DesignTokens.Density.pointer])
+  func densityKeepsItsInternalOrder(_ density: DesignTokens.Density) {
+    #expect(density.check < density.hitTarget)
+    #expect(density.controlCompact <= density.inputBar)
+    #expect(density.controlCompact <= density.hitTarget)
+    #expect(density.swatch < density.controlCompact)
+  }
+
+  /// 맥 목록 행은 클릭 영역에 위아래 여백을 더한 높이가 `rowMin`과 맞아 `rowMin`이 헛돌지 않는다.
+  @Test func pointerRowHeightMatchesRowMin() {
+    let pointer = DesignTokens.Density.pointer
+    #expect(pointer.hitTarget + 2 * pointer.rowInset == pointer.rowMin)
+  }
+
+  /// `Size`는 지금 플랫폼의 밀도를 그대로 되돌린다.
+  @Test func sizeForwardsToTheCurrentDensity() {
+    let current = DesignTokens.Density.current
+    #if os(macOS)
+      #expect(current == .pointer)
+    #else
+      #expect(current == .touch)
+    #endif
+    typealias Size = DesignTokens.Size
+    #expect(
+      [
+        Size.controlLarge, Size.controlMedium, Size.controlCompact, Size.inputBar, Size.hitTarget, Size.rowMin,
+        Size.check,
+      ] == values(current))
+    #expect(Size.iconGlyph == current.iconGlyph)
+  }
 }
