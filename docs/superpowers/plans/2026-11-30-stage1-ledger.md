@@ -269,7 +269,7 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 ## GitHub Actions 자동 배포 (2026-12-01)
 
 - 배포 전용 키(사용자가 Mac에서 생성)를 VM `authorized_keys`에 `restrict,command=".../deploy.sh"`로 등록. 그 키로 수동 배포 1회 성공: 접속해도 `deploy.sh`만 실행됐고, 이미지 빌드 뒤 세 컨테이너 Healthy, `{"status":"ok"}`, "배포 완료: f728da6…".
-- Secrets 4개 등록(사용자, `gh secret set`): `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`(도메인), `DEPLOY_USER`. 이름 4개 확인 뒤 저장소 Actions를 켰다(`enabled: true`, `allowed_actions: all`). Mac의 키 파일 삭제 명령은 안내했고, 실제로 지웠는지는 확인하지 못했다.
+- Secrets 4개 등록(사용자, `gh secret set`): `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`(도메인), `DEPLOY_USER`. 이름 4개 확인 뒤 저장소 Actions를 켰다(`enabled: true`, `allowed_actions: all`). Mac의 키 파일은 사용자가 지웠다(사용자 확인). 배포 비밀키 사본은 GitHub Secret에만 남는다.
 - 워크플로 `deploy` 수동 실행(workflow_dispatch, run 46582979315) 통과: test 잡 57초, deploy 잡 15초, 전체 1분 21초. 로그 끝 `{"status":"ok"}`, "배포 완료: f728da625b149b837c9a60356e65d7a024d35f23". 직후 공개 주소 health 200, 키 없는 pull 401.
 - GitHub 러너에서 VM 22번으로 SSH가 닿았다(OCI 보안 목록·호스트 키 일치 확인됨).
 - 바뀐 것 없는 재배포: 빌드 단계 전부 `CACHED`, 컨테이너는 `Running` 그대로였고 Recreate 줄이 없다. `deploy.sh`가 `BUILDX_NO_DEFAULT_ATTESTATIONS=1`을 넣고 돈 결과다. 그 값 없이 손으로 `up -d --build`를 돌리면 이 VM에서도 매번 교체되는지는 보지 않았다.
