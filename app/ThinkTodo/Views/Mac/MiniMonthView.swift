@@ -10,8 +10,9 @@
     let today: CalendarDate
     let picked: CalendarDate
     let onPick: (CalendarDate) -> Void
+    /// 요일 머리글이 시작하는 요일. 칸(`model.cells`)은 일요일 시작으로 놓이므로 머리글만 월요일로 바꾸면 어긋난다(칸도 같이 바꿔야 한다).
+    var start: WeekStart = .sunday
 
-    private static let weekdayNames = ["일", "월", "화", "수", "목", "금", "토"]
     /// 날짜 원과 점 크기.
     private static let dayCircle: CGFloat = 26
     private static let dot: CGFloat = 4
@@ -57,7 +58,7 @@
 
     private var weekdayRow: some View {
       HStack(spacing: 0) {
-        ForEach(Self.weekdayNames, id: \.self) { name in
+        ForEach(WeekRange.weekdayNames(start: start), id: \.self) { name in
           Text(name)
             .font(DesignTokens.Typography.micro)
             .foregroundStyle(DesignTokens.Palette.textMuted)

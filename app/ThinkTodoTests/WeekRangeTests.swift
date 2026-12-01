@@ -20,6 +20,12 @@ import ThinkTodoCore
     #expect(days.last == CalendarDate(year: 2026, month: 12, day: 6))
   }
 
+  @Test func weekdayNamesFollowTheStartDay() {
+    #expect(WeekRange.weekdayNames() == ["일", "월", "화", "수", "목", "금", "토"])
+    #expect(WeekRange.weekdayNames(start: .sunday) == ["일", "월", "화", "수", "목", "금", "토"])
+    #expect(WeekRange.weekdayNames(start: .monday) == ["월", "화", "수", "목", "금", "토", "일"])
+  }
+
   @Test func sundayBelongsToTheWeekItStarts() {
     let sunday = CalendarDate(year: 2026, month: 11, day: 29)
     #expect(WeekRange.containing(sunday).first == sunday)

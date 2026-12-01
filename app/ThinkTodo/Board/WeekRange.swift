@@ -14,6 +14,15 @@ enum WeekRange {
     return (0..<7).map { first.adding(days: $0) }
   }
 
+  /// 요일 머리글 일곱 개를 `start` 요일부터 늘어놓은 것(일요일 시작이면 "일"…"토").
+  static func weekdayNames(start: WeekStart = .sunday) -> [String] {
+    let sundayFirst = ["일", "월", "화", "수", "목", "금", "토"]
+    switch start {
+    case .sunday: return sundayFirst
+    case .monday: return Array(sundayFirst.dropFirst()) + [sundayFirst[0]]
+    }
+  }
+
   /// "11월 29일 - 12월 5일". 첫날과 끝날의 해가 다르면 해를 붙인다: "2026년 12월 27일 - 2027년 1월 2일".
   /// 한 달 안의 주도 양쪽에 달을 적는다("12월 6일 - 12월 12일").
   static func title(_ days: [CalendarDate]) -> String {
