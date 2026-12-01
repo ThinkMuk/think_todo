@@ -79,5 +79,43 @@
         #expect(BoardRenderer.fileSize(url) > 0)
       }
     }
+
+    // MARK: 맥 창 전체
+
+    /// 데모 데이터를 넣은 화면 묶음. 오늘은 2026-12-01로 고정한다(밀린 일 2, 루틴 후보 2, 카테고리 3 + 미분류).
+    /// 두 줄로 접히는 긴 제목 하나를 더 넣는다.
+    private func seededScreens() async throws -> AppScreens {
+      let today = CalendarDate(year: 2026, month: 12, day: 1)
+      let environment = try AppEnvironment(mode: .test)
+      let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
+      let screens = AppScreens(environment: environment, scheduler: scheduler, now: { today })
+      try await DemoSeed.seed(service: environment.service, today: today)
+      _ = try await environment.service.addTodo(
+        title: "정보처리기사 실기 대비 모의고사를 풀고 틀린 문제는 오답 노트에 정리해서 스터디원에게 공유하기", date: today, categoryId: nil)
+      await screens.reloadAll()
+      return screens
+    }
+
+    @Test func macRootIsDrawnAtEachWindowSize() async throws {
+      let screens = try await seededScreens()
+      for (width, height) in [(1000, 700), (1280, 800), (1512, 950)] {
+        let url = try BoardRenderer.render(
+          MacRoot(screens: screens).frame(width: CGFloat(width), height: CGFloat(height)),
+          size: CGSize(width: width, height: height), name: "macroot-\(width)", settle: 1.0)
+        #expect(BoardRenderer.fileSize(url) > 0)
+      }
+    }
+
+    @Test func macRootWithTodoSelectedIsDrawn() async throws {
+      let screens = try await seededScreens()
+      let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
+      let selection = MacSelection(id: todo.id, origin: .day(screens.picked.date))
+      for (width, height) in [(1280, 800), (1512, 950)] {
+        let url = try BoardRenderer.render(
+          MacRoot(screens: screens, initialSelection: selection).frame(width: CGFloat(width), height: CGFloat(height)),
+          size: CGSize(width: width, height: height), name: "macroot-\(width)-selected", settle: 1.0)
+        #expect(BoardRenderer.fileSize(url) > 0)
+      }
+    }
   }
 #endif
