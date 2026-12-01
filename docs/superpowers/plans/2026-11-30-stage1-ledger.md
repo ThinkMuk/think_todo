@@ -262,4 +262,7 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 - Branding: 홈페이지 `https://think-todo.duckdns.org/`, 개인정보처리방침 `https://think-todo.duckdns.org/privacy`, Authorized domain `think-todo.duckdns.org` — 저장됨(재로드 확인). URL을 넣자 "Missing domain" 안내가 나와 Authorized domain 등록이 필요했다. `duckdns.org` 하위 이름은 거부되지 않았다.
 - Audience: Publish app 활성화 → 확인 창("10개 초과 도메인·로고·민감 범위면 심사 필요")에 추가 동의 없음 → Confirm → 상태 **In production**. 심사 제출 없음.
 - 남은 것: 데스크톱 앱 클라이언트(`rclone-vm`) Create와 secret 복사(사용자), VM rclone 리모트의 client_id 교체·재인증, 백업 재실행, cron 확인.
+- (같은 날 완료) 데스크톱 앱 클라이언트 `rclone-vm` 발급(사용자), VM rclone 리모트 `backup`을 본인 client_id로 교체·재인증. 공용 client_id NOTICE 사라짐.
+- 교체 직후 `rclone ls backup:think-todo` → `directory not found`: `drive.file`은 그 client_id가 만든 것만 보여서 옛 폴더가 안 보인다(정상). `backup.sh` 재실행으로 새 폴더 생성, `thinktodo-20261201T051806Z.sql.gz`(1477바이트) 업로드 확인. Drive에는 같은 이름 폴더가 둘(옛 것은 사용자가 지워도 됨).
+- cron 등록 확인(`crontab -l`): `PATH`, `BACKUP_RCLONE_REMOTE=backup:think-todo`, `BACKUP_KEEP=14`, `17 3 * * *` backup.sh → `~/think-todo-backups/backup.log`. 백업 설정 완료. 복원 시험은 아직.
 
