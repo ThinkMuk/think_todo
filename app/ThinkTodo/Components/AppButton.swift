@@ -141,6 +141,28 @@ private struct HitShape: Shape {
   }
 }
 
+/// 내비게이션 막대 글자 버튼의 무게. 주된 동작(저장·옮기기·완료)은 `primary`, 취소·편집 같은 나머지는 `regular`.
+enum ToolbarTextRole {
+  case primary, regular
+}
+
+extension View {
+  /// 툴바의 글자 버튼에 붙인다. iOS는 시스템이 막대 항목마다 유리 캡슐을 그리므로 바탕 없이 글자색만 입힌다
+  /// (앱 버튼 바탕을 얹으면 캡슐 안에 알약이 또 들어가 두 겹이 된다). 비활성 흐림은 시스템에 맡긴다.
+  /// 맥에는 캡슐이 없어 앱 버튼 모양을 그대로 쓴다.
+  @ViewBuilder
+  func toolbarTextButton(_ role: ToolbarTextRole) -> some View {
+    #if os(iOS)
+      switch role {
+      case .primary: foregroundStyle(DesignTokens.Palette.brandBright).fontWeight(.semibold)
+      case .regular: foregroundStyle(DesignTokens.Palette.textPrimary)
+      }
+    #else
+      buttonStyle(.app(role == .primary ? .secondary : .plain, size: .compact))
+    #endif
+  }
+}
+
 /// 아이콘만 있는 버튼. 보이는 원은 36, 터치 영역은 44.
 struct IconButton: View {
   enum Tone { case neutral, brand, danger }

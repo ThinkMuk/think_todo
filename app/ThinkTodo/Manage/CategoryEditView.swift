@@ -46,13 +46,13 @@ struct CategoryEditView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
         Button("취소") { dismiss() }
-          .buttonStyle(.app(.plain, size: .compact))
+          .toolbarTextButton(.regular)
       }
       ToolbarItem(placement: .confirmationAction) {
         Button("저장") {
           Task { if await model.save(category: draft, editing: existedWhenOpened ? original : nil) { dismiss() } }
         }
-        .buttonStyle(.app(.secondary, size: .compact))
+        .toolbarTextButton(.primary)
       }
     }
     .manageErrorAlert(model)

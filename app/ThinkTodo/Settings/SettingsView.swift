@@ -6,25 +6,36 @@ struct SettingsView: View {
 
   var body: some View {
     ScrollView {
-      // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
-      VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
-        serverSection
-        if model.hasServer {
-          syncSection
+      VStack(spacing: 0) {
+        #if os(iOS)
+          // 관리 화면과 같은 큰 제목 머리. 스크롤 내용의 맨 위에 있어 키보드가 올라와도 자리를 차지하지 않는다.
+          LargeTitleHeader("설정")
+        #endif
+        // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
+        VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
+          serverSection
+          if model.hasServer {
+            syncSection
+          }
+          NotificationSettingsSection(model: model.notifications)
         }
-        NotificationSettingsSection(model: model.notifications)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .padding(DesignTokens.Space.md)
       }
-      .frame(maxWidth: 560)
-      .frame(maxWidth: .infinity)
-      .padding(DesignTokens.Space.md)
     }
     #if os(iOS)
       .scrollDismissesKeyboard(.interactively)
     #endif
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
+    // 제목은 위 머리글에 크게 있다. iOS 막대에는 비워 두고(관리 화면과 같다), 맥은 창 제목으로 쓴다.
     .navigationTitle("설정")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: "") } }
+      // 머리가 스크롤 내용 안에 있어, 막대를 투명하게 두면 올라가는 "설정" 글자가 상태 막대 뒤로 비친다. 막대 바탕을 canvas로 채운다.
+      .toolbarBackground(DesignTokens.Palette.canvas, for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
     #endif
     .task { await model.refresh() }
     // 동기화가 끝날 때마다 올리지 못한 변경 수를 다시 읽는다.

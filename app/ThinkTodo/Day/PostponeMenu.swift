@@ -37,14 +37,14 @@ struct PostponeMenu: View {
           .toolbar {
             ToolbarItem(placement: .cancellationAction) {
               Button("취소") { isPicking = false }
-                .buttonStyle(.app(.plain, size: .compact))
+                .toolbarTextButton(.regular)
             }
             ToolbarItem(placement: .confirmationAction) {
               Button("옮기기") {
                 isPicking = false
                 onPostpone(CalendarDate(picked))
               }
-              .buttonStyle(.app(.secondary, size: .compact))
+              .toolbarTextButton(.primary)
             }
           }
       }

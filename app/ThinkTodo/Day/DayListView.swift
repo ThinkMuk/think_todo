@@ -78,7 +78,7 @@ struct DayListView<Header: View, Footer: View>: View {
             Button(action.title) {
               editMode = editMode.isEditing ? .inactive : .active
             }
-            .font(DesignTokens.Typography.label)
+            .toolbarTextButton(editMode.isEditing ? .primary : .regular)
             .accessibilityLabel(action.accessibilityLabel)
           }
         }

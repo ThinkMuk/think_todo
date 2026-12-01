@@ -57,7 +57,7 @@ struct RoutineEditView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
         Button("취소") { dismiss() }
-          .buttonStyle(.app(.plain, size: .compact))
+          .toolbarTextButton(.regular)
       }
       ToolbarItem(placement: .confirmationAction) {
         Button("저장") {
@@ -65,7 +65,7 @@ struct RoutineEditView: View {
           next.memo = memo
           Task { if await model.save(routine: next, editing: existedWhenOpened ? original : nil) { dismiss() } }
         }
-        .buttonStyle(.app(.secondary, size: .compact))
+        .toolbarTextButton(.primary)
       }
     }
     .task { await model.load() }

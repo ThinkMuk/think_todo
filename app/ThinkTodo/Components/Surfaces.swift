@@ -108,3 +108,26 @@ struct Hairline: View {
       .accessibilityHidden(true)
   }
 }
+
+/// 화면 위쪽의 큰 제목 머리("관리", "설정"). display 글꼴 textPrimary, 머리글로 읽힌다.
+/// 좌우 md, 위 sm, 아래 xs 여백을 스스로 가진다(아래 내용의 여백 md와 합쳐 화면마다 같은 자리에 놓인다).
+struct LargeTitleHeader: View {
+  private let title: String
+
+  init(_ title: String) {
+    self.title = title
+  }
+
+  var body: some View {
+    HStack {
+      Text(title)
+        .font(DesignTokens.Typography.display)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, DesignTokens.Space.md)
+    .padding(.top, DesignTokens.Space.sm)
+    .padding(.bottom, DesignTokens.Space.xs)
+  }
+}
