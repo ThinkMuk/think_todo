@@ -19,6 +19,7 @@ enum GallerySection: String, CaseIterable {
   case actions
   case navigation
   case macPointer
+  case macBoard
 
   var title: String {
     switch self {
@@ -39,6 +40,7 @@ enum GallerySection: String, CaseIterable {
     case .actions: "아이콘 동작"
     case .navigation: "내비게이션"
     case .macPointer: "맥 포인터"
+    case .macBoard: "맥 보드"
     }
   }
 }
@@ -170,6 +172,7 @@ private struct GallerySectionView: View {
     case .actions: ActionsSection()
     case .navigation: NavigationSection()
     case .macPointer: MacPointerSection()
+    case .macBoard: MacBoardSection()
     }
   }
 }
@@ -1120,6 +1123,66 @@ private struct MacPointerSection: View {
           Button("키 지우기") {}.buttonStyle(.app(.destructive, size: .medium, density: Self.pointer))
           Button("연결 확인") {}.buttonStyle(.app(.secondary, size: .medium, density: Self.pointer))
           Button("저장") {}.buttonStyle(.app(.primary, size: .medium, density: Self.pointer))
+        }
+      }
+    }
+  }
+}
+
+// MARK: - 맥 보드
+
+/// 맥 주간 보드의 부품 견본: 차오르는 원 다섯 상태와 주간 띠 한 줄.
+/// 호버는 정지 그림(`forcedHover`)이다. 두 부품은 플랫폼을 가리지 않아 어느 기기에서 열어도 같다.
+private struct MacBoardSection: View {
+  private static let circles: [(done: Int, total: Int, name: String)] = [
+    (0, 0, "없음"), (0, 7, "0 / 7"), (2, 7, "2 / 7"), (6, 7, "6 / 7"), (7, 7, "7 / 7"),
+  ]
+
+  private static let today = CalendarDate(year: 2026, month: 12, day: 1)
+  private static let picked = CalendarDate(year: 2026, month: 12, day: 2)
+  private static let hovered = CalendarDate(year: 2026, month: 12, day: 4)
+
+  /// 12/1(오늘)이 든 주. 요일마다 개수가 다르다: 없음, 진행, 다 함, 넘침(+).
+  private static let week: [(date: CalendarDate, total: Int, done: Int)] = [
+    (CalendarDate(year: 2026, month: 11, day: 29), 0, 0),
+    (CalendarDate(year: 2026, month: 11, day: 30), 5, 3),
+    (CalendarDate(year: 2026, month: 12, day: 1), 7, 2),
+    (CalendarDate(year: 2026, month: 12, day: 2), 4, 4),
+    (CalendarDate(year: 2026, month: 12, day: 3), 11, 4),
+    (CalendarDate(year: 2026, month: 12, day: 4), 2, 0),
+    (CalendarDate(year: 2026, month: 12, day: 5), 0, 0),
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("차오르는 원 · 없음 / 0 / 2 / 6 / 모두 (면적이 끝낸 비율)")
+        SurfaceCard(.surface) {
+          HStack(spacing: DesignTokens.Space.md) {
+            ForEach(Array(Self.circles.enumerated()), id: \.offset) { _, sample in
+              VStack(spacing: DesignTokens.Space.xxs) {
+                FillingCircle(done: sample.done, total: sample.total)
+                Text(sample.name)
+                  .font(DesignTokens.Typography.micro)
+                  .foregroundStyle(DesignTokens.Palette.textSecondary)
+              }
+              .frame(maxWidth: .infinity)
+            }
+          }
+        }
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("주간 띠 · 오늘은 12/1(노랑 숫자), 고른 날은 12/2(밑줄), 12/3은 눈금 넘침(+), 12/4는 호버")
+        SurfaceCard(.surface, padding: DesignTokens.Space.xs) {
+          HStack(spacing: 0) {
+            ForEach(Self.week, id: \.date) { day in
+              WeekDayCell(
+                date: day.date, total: day.total, done: day.done,
+                isToday: day.date == Self.today, isPicked: day.date == Self.picked,
+                forcedHover: day.date == Self.hovered
+              ) {}
+            }
+          }
         }
       }
     }
