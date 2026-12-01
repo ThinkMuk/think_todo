@@ -7,7 +7,7 @@ struct TodayScreen: View {
   let screens: AppScreens
   /// 맥에서만 준다. 있으면 행을 눌러 `selection`에 id를 넣고(오른쪽 상세 칸), 없으면 행이 상세로 밀려 들어간다.
   private let selection: Binding<UUID?>?
-  /// 머리의 `+`가 켠다. 켜진 값으로 무엇을 열지(빠른 메모 시트 등)는 쓰는 쪽(루트)이 정한다.
+  /// 머리의 `+`가 켠다. 켜진 값으로 빠른 메모 시트를 올리는 일은 쓰는 쪽(루트)이 한다.
   private let isAddPresented: Binding<Bool>
 
   init(screens: AppScreens, isAddPresented: Binding<Bool>) {

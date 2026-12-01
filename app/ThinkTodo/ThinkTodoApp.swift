@@ -27,10 +27,20 @@ struct ThinkTodoApp: App {
     }
   }
 
+  /// "빠른 메모 열기" 요청. 딥링크와 맥의 ⌘N이 같은 값을 켜고, 루트(`PhoneRoot`, `MacRoot`)가 받자마자 끈다(`AddRequest`).
+  @State private var addRequested = false
+
   var body: some Scene {
     #if os(macOS)
       // 창이 하나뿐이다. `WindowGroup`은 창을 더 열 수 있어 창마다 동기화와 화면 상태가 따로 생긴다.
       Window("ThinkTodo", id: "main") { content }
+        .commands {
+          // 파일 메뉴의 "새로 만들기" 자리를 "새 할 일"로 바꾼다(창이 하나뿐이라 새 창 항목은 필요 없다). 빠른 메모를 연다.
+          CommandGroup(replacing: .newItem) {
+            Button("새 할 일") { addRequested = true }
+              .keyboardShortcut("n")
+          }
+        }
     #else
       WindowGroup { content }
     #endif
@@ -40,7 +50,7 @@ struct ThinkTodoApp: App {
     Group {
       switch startup {
       case .success(let services):
-        RootView(environment: services.environment, scheduler: services.scheduler)
+        RootView(environment: services.environment, scheduler: services.scheduler, addRequest: $addRequested)
           .environment(services.environment)
           .refreshesMorningNotifications(services.environment.notifications)
         #if DEBUG

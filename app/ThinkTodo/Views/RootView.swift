@@ -6,21 +6,22 @@ struct RootView: View {
   /// 앱이 하나만 만들어 넣어 준다. 창이 다시 만들어져도 동기화 상태와 주기 작업은 하나다.
   private let scheduler: SyncScheduler
   @Environment(\.scenePhase) private var scenePhase
-  /// 딥링크가 켜는 "오늘 탭의 추가 입력창에 포커스" 요청. 받는 쪽이 끈다(iOS는 `PhoneRoot`가 받자마자, 맥은 오늘 목록의 입력창이 포커스를 준 뒤).
-  @State private var addFocusPending = false
+  /// "빠른 메모 열기" 요청. 딥링크(`thinktodo://add`)가 켜고, 맥에서는 앱 메뉴의 ⌘N도 같은 값을 켠다(앱이 들고 있다).
+  /// 받는 쪽이 받자마자 끈다(`AddRequest`): 오늘 탭으로 옮겨 빠른 메모를 여는 일은 각 루트(`PhoneRoot`, `MacRoot`)가 한다.
+  private let addRequest: Binding<Bool>
 
-  init(environment: AppEnvironment, scheduler: SyncScheduler) {
+  init(environment: AppEnvironment, scheduler: SyncScheduler, addRequest: Binding<Bool>) {
     self.scheduler = scheduler
+    self.addRequest = addRequest
     _screens = State(initialValue: AppScreens(environment: environment, scheduler: scheduler))
   }
 
   var body: some View {
     root
-      .environment(\.addFocusRequest, $addFocusPending)
+      .environment(\.addFocusRequest, addRequest)
       // `thinktodo://add`만 받는다. 다른 호스트·경로는 `AppDeepLink`가 걸러 아무 일도 하지 않는다.
-      // 오늘 탭으로 옮기는 일은 각 루트(`PhoneRoot`, `MacRoot`)가 이 요청을 보고 한다.
       .onOpenURL { url in
-        if AppDeepLink(url: url) == .add { addFocusPending = true }
+        if AppDeepLink(url: url) == .add { addRequest.wrappedValue = true }
       }
       // `initial: true`: 처음 뜰 때의 `.active`도 같은 곳으로 온다(따로 `.task`를 두면 앞으로 나옴 신호가 두 번 간다).
       // 앞으로 나올 때마다 화면들이 저장소를 다시 읽는다(날짜가 바뀌었으면 오늘 탭도 옮긴다). 처음 뜰 때의 읽기도 이것이 한다.
@@ -57,5 +58,7 @@ struct RootView: View {
 #Preview {
   // 메모리 저장소라 열기가 실패하지 않는다.
   let environment = try! AppEnvironment(mode: .test)
-  return RootView(environment: environment, scheduler: SyncScheduler(connection: EnvironmentSyncConnection(environment)))
+  return RootView(
+    environment: environment, scheduler: SyncScheduler(connection: EnvironmentSyncConnection(environment)),
+    addRequest: .constant(false))
 }

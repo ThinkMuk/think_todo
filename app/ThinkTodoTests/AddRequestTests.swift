@@ -31,4 +31,15 @@ import Testing
     #expect(AddRequest.consume(box.binding))
     #expect(!box.value)
   }
+
+  /// 맥의 ⌘N(앱 메뉴)과 딥링크가 같은 요청 하나를 켠다. 어느 쪽이 먼저든, 연달아 와도 열어야 할 요청으로 두 번 다 보인다.
+  @Test func commandAndDeepLinkShareOneRequest() {
+    let box = Box(false)
+    let request = box.binding
+    request.wrappedValue = true  // ⌘N
+    #expect(AddRequest.consume(request))
+    request.wrappedValue = true  // 딥링크
+    #expect(AddRequest.consume(request))
+    #expect(!box.value)
+  }
 }
