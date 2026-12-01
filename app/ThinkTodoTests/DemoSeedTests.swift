@@ -174,7 +174,31 @@
       let nextMonth = days.filter { $0.year == today.year + 1 && $0.month == 1 }
       #expect(thisMonth.count >= 7)
       #expect((2...3).contains(nextMonth.count))
-      #expect(days.count == 1 + thisMonth.count + nextMonth.count)
+      // 밀린 일 날짜(11/30, 11/28)는 앞 달이라 이 달에도 다음 달에도 들지 않는다. 따로 센다.
+      let overdue = Set(DemoSeed.overdueDays(before: today))
+      #expect(overdue.isSubset(of: days))
+      #expect(days.count == 1 + thisMonth.count + nextMonth.count + overdue.count)
+    }
+
+    @Test func seedAddsOverdueTodos() async throws {
+      let (_, service) = makeStore()
+      try await DemoSeed.seed(service: service, today: today)
+
+      let unfinished = try await service.pastTodos(before: today).filter { !$0.todo.isDone }
+      #expect(unfinished.count >= 2)
+      let dates = Set(unfinished.map(\.todo.date))
+      #expect(dates.contains(CalendarDate(year: 2026, month: 11, day: 30)))
+      #expect(dates.contains(CalendarDate(year: 2026, month: 11, day: 28)))
+      // 하나는 메모가 있고, 하나는 미분류다(밀린 일 행과 상세가 두 모양을 다 보이게).
+      #expect(unfinished.contains { $0.todo.memo != nil })
+      #expect(unfinished.contains { $0.category == nil })
+    }
+
+    @Test(arguments: todays)
+    func overdueDaysAreBeforeToday(today: CalendarDate) {
+      let days = DemoSeed.overdueDays(before: today)
+      #expect(days.count == 2)
+      #expect(days.allSatisfy { $0 < today && $0 >= today.adding(days: -PastTodos.windowDays) })
     }
 
     @Test(arguments: todays)

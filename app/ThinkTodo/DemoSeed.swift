@@ -122,6 +122,12 @@
     /// 다음 달에 할 일을 넣을 날(일 번호). 모든 달에 있는 날이다.
     private static let nextMonthDayNumbers = [4, 12, 21]
 
+    /// 오늘 앞의 밀린 일. `overdueDays`의 날짜와 같은 차례로 하루에 하나씩 넣는다. 안 끝낸 것뿐이고, 하나는 메모가 있고 하나는 미분류다.
+    private static let overdueScenarios: [[Item]] = [
+      [Item(title: "전공 책 4장 요약", category: study, memo: "노트에 정리해서 스터디 모임에 공유하기")],
+      [Item(title: "택배 반송 접수", category: nil)],
+    ]
+
     // MARK: - 날짜 고르기
 
     /// 오늘이 든 달에서 오늘을 뺀, 할 일을 넣을 날. 오늘 앞뒤로 흩어 고르고, 그 달에 모자라면(1일이나 말일 근처) 가까운 날로 채운다.
@@ -143,6 +149,12 @@
     /// 다음 달에 할 일을 넣을 날. 12월이면 다음 해 1월이다.
     static func nextMonthDays(after today: CalendarDate) -> [CalendarDate] {
       nextMonthDayNumbers.map { CalendarDate(year: today.year, month: today.month + 1, day: $0) }
+    }
+
+    /// 안 끝낸 할 일을 넣을 지난 날: 어제와 사흘 전. 밀린 일 범위(`PastTodos.windowDays`) 안이다.
+    /// 달이 바뀌어도 앞 달로 넘어간다(1일이면 앞 달 말일). `otherDays`와 겹쳐도 같은 날에 더 넣을 뿐이다.
+    static func overdueDays(before today: CalendarDate) -> [CalendarDate] {
+      [today.adding(days: -1), today.adding(days: -3)]
     }
 
     // MARK: - 넣기
@@ -177,6 +189,9 @@
       }
       for (index, day) in nextMonthDays(after: today).enumerated() {
         try await add(nextMonthScenarios[index], on: day, categories: categories, service: service)
+      }
+      for (index, day) in overdueDays(before: today).enumerated() {
+        try await add(overdueScenarios[index], on: day, categories: categories, service: service)
       }
     }
 
