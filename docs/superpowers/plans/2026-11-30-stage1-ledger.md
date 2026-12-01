@@ -235,3 +235,13 @@
 - VM 안 설정: 스왑, iptables(80/tcp·443/tcp·443/udp를 열고 저장 — Docker 설치 전에), Docker. iptables 명령은 실제 VM에서 돌려 보지 않았다.
 - 저장소 clone, `prod.env`, DDNS 이름과 레코드, 첫 기동(1GB라 `build caddy`, `build app`, `up -d` 순서로 나눠서), TLS 확인, 백업(rclone), Actions 배포 키·Secrets, 저장소 Actions 다시 켜기(지금 꺼져 있음).
 - 그 뒤 적재(`load.py`)는 미결 표의 'S4 뒤' 행.
+
+VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
+
+- 스왑 2GB, iptables, Docker, deploy key, clone, `prod.env`까지 사용자가 마쳤다.
+- E2.1.Micro(1GB)에서 이미지 빌드가 둘 다 성공했다. `build caddy`(xcaddy) 22분 4초, `build app`(Maven) 7분 19초. 순차로 돌렸다. OOM은 없었다.
+- DDNS 이름은 `think-todo.duckdns.org`. Mac에서 `dig`로 A 레코드가 VM 공인 IP를 가리키고 AAAA가 없음을 확인했다(기본 리졸버, 8.8.8.8 둘 다).
+- 첫 기동 성공(사용자가 `up -d` 실행). Mac에서 확인한 것: `https://think-todo.duckdns.org/api/v1/health` 200 `{"status":"ok"}`, 인증서 Let's Encrypt(2026-12-01 발급, 2027-03-01 만료), http는 308로 https에 넘어감, 키 없는 요청·틀린 키 요청은 401, `/actuator/*`도 401, 같은 IP에서 130회 연속 요청하면 120회 언저리부터 429(health는 제한 밖이라 200).
+- 인증서가 발급되자 몇 분 안에 스캐너들이 `/.git/HEAD`, `/backup.sql` 같은 경로를 훑었다(인증서 투명성 로그로 이름이 공개되기 때문). 전부 401로 끝났다. 정상이다.
+- 확인하지 못한 것: `up -d` 소요 시간과 기동 뒤 메모리(`free -m`) — 사용자에게 값을 받지 못했다. 올바른 키로 200이 나오는지(키는 사용자만 안다).
+- 아직 안 한 것: 백업(rclone), Actions 배포 키·Secrets, `deploy.sh` 수동 1회, Actions 다시 켜기, 적재.
