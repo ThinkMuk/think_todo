@@ -33,7 +33,7 @@ final class AppScreens {
     let service = environment.service
     self.now = now
     todayDate = start
-    today = DayViewModel(service: service, date: start)
+    today = DayViewModel(service: service, date: start, includesPast: true)
     picked = DayViewModel(service: service, date: start)
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)
