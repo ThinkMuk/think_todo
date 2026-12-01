@@ -20,6 +20,7 @@ struct AddTodoField: View {
 
   @State private var text = ""
   @FocusState private var isFocused: Bool
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     HStack(spacing: DesignTokens.Space.xs) {
@@ -29,13 +30,17 @@ struct AddTodoField: View {
     .padding(.horizontal, DesignTokens.Space.md)
     .padding(.vertical, DesignTokens.Space.xs)
     .background(DesignTokens.Palette.canvas)
-    .onChange(of: focusRequest.wrappedValue, initial: true) { _, requested in
-      guard requested else { return }
-      focusRequest.wrappedValue = false
-      Task {
-        try? await Task.sleep(for: Self.focusDelay)
-        isFocused = true
-      }
+    .onChange(of: focusRequest.wrappedValue, initial: true) { _, _ in focusIfRequested() }
+    // 잠금화면에서 열리면 요청이 먼저 오고 화면은 나중에 활성이 된다. 활성이 된 뒤에 포커스를 준다.
+    .onChange(of: scenePhase) { _, _ in focusIfRequested() }
+  }
+
+  private func focusIfRequested() {
+    guard focusRequest.wrappedValue, scenePhase == .active else { return }
+    focusRequest.wrappedValue = false
+    Task {
+      try? await Task.sleep(for: Self.focusDelay)
+      isFocused = true
     }
   }
 

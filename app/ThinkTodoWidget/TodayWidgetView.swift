@@ -337,7 +337,7 @@ private struct TodayRectangularView: View {
         .minimumScaleFactor(0.75)
         .widgetAccentable()
       HStack(spacing: 4) {
-        Image(systemName: "plus")
+        Image(systemName: "plus").accessibilityHidden(true)
         Text("할 일 추가")
       }
       .font(.subheadline)

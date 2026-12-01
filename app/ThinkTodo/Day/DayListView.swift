@@ -121,6 +121,8 @@ struct DayListView<Header: View, Footer: View>: View {
         }
       }
       // 순서를 바꾸는 동안에는 열린 입력 줄을 닫는다(머리글의 +도 이때는 숨는다).
+      // 날짜가 바뀌면 열어 둔 입력 줄을 닫는다(다른 날에 잘못 넣지 않게).
+      .onChange(of: model.date) { _, _ in addTarget = nil }
       .onChange(of: isReordering) { _, reordering in
         if reordering { addTarget = nil }
       }
