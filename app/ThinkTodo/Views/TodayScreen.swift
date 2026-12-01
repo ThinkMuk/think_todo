@@ -7,6 +7,8 @@ struct TodayScreen: View {
   let screens: AppScreens
   /// 맥에서만 준다. 있으면 행을 눌러 `selection`에 id를 넣고(오른쪽 상세 칸), 없으면 행이 상세로 밀려 들어간다.
   private let selection: Binding<UUID?>?
+  /// 딥링크가 켠 "아래 입력창에 포커스" 요청. 오늘 목록의 입력창이 받는다.
+  @Environment(\.addFocusRequest) private var addFocusRequest
 
   init(screens: AppScreens) {
     self.screens = screens
@@ -38,8 +40,10 @@ struct TodayScreen: View {
   private var list: some View {
     if let selection {
       DayListView(model: screens.today, selection: selection, footer: { TodaySummarySlot() })
+        .requestingAddFocus(addFocusRequest)
     } else {
       DayListView(model: screens.today, footer: { TodaySummarySlot() })
+        .requestingAddFocus(addFocusRequest)
     }
   }
 

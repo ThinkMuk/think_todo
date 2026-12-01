@@ -6,16 +6,23 @@
   struct PhoneRoot: View {
     let screens: AppScreens
 
+    private enum Tab: Hashable {
+      case today, calendar, manage, settings
+    }
+
+    @State private var tab: Tab = .today
     /// 오늘·달력 스택에 열려 있는 할 일 상세(`UUID`).
     @State private var todayPath: [UUID] = []
     @State private var calendarPath: [UUID] = []
+    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 탭으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    @Environment(\.addFocusRequest) private var addFocusRequest
 
     init(screens: AppScreens) {
       self.screens = screens
     }
 
     var body: some View {
-      TabView {
+      TabView(selection: $tab) {
         NavigationStack(path: $todayPath) {
           TodayScreen(screens: screens)
             .navigationDestination(for: UUID.self) { id in
@@ -24,6 +31,7 @@
         }
         .canvasBars()
         .tabItem { Label("오늘", systemImage: "checklist") }
+        .tag(Tab.today)
 
         NavigationStack(path: $calendarPath) {
           CalendarScreen(screens: screens)
@@ -33,14 +41,23 @@
         }
         .canvasBars()
         .tabItem { Label("달력", systemImage: "calendar") }
+        .tag(Tab.calendar)
 
         NavigationStack { ManageScreen(manage: screens.manage) }
           .canvasBars()
           .tabItem { Label("관리", systemImage: "folder") }
+          .tag(Tab.manage)
 
         NavigationStack { SettingsView(model: screens.settings) }
           .canvasBars()
           .tabItem { Label("설정", systemImage: "gearshape") }
+          .tag(Tab.settings)
+      }
+      // 오늘 탭으로 가고, 열려 있던 상세는 닫아 목록 아래의 입력창이 보이게 한다.
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
+        guard requested else { return }
+        tab = .today
+        todayPath = []
       }
     }
 

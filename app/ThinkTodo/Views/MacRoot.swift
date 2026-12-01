@@ -14,6 +14,8 @@
     @State private var section: AppSection = .today
     /// 오른쪽 상세 칸에 열린 할 일. 오늘과 달력은 서로 다른 하루 뷰모델이라 id가 서로 통하지 않는다. 섹션을 바꾸면 지운다.
     @State private var selectedTodo: UUID?
+    /// 딥링크의 "추가 입력창에 포커스" 요청(`RootView`가 건다). 켜지면 오늘 섹션으로 옮긴다. 끄는 일은 오늘의 입력창이 한다.
+    @Environment(\.addFocusRequest) private var addFocusRequest
 
     init(screens: AppScreens) {
       self.screens = screens
@@ -29,6 +31,9 @@
       // 사이드바와 상세 칸의 기본 폭(ideal)도 이 최솟값으로 두어, 처음 열린 최소 크기 창에서도 네 칸이 들어간다.
       // 설계의 "좁으면 상세부터 접힌다"는 이 최소 크기로 대신한다.
       .frame(minWidth: 1000, minHeight: 600)
+      .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, requested in
+        if requested { show(.today) }
+      }
     }
 
     private var sidebar: some View {

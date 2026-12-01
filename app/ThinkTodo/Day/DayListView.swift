@@ -19,9 +19,20 @@ struct DayListView<Header: View, Footer: View>: View {
   private let footer: Footer
   /// `header`에 내용이 있는지. 있으면 빈 화면 안내를 목록 위에 덮지 않고 머리글 아래 줄로 둔다(달력이 가려지지 않게).
   private let hasHeader: Bool
+  /// 아래 입력창에 포커스를 주어 달라는 요청(딥링크). 오늘 화면만 `requestingAddFocus(_:)`로 건다.
+  private var addFocusRequest: Binding<Bool> = .constant(false)
   #if os(iOS)
     @State private var editMode = EditMode.inactive
   #endif
+  /// 아래 입력창의 카테고리 칩에서 고른 값(nil이면 미분류). 화면이 살아 있는 동안 남는다.
+  @State private var chipSelection: UUID?
+  /// 머리글의 +로 입력 줄이 열려 있는 섹션. 한 번에 하나만 열린다.
+  @State private var addTarget: AddTarget?
+
+  /// 입력 줄이 열린 섹션을 가리키는 값. `categoryId`가 nil이면 미분류 섹션이라, 옵셔널로 "열린 곳 없음"과 구분한다.
+  private struct AddTarget: Equatable {
+    let categoryId: UUID?
+  }
 
   /// 줄 사이 구분선의 왼쪽 들여쓰기: 체크 칸 폭과 그 오른쪽 간격(`ComponentGallery`의 행 구분선과 같다).
   private static var hairlineInset: CGFloat { DesignTokens.Size.hitTarget + DesignTokens.Space.sm }
@@ -50,7 +61,45 @@ struct DayListView<Header: View, Footer: View>: View {
     hasHeader = Header.self != EmptyView.self
   }
 
+  /// 아래 입력창이 `request`를 받아 포커스를 주게 한다(받으면 끈다). 오늘 화면만 건다.
+  func requestingAddFocus(_ request: Binding<Bool>) -> Self {
+    var copy = self
+    copy.addFocusRequest = request
+    return copy
+  }
+
   var body: some View {
+    ScrollViewReader { proxy in
+      content
+        // 입력 줄이 열리거나(또 그 섹션에 할 일이 늘어 줄이 아래로 밀리면) 줄이 아래 입력창에 가리지 않게 보이는 곳까지 올린다.
+        .onChange(of: addScrollKey) { _, key in
+          guard let key else { return }
+          Task {
+            // 줄이 목록에 들어가 자리 잡은 다음에 옮긴다.
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation { proxy.scrollTo(Self.addRowID(key.target.categoryId), anchor: .bottom) }
+          }
+        }
+    }
+  }
+
+  /// 입력 줄이 열린 섹션과 그 섹션의 할 일 수. 이 값이 바뀌면 입력 줄 위치가 바뀐 것이다.
+  private struct AddScrollKey: Equatable {
+    let target: AddTarget
+    let count: Int
+  }
+
+  private var addScrollKey: AddScrollKey? {
+    guard let addTarget else { return nil }
+    let count = model.snapshot.groups.first { $0.category?.id == addTarget.categoryId }?.todos.count ?? 0
+    return AddScrollKey(target: addTarget, count: count)
+  }
+
+  private static func addRowID(_ categoryId: UUID?) -> String {
+    "section-add-\(categoryId?.uuidString ?? "none")"
+  }
+
+  private var content: some View {
     list
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
@@ -65,7 +114,19 @@ struct DayListView<Header: View, Footer: View>: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        AddTodoField { title in await model.addTodo(title: title, categoryId: nil) }
+        AddTodoField(
+          categories: model.categories, categoryId: $chipSelection, focusRequest: addFocusRequest
+        ) { title, categoryId in
+          await model.addTodo(title: title, categoryId: categoryId)
+        }
+      }
+      // 순서를 바꾸는 동안에는 열린 입력 줄을 닫는다(머리글의 +도 이때는 숨는다).
+      .onChange(of: isReordering) { _, reordering in
+        if reordering { addTarget = nil }
+      }
+      // 입력 줄이 열린 섹션이 사라지면(마지막 할 일을 지움, 동기화) 입력 줄도 닫는다.
+      .onChange(of: model.snapshot.groups.map { $0.category?.id }) { _, ids in
+        if let addTarget, !ids.contains(addTarget.categoryId) { self.addTarget = nil }
       }
       // 스택 바깥에 칠하면 스택 루트의 시스템 배경이 가린다. 내용을 창 전체로 늘리고 안전 영역까지 칠한다.
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -158,12 +219,37 @@ struct DayListView<Header: View, Footer: View>: View {
         .onMove { source, destination in
           Task { await model.moveTodos(categoryId: group.category?.id, from: source, to: destination) }
         }
+
+        // 머리글의 +로 연 입력 줄. 이 섹션의 카테고리로 추가한다. 순서 편집 중에는 열려 있지 않다.
+        if addTarget == AddTarget(categoryId: group.category?.id) {
+          SectionAddRow(
+            categoryName: group.category?.name,
+            onSubmit: { title in await model.addTodo(title: title, categoryId: group.category?.id) },
+            onClose: {
+              // 다른 섹션의 +로 옮겨 간 뒤에 앞 줄의 포커스 풀림이 늦게 와도 새로 연 줄을 닫지 않는다.
+              if addTarget == AddTarget(categoryId: group.category?.id) { addTarget = nil }
+            }
+          )
+          .id(Self.addRowID(group.category?.id))
+          .listRowInsets(Self.rowInsets)
+          .listRowSeparator(.hidden)
+          .listRowBackground(DesignTokens.Palette.canvas)
+          .selectionDisabled()
+          .moveDisabled(true)
+          .deleteDisabled(true)
+        }
       } header: {
         PinnedSectionHeader {
-          CategorySectionHeader(
-            name: group.category?.name, colorHex: group.category?.color,
-            done: group.todos.filter(\.isDone).count, total: group.todos.count,
-            background: DesignTokens.Palette.Hex.canvas)
+          // + 버튼은 머리글 묶음(`CategorySectionHeader`의 접근성 요소) 밖, 그 옆에 둔다.
+          HStack(spacing: 0) {
+            CategorySectionHeader(
+              name: group.category?.name, colorHex: group.category?.color,
+              done: group.todos.filter(\.isDone).count, total: group.todos.count,
+              background: DesignTokens.Palette.Hex.canvas)
+            SectionAddButton(categoryName: group.category?.name, isVisible: !isReordering) {
+              addTarget = AddTarget(categoryId: group.category?.id)
+            }
+          }
         }
         .listRowInsets(Self.rowInsets)
       }
@@ -267,6 +353,15 @@ struct DayListView<Header: View, Footer: View>: View {
   private var isEmpty: Bool {
     model.snapshot.date == model.date && model.snapshot.groups.isEmpty && model.snapshot.candidates.isEmpty
   }
+
+  /// 순서 편집 중인지(iOS의 편집 모드). 맥에는 편집 모드가 없다.
+  private var isReordering: Bool {
+    #if os(iOS)
+      editMode.isEditing
+    #else
+      false
+    #endif
+  }
 }
 
 /// 섹션 머리글 틀. `.plain` 목록에서는 머리글이 위에 고정되는데 바탕이 투명하면 아래로 지나가는 행의 체크박스·제목과
@@ -280,9 +375,8 @@ private struct PinnedSectionHeader<Content: View>: View {
 
   var body: some View {
     content
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.top, DesignTokens.Space.xxs)
-      .padding(.bottom, DesignTokens.Space.xxs)
+      // 높이는 44 이상이다: 머리글 오른쪽의 + 버튼이 44 터치 영역을 갖고, "루틴 후보" 머리글도 같은 높이로 맞춘다.
+      .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hitTarget, alignment: .leading)
       // 머리글 내용 영역은 목록 좌우 여백 안쪽이라 그대로 칠하면 양옆이 비친다. 여백(최대 24) 밖까지 번지게 칠한다.
       // 글자 위쪽에도 머리글 여백이 있어 고정됐을 때 그 띠로 아래 행이 비친다. 위로도 번지게 칠한다.
       .background {

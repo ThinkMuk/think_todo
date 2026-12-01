@@ -3,19 +3,22 @@ import SwiftUI
 /// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 면, 높이 54, 모서리 Radius.control. 빈 입력(공백뿐)이면 버튼 비활성.
 /// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(추가한 뒤 키보드를 그대로 두는 데 쓴다). 안 주면 포커스는 시스템에 맡긴다.
 /// `onSubmit`은 입력을 지우지 않는다. 지우는 일은 추가가 성공했는지 아는 쪽이 한다.
+/// `onBlankSubmit`을 주면 빈 입력으로 return을 눌렀을 때 불린다(섹션 안의 입력 줄이 이것으로 스스로 닫힌다). 안 주면 아무 일도 없다.
 struct QuickAddField: View {
   private let placeholder: String
   @Binding private var text: String
   private let focus: FocusState<Bool>.Binding?
   private let onSubmit: () -> Void
+  private let onBlankSubmit: (() -> Void)?
 
   init(
     _ placeholder: String = "할 일 추가", text: Binding<String>, focus: FocusState<Bool>.Binding? = nil,
-    onSubmit: @escaping () -> Void
+    onBlankSubmit: (() -> Void)? = nil, onSubmit: @escaping () -> Void
   ) {
     self.placeholder = placeholder
     _text = text
     self.focus = focus
+    self.onBlankSubmit = onBlankSubmit
     self.onSubmit = onSubmit
   }
 
@@ -56,7 +59,10 @@ struct QuickAddField: View {
   }
 
   private func submit() {
-    guard !isBlank else { return }
+    guard !isBlank else {
+      onBlankSubmit?()
+      return
+    }
     onSubmit()
   }
 }

@@ -525,6 +525,19 @@ private struct FieldsSection: View {
   @State private var titleEmpty = ""
   @State private var titleFilled = "아침 운동"
   @State private var secretFilled = "gallery-sample"
+  @State private var chipUncategorized: UUID?
+  @State private var chipLong: UUID? = FieldsSection.sampleCategories[1].id
+  @State private var chipText = ""
+
+  private static let sampleStamp = Date(timeIntervalSince1970: 1_790_000_000)
+  /// 칩 견본용 카테고리: 짧은 이름과, 칩 폭(128)을 넘어 말줄임되는 긴 이름.
+  private static let sampleCategories: [TodoCategory] = [
+    TodoCategory(
+      id: UUID(), name: "운동", color: "#43654B", sortOrder: 0, createdAt: sampleStamp, updatedAt: sampleStamp),
+    TodoCategory(
+      id: UUID(), name: "아주 길고 긴 카테고리 이름 예시", color: "#56CCF2", sortOrder: 1, createdAt: sampleStamp,
+      updatedAt: sampleStamp),
+  ]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
@@ -535,6 +548,24 @@ private struct FieldsSection: View {
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
         GalleryCaption("할 일 추가 · 글자 있는 것")
         QuickAddField(text: $quickFilled, onSubmit: { quickFilled = "" })
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("카테고리 칩 + 할 일 추가 · 미분류 (기본, 터치 영역 44)")
+        HStack(spacing: DesignTokens.Space.xs) {
+          CategoryChip(categories: Self.sampleCategories, selection: $chipUncategorized)
+          QuickAddField(text: $chipText, onSubmit: { chipText = "" })
+        }
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("카테고리 칩 · 긴 이름은 폭 128 안에서 끝을 줄인다")
+        HStack(spacing: DesignTokens.Space.xs) {
+          CategoryChip(categories: Self.sampleCategories, selection: $chipLong)
+          Spacer(minLength: 0)
+        }
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("섹션에 열린 입력 줄 · 머리글의 +로 열고 빈 return이나 포커스를 잃으면 닫힌다")
+        QuickAddField(AddCategory.sectionAddLabel(categoryName: "운동"), text: $chipText, onSubmit: { chipText = "" })
       }
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
         GalleryCaption("밑줄 입력 · 빈 것")
@@ -620,6 +651,19 @@ private let rowsCardPadding = DesignTokens.Space.md
 private struct RowsSection: View {
   var body: some View {
     VStack(spacing: DesignTokens.Space.md) {
+      GalleryCaption("섹션 머리글 + · 보이는 글자 없음, 터치 영역 44, 완료/전체 오른쪽에 붙는다")
+        .frame(maxWidth: .infinity, alignment: .leading)
+      SurfaceCard(.surface, padding: rowsCardPadding) {
+        VStack(spacing: 0) {
+          HStack(spacing: 0) {
+            CategorySectionHeader(
+              name: "운동", colorHex: "#43654B", done: 1, total: 3, background: DesignTokens.Palette.Hex.surface)
+            SectionAddButton(categoryName: "운동") {}
+          }
+          .frame(minHeight: DesignTokens.Size.hitTarget)
+          SampleTodoRow(title: "러닝 30분", colorHex: "#43654B")
+        }
+      }
       SurfaceCard(.surface, padding: rowsCardPadding) {
         VStack(spacing: 0) {
           cardHeader(name: "공부", colorHex: "#56CCF2", done: 2, total: 5)
