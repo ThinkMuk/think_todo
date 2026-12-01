@@ -145,6 +145,8 @@ private struct TodayRing: View {
           .minimumScaleFactor(0.5)
           .foregroundStyle(Palette.textPrimary)
           .frame(width: diameter * 0.6)
+          // 수치로는 가운데지만 눈에는 위로 떠 보여서 지름의 2%만큼 내린다(78 지름에서 약 1.5pt).
+          .offset(y: diameter * 0.02)
       }
     }
   }
