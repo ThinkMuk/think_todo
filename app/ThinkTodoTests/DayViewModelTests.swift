@@ -552,4 +552,16 @@ private final class ChangeCounter {
 
     #expect(calendarModel.todo(id: past.id) == nil)
   }
+
+  @Test func detailPostponeOfAPastTodoToTodayClosesTheDetailSource() async throws {
+    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(`TodoDetailHost`). 지난 날짜 할 일을 오늘로 미루면 달력 쪽 모델에서 그 근거가 생긴다.
+    let (calendarModel, service) = try makeModel(date: yesterday, includesPast: false)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await calendarModel.load()
+    #expect(calendarModel.todo(id: past.id) != nil)
+
+    #expect(await calendarModel.postpone(past.id, to: day))
+
+    #expect(calendarModel.todo(id: past.id) == nil)
+  }
 }
