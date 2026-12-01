@@ -13,7 +13,7 @@
     /// 딥링크가 올 때마다 바뀌는 값(`PhoneRoot`가 올린다). 바뀌면 입력에 포커스를 준다. 이미 열려 있을 때 또 와도 다시 포커스를 받는다.
     let focusToken: Int
 
-    /// 요청을 받은 뒤 포커스를 주기까지 기다리는 시간. 시트가 자리 잡은 뒤여야 키보드가 붙는다(`AddTodoField`와 같다).
+    /// 요청을 받은 뒤 포커스를 주기까지 기다리는 시간. 시트가 자리 잡은 뒤여야 키보드가 붙는다.
     private static let focusDelay: Duration = .milliseconds(350)
     /// 높이를 재기 전에 쓰는 값. 안쪽 내용이 정해지면 잰 값으로 바뀐다.
     private static let fallbackHeight: CGFloat = 224

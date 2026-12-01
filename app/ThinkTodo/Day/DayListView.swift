@@ -19,8 +19,6 @@ struct DayListView<Header: View, Footer: View>: View {
   private let footer: Footer
   /// `header`에 내용이 있는지. 있으면 빈 화면 안내를 목록 위에 덮지 않고 머리글 아래 줄로 둔다(달력이 가려지지 않게).
   private let hasHeader: Bool
-  /// 아래 입력창에 포커스를 주어 달라는 요청(딥링크). 오늘 화면만 `requestingAddFocus(_:)`로 건다.
-  private var addFocusRequest: Binding<Bool> = .constant(false)
   /// 위 화면(빠른 메모 시트)이 떠 있어 오류 알림을 미뤄야 하는지(`PhoneRoot`가 건다).
   @Environment(\.defersErrorAlert) private var defersErrorAlert
   #if os(iOS)
@@ -61,13 +59,6 @@ struct DayListView<Header: View, Footer: View>: View {
     self.header = header()
     self.footer = footer()
     hasHeader = Header.self != EmptyView.self
-  }
-
-  /// 아래 입력창이 `request`를 받아 포커스를 주게 한다(받으면 끈다). 오늘 화면만 건다.
-  func requestingAddFocus(_ request: Binding<Bool>) -> Self {
-    var copy = self
-    copy.addFocusRequest = request
-    return copy
   }
 
   var body: some View {
@@ -116,9 +107,7 @@ struct DayListView<Header: View, Footer: View>: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        AddTodoField(
-          categories: model.categories, categoryId: $chipSelection, focusRequest: addFocusRequest
-        ) { title, categoryId in
+        AddTodoField(categories: model.categories, categoryId: $chipSelection) { title, categoryId in
           await model.addTodo(title: title, categoryId: categoryId)
         }
       }
