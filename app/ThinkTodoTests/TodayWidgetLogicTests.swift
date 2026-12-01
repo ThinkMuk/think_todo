@@ -13,7 +13,11 @@ import ThinkTodoCore
     (0..<count).map { TodayEntry.Row(id: UUID(), title: "할 일 \($0)", isDone: false, colorHex: nil) }
   }
 
-  // MARK: - 보일 줄과 "외 n개"
+  private func row(_ title: String, done: Bool = false, color: String? = nil) -> TodayEntry.Row {
+    TodayEntry.Row(id: UUID(), title: title, isDone: done, colorHex: color)
+  }
+
+  // MARK: - 보일 줄과 흐림
 
   @Test func showsEverythingWhenItFits() {
     let all = rows(4)
@@ -21,22 +25,26 @@ import ThinkTodoCore
 
     #expect(layout.visible == all)
     #expect(layout.hiddenCount == 0)
+    #expect(!layout.fadesLastRow)
+    #expect(layout.hiddenAccessibilityText == nil)
   }
 
-  @Test func givesTheLastLineToTheOverflowCount() {
+  @Test func overflowKeepsEveryWholeRowThatFitsAndFadesTheLast() {
     let all = rows(7)
     let layout = TodayLayout(rows: all, capacity: 4)
 
-    #expect(layout.visible == Array(all.prefix(3)), "마지막 한 줄은 '외 n개'가 쓴다")
-    #expect(layout.hiddenCount == 4)
+    #expect(layout.visible == Array(all.prefix(4)), "'외 n개' 줄이 없으니 들어가는 줄을 모두 보인다")
+    #expect(layout.hiddenCount == 3)
+    #expect(layout.fadesLastRow)
+    #expect(layout.hiddenAccessibilityText == "외 3개")
   }
 
-  @Test func oneOverCapacityHidesTwo() {
-    // 4줄 중 마지막 줄을 내주면 3개만 보이므로 5개일 때 못 보이는 것은 2개다(1개가 아니다).
+  @Test func oneOverCapacityHidesOne() {
     let layout = TodayLayout(rows: rows(5), capacity: 4)
 
-    #expect(layout.visible.count == 3)
-    #expect(layout.hiddenCount == 2)
+    #expect(layout.visible.count == 4)
+    #expect(layout.hiddenCount == 1)
+    #expect(layout.fadesLastRow)
   }
 
   @Test func emptyRowsShowNothing() {
@@ -44,16 +52,144 @@ import ThinkTodoCore
 
     #expect(layout.visible.isEmpty)
     #expect(layout.hiddenCount == 0)
+    #expect(!layout.fadesLastRow)
   }
 
-  @Test func tinyCapacityShowsOnlyTheCount() {
+  @Test func tinyCapacityShowsWhatFitsOrNothing() {
     let one = TodayLayout(rows: rows(3), capacity: 1)
-    #expect(one.visible.isEmpty)
-    #expect(one.hiddenCount == 3)
+    #expect(one.visible.count == 1)
+    #expect(one.hiddenCount == 2)
+    #expect(one.fadesLastRow)
 
     let none = TodayLayout(rows: rows(3), capacity: 0)
     #expect(none.visible.isEmpty)
     #expect(none.hiddenCount == 3)
+    #expect(!none.fadesLastRow, "흐리게 할 줄이 없다")
+
+    let negative = TodayLayout(rows: rows(3), capacity: -2)
+    #expect(negative.visible.isEmpty)
+    #expect(negative.hiddenCount == 3)
+  }
+
+  @Test func capacityCountsOnlyWholeRows() {
+    // 줄 26, 사이 2: n줄이 차지하는 높이는 28n - 2.
+    #expect(TodayLayout.capacity(height: 116, rowHeight: 26, spacing: 2) == 4)
+    #expect(TodayLayout.capacity(height: 138, rowHeight: 26, spacing: 2) == 5)
+    #expect(TodayLayout.capacity(height: 110, rowHeight: 26, spacing: 2) == 4, "딱 맞는 높이(28*4-2)는 4줄이다")
+    #expect(TodayLayout.capacity(height: 109.9, rowHeight: 26, spacing: 2) == 3, "한 줄이 모자라면 그 줄은 빠진다")
+    #expect(TodayLayout.capacity(height: 25, rowHeight: 26, spacing: 2) == 0)
+  }
+
+  @Test func fittedRowHeightFillsTheAreaWithoutLeftover() {
+    // 높이 131에 4줄(사이 2): (131 - 6) / 4 = 31.25. 4줄이 영역을 꼭 채운다.
+    let height = TodayLayout.fittedRowHeight(height: 131, capacity: 4, rowHeight: 26, spacing: 2)
+    #expect(height == 31.25)
+    #expect(4 * height + 3 * 2 == 131)
+    // 딱 맞는 높이는 그대로, 줄이 없거나 높이가 없으면 기본 높이.
+    #expect(TodayLayout.fittedRowHeight(height: 110, capacity: 4, rowHeight: 26, spacing: 2) == 26)
+    #expect(TodayLayout.fittedRowHeight(height: 131, capacity: 0, rowHeight: 26, spacing: 2) == 26)
+    #expect(TodayLayout.fittedRowHeight(height: 0, capacity: 4, rowHeight: 26, spacing: 2) == 26)
+  }
+
+  @Test func capacityIsZeroForUnusableSizes() {
+    #expect(TodayLayout.capacity(height: 0, rowHeight: 26, spacing: 2) == 0)
+    #expect(TodayLayout.capacity(height: -10, rowHeight: 26, spacing: 2) == 0)
+    #expect(TodayLayout.capacity(height: 100, rowHeight: 0, spacing: 2) == 0)
+  }
+
+  // MARK: - 진행(링, 남은 개수, 문구)
+
+  @Test func progressCountsRemainingAndDoneAcrossAllRows() {
+    let progress = TodayProgress(rows: [row("a"), row("b", done: true), row("c"), row("d", done: true), row("e")])
+
+    #expect(progress.total == 5)
+    #expect(progress.done == 2)
+    #expect(progress.remaining == 3)
+    #expect(progress.ratioText == "2/5")
+    #expect(progress.fraction == 0.4)
+    #expect(!progress.isEmpty)
+    #expect(!progress.isAllDone)
+  }
+
+  @Test func progressReadsAsOneSentence() {
+    let progress = TodayProgress(rows: (0..<8).map { row("할 일 \($0)", done: $0 < 2) })
+
+    #expect(progress.accessibilityLabel == "오늘 8개 중 2개 완료")
+    #expect(progress.summaryText == "오늘 6개 남음")
+  }
+
+  @Test func allDoneShowsCheckStateAndItsSentence() {
+    let progress = TodayProgress(rows: [row("a", done: true), row("b", done: true)])
+
+    #expect(progress.isAllDone)
+    #expect(progress.remaining == 0)
+    #expect(progress.fraction == 1)
+    #expect(progress.summaryText == "오늘 할 일을 다 했어요")
+    #expect(progress.accessibilityLabel == "오늘 2개 중 2개 완료")
+  }
+
+  @Test func noTodosHasNoRingProgressAndItsOwnSentence() {
+    let progress = TodayProgress(rows: [])
+
+    #expect(progress.isEmpty)
+    #expect(!progress.isAllDone, "할 일이 없는 것은 다 한 것이 아니다")
+    #expect(progress.dayProgress == nil, "트랙만 그린다")
+    #expect(progress.fraction == 0)
+    #expect(progress.summaryText == "오늘 할 일이 없어요")
+    #expect(progress.accessibilityLabel == "오늘 할 일이 없어요")
+  }
+
+  @Test func ringSegmentsFollowDoneRowsByColorRun() {
+    let sky = "#56CCF2"
+    let green = "#6FCF97"
+    // `Row.rows(from:)`가 만드는 순서: 안 한 것 먼저, 끝낸 것은 카테고리 순(미분류 맨 뒤).
+    let progress = TodayProgress(rows: [
+      row("안 함", color: sky),
+      row("하늘 1", done: true, color: sky), row("하늘 2", done: true, color: sky),
+      row("초록", done: true, color: green),
+      row("미분류", done: true),
+    ])
+
+    #expect(
+      progress.dayProgress
+        == DayProgress(
+          total: 5,
+          segments: [
+            .init(colorHex: sky, done: 2), .init(colorHex: green, done: 1), .init(colorHex: nil, done: 1),
+          ]))
+  }
+
+  @Test func ringWithNothingDoneHasNoSegments() {
+    let progress = TodayProgress(rows: [row("a"), row("b")])
+
+    #expect(progress.dayProgress == DayProgress(total: 2, segments: []))
+    #expect(progress.fraction == 0)
+  }
+
+  @MainActor
+  @Test func ringSegmentsMatchTheAppCalendarsRing() async throws {
+    // 위젯 링은 앱 달력의 링과 같은 구간이어야 한다(같은 하루를 `monthProgress`와 `rows(from:)`로 각각 계산해 비교).
+    let environment = try AppEnvironment(mode: .test)
+    let service = environment.service
+    let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+    let sky = TodoCategory(id: UUID(), name: "공부", color: "#56CCF2", sortOrder: 0, createdAt: stamp, updatedAt: stamp)
+    let green = TodoCategory(id: UUID(), name: "운동", color: "#6FCF97", sortOrder: 1, createdAt: stamp, updatedAt: stamp)
+    try await service.save(category: sky)
+    try await service.save(category: green)
+    let a = try await service.addTodo(title: "운동 1", date: today, categoryId: green.id)
+    let b = try await service.addTodo(title: "공부 1", date: today, categoryId: sky.id)
+    let c = try await service.addTodo(title: "미분류", date: today, categoryId: nil)
+    _ = try await service.addTodo(title: "남은 것", date: today, categoryId: sky.id)
+    for todo in [a, b, c] { try await service.toggleDone(todo.id) }
+
+    let widget = TodayProgress(rows: TodayEntry.Row.rows(from: try await service.day(today))).dayProgress
+    let calendar = try await service.monthProgress(year: today.year, month: today.month)[today]
+
+    #expect(widget == calendar)
+  }
+
+  @Test func addLinkIsTheAddressTheAppOpensOnAddFocus() {
+    #expect(AppDeepLink(url: TodayLink.add) == .add)
   }
 
   // MARK: - 오늘 목록

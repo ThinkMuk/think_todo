@@ -4,7 +4,8 @@ import ThinkTodoPersistence
 import WidgetKit
 import os
 
-/// 오늘 할 일만 보이는 위젯. 머리글 아래로 중형은 4줄, 소형은 4줄이 들어가면 4줄 아니면 3줄이고 중형은 제목이 더 길게 보인다.
+/// 오늘 할 일 위젯. 홈 화면(소형: 링, 중형: 링과 목록)과 잠금화면(원형: 링, 직사각형: 남은 개수와 추가 바로가기)을 한 `kind`로 낸다.
+/// 앱의 `reloadAllTimelines()`와 체크 인텐트의 `reloadTimelines(ofKind:)`가 이 `kind`만 알면 모든 크기가 함께 새로 그려진다.
 struct TodayWidget: Widget {
   /// `Widget`은 메인 액터에 묶여 있어, 인텐트(`ToggleTodoIntent`)가 이 값을 읽을 수 있게 `nonisolated`로 둔다.
   nonisolated static let kind = "TodayWidget"
@@ -14,8 +15,8 @@ struct TodayWidget: Widget {
       TodayWidgetView(entry: entry)
     }
     .configurationDisplayName("오늘 할 일")
-    .description("오늘 할 일을 보고 체크합니다.")
-    .supportedFamilies([.systemSmall, .systemMedium])
+    .description("오늘 남은 할 일을 링으로 보고, 중형에서는 목록에서 바로 체크합니다. 잠금화면에서는 할 일 추가로 바로 갑니다.")
+    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
   }
 }
 
@@ -113,131 +114,3 @@ struct TodayProvider: TimelineProvider {
   }
 }
 
-// MARK: - 화면
-
-struct TodayWidgetView: View {
-  /// 머리글 아래에 그릴 줄 수. "외 n개" 줄도 한 줄로 센다(머리글은 따로 센다).
-  /// 중형은 늘 `fullLines`. 소형은 머리글과 함께 `fullLines`가 들어가면 그만큼, 아니면 `compactLines`를 `ViewThatFits`가 고른다.
-  private static let fullLines = 4
-  private static let compactLines = 3
-
-  @Environment(\.widgetFamily) private var family
-
-  let entry: TodayEntry
-
-  var body: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .environment(\.colorScheme, DesignTokens.colorScheme)
-      .containerBackground(DesignTokens.Palette.canvas, for: .widget)
-  }
-
-  @ViewBuilder private var content: some View {
-    switch entry.content {
-    case .storeUnavailable:
-      message("저장소를 열지 못했어요")
-    case .todos(let rows) where rows.isEmpty:
-      message("오늘 할 일이 없어요")
-    case .todos(let rows):
-      if family == .systemSmall {
-        // 줄 수마다 "외 n개"를 따로 셈하므로 그려진 줄 수와 숫자가 늘 맞는다.
-        ViewThatFits(in: .vertical) {
-          todoLines(rows, capacity: Self.fullLines)
-          todoLines(rows, capacity: Self.compactLines)
-        }
-      } else {
-        todoLines(rows, capacity: Self.fullLines)
-      }
-    }
-  }
-
-  /// 머리글, 할 일 줄, 모자라면 "외 n개". `capacity`는 머리글 아래 줄 수.
-  private func todoLines(_ rows: [TodayEntry.Row], capacity: Int) -> some View {
-    let layout = TodayLayout(rows: rows, capacity: capacity)
-    return VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-      header(done: rows.filter(\.isDone).count, total: rows.count)
-      ForEach(layout.visible) { row in
-        TodayRowView(row: row)
-      }
-      if layout.hiddenCount > 0 {
-        Text("외 \(layout.hiddenCount)개")
-          .font(DesignTokens.Typography.caption)
-          .foregroundStyle(DesignTokens.Palette.textSecondary)
-      }
-    }
-  }
-
-  /// 앱의 오늘 화면 머리글을 줄인 모양: 왼쪽 "오늘", 오른쪽 둥근 숫자 `완료/전체`. 숫자는 목록 전체 기준이다(안 보이는 줄 포함).
-  private func header(done: Int, total: Int) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.xs) {
-      Text("오늘")
-        .font(DesignTokens.Typography.heading)
-        .foregroundStyle(DesignTokens.Palette.textPrimary)
-      Spacer(minLength: 0)
-      Text("\(done)/\(total)")
-        .font(DesignTokens.Typography.label)
-        .fontDesign(.rounded)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Palette.textPrimary)
-        .accessibilityLabel("\(total)개 중 \(done)개 완료")
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
-  }
-
-  private func message(_ text: String) -> some View {
-    Text(text)
-      .font(DesignTokens.Typography.label)
-      .foregroundStyle(DesignTokens.Palette.textSecondary)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-  }
-}
-
-private struct TodayRowView: View {
-  /// 체크 원의 지름과 줄 높이. 소형 위젯에 머리글과 네 줄이 함께 들어가야 해 앱(26)보다 작다.
-  private static let checkSize: CGFloat = 20
-
-  let row: TodayEntry.Row
-
-  /// 위젯 바탕(canvas) 위에서 3:1이 되게 보정한 카테고리 색. 미분류는 `Palette.uncategorized`.
-  private var markColor: Color {
-    DesignTokens.categoryMarkColor(forHex: row.colorHex, on: DesignTokens.Palette.Hex.canvas)
-  }
-
-  var body: some View {
-    HStack(spacing: DesignTokens.Space.xs) {
-      Button(intent: ToggleTodoIntent(todoID: row.id, isDone: !row.isDone)) {
-        check
-          .frame(width: Self.checkSize + DesignTokens.Space.xs, height: Self.checkSize, alignment: .leading)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      // 제목을 붙여 읽는다(아래 제목 글자는 숨긴다). 앱의 체크와 같은 말을 쓴다.
-      .accessibilityLabel("\(row.title), \(row.isDone ? "완료 취소" : "완료로 표시")")
-      Text(row.title)
-        .font(DesignTokens.Typography.label)
-        .lineLimit(1)
-        .strikethrough(row.isDone)
-        .foregroundStyle(row.isDone ? DesignTokens.Palette.textMuted : DesignTokens.Palette.textPrimary)
-        .accessibilityHidden(true)
-    }
-  }
-
-  /// 미완료: 카테고리 색 2pt 원. 완료: 같은 색으로 채운 원 + canvas 색 체크.
-  private var check: some View {
-    ZStack {
-      if row.isDone {
-        Circle().fill(markColor)
-        Image(systemName: "checkmark")
-          .resizable()
-          .scaledToFit()
-          .fontWeight(.bold)
-          .foregroundStyle(DesignTokens.Palette.canvas)
-          .frame(width: Self.checkSize * 0.46, height: Self.checkSize * 0.46)
-      } else {
-        Circle().strokeBorder(markColor, lineWidth: 2)
-      }
-    }
-    .frame(width: Self.checkSize, height: Self.checkSize)
-  }
-}
