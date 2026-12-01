@@ -75,8 +75,8 @@ import Testing
     #expect(touch.rowInset == 8)
   }
 
-  @Test func pointerHitTargetIsAtLeast28() {
-    #expect(DesignTokens.Density.pointer.hitTarget >= 28)
+  @Test func pointerHitTargetIsAtLeast30() {
+    #expect(DesignTokens.Density.pointer.hitTarget >= 30)
   }
 
   @Test func pointerValuesNeverExceedTouchValues() {

@@ -75,7 +75,7 @@
       .onChange(of: scenePhase) { _, _ in focusIfPending() }
       // 적던 글이 있으면 끌어 닫지 못하게 해 "완료"(저장)로만 닫게 한다. 저장에 실패해도 글을 잃지 않는다.
       .interactiveDismissDisabled(QuickMemoDraft.blocksInteractiveDismiss(text: text, isSaving: savingTask != nil))
-      // 위 막음을 지나 시트가 사라지는 경우(코드로 내려질 때)를 위한 안전장치다. "완료"는 저장 뒤 입력을 비우고 닫아 여기서는 빈 글이다.
+      // 위 막음을 지나 시트가 사라지는 경우(코드로 내려질 때)를 위한 안전장치다. "완료"와 보내기(return)는 저장 뒤 입력을 비우고 닫아 여기서는 빈 글이다.
       .onDisappear(perform: saveDraftOnDisappear)
       .alert(
         "문제가 생겼어요",

@@ -86,7 +86,7 @@ struct QuickAddField<Leading: View>: View {
         .background {
           Color.clear
             .contentShape(Rectangle())
-            .onTapGesture { focus?.wrappedValue = true }
+            .onTapGesture { (focus ?? $ownFocus).wrappedValue = true }
         }
       Button(action: submit) {
         Image(systemName: AppAction.add.symbolName)
