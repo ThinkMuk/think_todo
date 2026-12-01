@@ -1254,6 +1254,15 @@ private func newRoutine(
     #expect(snapshot.doneCount == 0)
   }
 
+  @Test func pastTodosReadsFromTheStore() async throws {
+    let f = Fixture()
+    _ = try await f.service.addTodo(title: "어제", date: day.adding(days: -1), categoryId: nil)
+    _ = try await f.service.addTodo(title: "오늘", date: day, categoryId: nil)
+
+    let past = try await f.service.pastTodos(before: day)
+    #expect(past.map(\.todo.title) == ["어제"])
+  }
+
   @Test func categoriesListsLiveOnesInStableOrder() async throws {
     let f = Fixture()
     #expect(try await f.service.categories().isEmpty)

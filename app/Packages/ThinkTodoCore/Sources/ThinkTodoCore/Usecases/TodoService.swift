@@ -346,6 +346,13 @@ public struct TodoService: Sendable {
       date: date, categories: all.categories, todos: all.todos, routines: all.routines, skips: all.routineSkips)
   }
 
+  /// 기준 날짜 앞 `days`일(기본 `PastTodos.windowDays`)의 할 일. 끝낸 것도 포함하고 삭제 표시된 것은 뺀다.
+  /// 순서와 카테고리 판정은 `PastTodos.make`를 본다.
+  public func pastTodos(before reference: CalendarDate, days: Int = PastTodos.windowDays) async throws -> [PastTodo] {
+    let all = try await store.fetchAll()
+    return PastTodos.make(reference: reference, days: days, categories: all.categories, todos: all.todos)
+  }
+
   /// 삭제되지 않은 카테고리 전부. `sortOrder`, `createdAt`, `id` 순이다(`DaySnapshot.make`와 같은 규칙).
   public func categories() async throws -> [Category] {
     Self.liveInOrder(try await store.fetchAll().categories)
