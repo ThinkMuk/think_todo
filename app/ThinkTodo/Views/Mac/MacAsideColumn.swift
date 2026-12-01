@@ -7,10 +7,14 @@
   /// 밀린 일은 고른 날과 상관없이 실제 오늘의 것이다. 후보는 고른 날의 것이다.
   struct MacAsideColumn: View {
     let screens: AppScreens
+    /// 사이드바가 건 카테고리 거르기. 후보 카드만 따른다(밀린 일은 오늘 전체의 상태라 거르지 않는다).
+    var filter = CategoryFilter.all
     @Binding var selection: MacSelection?
 
     private var overdue: [TodayBriefing.Row] { screens.today.briefing.overdue }
-    private var candidates: [Routine] { screens.picked.snapshot.candidates }
+    private var candidates: [Routine] {
+      filter.apply(to: screens.picked.snapshot.candidates, categories: screens.picked.categories)
+    }
 
     var body: some View {
       ScrollView {

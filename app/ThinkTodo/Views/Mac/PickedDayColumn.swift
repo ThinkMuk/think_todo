@@ -95,7 +95,7 @@
       filter.apply(to: model.snapshot.groups)
     }
 
-    /// 날짜 칸의 후보는 할 일과 같이 거른다. 곁 칸의 후보 카드는 설계 6.4가 말하지 않아 아직 거르지 않는다.
+    /// 날짜 칸의 후보는 할 일과 같이 거른다. 넓은 창에서는 곁 칸의 후보 카드가 같은 기준으로 거른다(`MacAsideColumn`).
     private var candidates: [Routine] {
       guard layout.showsCandidatesInPicked else { return [] }
       return filter.apply(to: model.snapshot.candidates, categories: model.categories)

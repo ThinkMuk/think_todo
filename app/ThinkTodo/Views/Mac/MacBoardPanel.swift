@@ -101,7 +101,7 @@
       case .detail:
         MacDetailSlot(screens: screens, selection: $selection, layout: layout)
       case .aside:
-        MacAsideColumn(screens: screens, selection: $selection)
+        MacAsideColumn(screens: screens, filter: filter, selection: $selection)
       }
     }
 
