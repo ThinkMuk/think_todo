@@ -76,7 +76,10 @@
       // 지워진 카테고리를 고른 채로 두었으면 미분류로 넣는다(없는 id로 할 일을 만들지 않는다).
       let target = AddCategory.resolved(chipSelection, in: model.categories)
       Task {
-        if await model.addTodo(title: title, categoryId: target) { text = "" }
+        // 저장하는 사이 덧붙여 적은 글은 지우지 않는다(빠른 메모와 같은 규칙).
+        if await model.addTodo(title: title, categoryId: target) {
+          text = QuickMemoDraft.textAfterSuccessfulSave(saved: title, current: text)
+        }
         // 이어서 바로 다음 할 일을 적을 수 있게 한다.
         isFocused = true
       }
