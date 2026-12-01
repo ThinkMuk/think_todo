@@ -18,7 +18,7 @@ struct TodayBriefingList: View {
   private let selection: Binding<UUID?>?
   /// 선택 바인딩이 있을 때 지금 고른 행(`DayListView`와 같은 이유로 만들 때 한 번 읽어 둔다).
   private let selectedID: UUID?
-  /// 위 화면(빠른 메모 시트)이 떠 있어 오류 알림을 미뤄야 하는지(`PhoneRoot`가 건다).
+  /// 위 화면(빠른 메모 시트)이 떠 있어 오류 알림을 미뤄야 하는지(`PhoneRoot`·`MacRoot`가 건다).
   @Environment(\.defersErrorAlert) private var defersErrorAlert
   @Environment(\.scenePhase) private var scenePhase
   /// "끝낸 일"을 펼쳤는지. 저장하지 않는다(화면을 다시 만들면 접힘).

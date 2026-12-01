@@ -56,8 +56,10 @@ final class DayViewModel {
   }
 
   /// 체크를 바꾼 행을 제자리에 두던 것을 끝낸다. 끝낸 지난 할 일은 목록에서 빠지고, 오늘 할 일은 제 섹션으로 옮겨 간다.
+  /// 아직 `kept`에 넣지 않은 체크도 함께 놓는다(뒤늦은 읽기가 방금 놓은 행을 되살리지 않게).
   func settle() {
     kept.removeAll()
+    pendingFlips.removeAll()
   }
 
   // MARK: - 읽기
@@ -158,8 +160,15 @@ final class DayViewModel {
   }
 
   /// 할 일을 `target` 날짜로 옮긴다(복사가 아니다). 코어가 도착한 날의 맨 뒤에 놓는다.
+  /// 오늘 모델은 옮긴 행을 `kept`에서 뺀다(체크해 둔 밀린 일을 오늘로 미뤄도 "남은 일"에 완료 모양으로 남지 않는다).
   func postpone(_ id: UUID, to target: CalendarDate) async -> Bool {
-    await perform { try await self.service.postpone(id, to: target) }
+    await perform {
+      try await self.service.postpone(id, to: target)
+      if self.includesPast {
+        self.kept.remove(id)
+        self.pendingFlips.remove(id)
+      }
+    }
   }
 
   func accept(_ routine: Routine) async {

@@ -54,7 +54,7 @@
           closeRule: QuickMemoPresentation.rule(opener: .addButton, current: nil, alwaysStaysOpen: true),
           onClose: { showsQuickMemo = false }
         )
-        // 폭은 카테고리 편집 시트(`CategoryEditView`)와 같다.
+        // 폭은 카테고리 편집 시트(`CategoryEditView`)의 최소 폭과 같은 값이다.
         .frame(width: 400)
         .presentationBackground(DesignTokens.Palette.surface)
         .onAppear { memoOnScreen = true }

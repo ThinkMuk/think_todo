@@ -16,7 +16,7 @@ enum QuickMemoOpener: Equatable {
   case deepLink
 }
 
-/// 빠른 메모의 닫힘 규칙을 정하는 순수 판단. 시트·팝오버와 두 루트가 같은 판단을 쓴다(맥 테스트가 컴파일한다).
+/// 빠른 메모의 닫힘 규칙을 정하는 순수 판단. 폰·맥 두 루트의 시트가 같은 판단을 쓴다(맥 테스트가 컴파일한다).
 enum QuickMemoPresentation {
   /// 여는 곳에 따른 닫힘 규칙. `current`는 지금 열려 있으면 그 규칙, 닫혀 있으면 nil이다. `alwaysStaysOpen`은 맥이면 true.
   /// 이미 열려 있으면 연 방식이 달라도 규칙을 바꾸지 않는다(`+`로 연 채 딥링크가 와도 이어 적기가 유지된다).

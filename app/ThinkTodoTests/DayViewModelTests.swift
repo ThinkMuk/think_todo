@@ -541,20 +541,39 @@ private final class ChangeCounter {
     #expect(model.briefing.overdue.map(\.id) == [notDone.id])
   }
 
-  @Test func postponedPastTodoLeavesItsOwnDayModel() async throws {
-    // 달력에서 어제를 고른 모델(지난 할 일 읽기 없음)에서 오늘로 옮기면 그 모델에서는 할 일이 사라진다.
-    let (calendarModel, service) = try makeModel(date: yesterday, includesPast: false)
+  @Test func postponingACheckedPastTodoToTodayDropsItFromKeptAndShowsItAsDone() async throws {
+    let (model, service) = try makeModel(includesPast: true)
     let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
-    await calendarModel.load()
-    #expect(calendarModel.todo(id: past.id) != nil)
+    await model.load()
+    await model.toggle(past.id)
+    #expect(model.kept == [past.id])  // 체크한 밀린 일은 자리에 남아 있다
 
-    #expect(await calendarModel.postpone(past.id, to: day))
+    #expect(await model.postpone(past.id, to: day))
 
-    #expect(calendarModel.todo(id: past.id) == nil)
+    // 정리하기 전에 오늘로 옮겨도 "남은 일"에 완료 모양으로 남지 않는다.
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.done.map(\.id) == [past.id])
+    #expect(model.briefing.remaining.isEmpty)
+    #expect(model.briefing.overdue.isEmpty)
+  }
+
+  @Test func settlingBetweenAToggleAndItsReloadDoesNotRestoreKept() async throws {
+    let (model, service) = try makeModel(includesPast: true)
+    let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
+    await model.load()
+    // 체크 쓰기가 성공한 뒤, 그 결과를 반영하는 읽기가 시작되기 전에 자리를 정리한다(`perform`이 쓰기 직후 변경 신호를 보낸다).
+    model.onLocalChange = { [model] in model.settle() }
+
+    await model.toggle(past.id)
+
+    #expect(model.kept.isEmpty)
+    #expect(model.briefing.overdue.isEmpty)
+    #expect(model.todo(id: past.id)?.isDone == true)
   }
 
   @Test func detailPostponeOfAPastTodoToTodayClosesTheDetailSource() async throws {
-    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(`TodoDetailHost`). 지난 날짜 할 일을 오늘로 미루면 달력 쪽 모델에서 그 근거가 생긴다.
+    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(폰의 `TodoDetailHost`, 맥의 `TodoInspectorContent`).
+    // 달력에서 어제를 고른 모델(지난 할 일 읽기 없음)에서 지난 날짜 할 일을 오늘로 미루면 그 모델에서 할 일이 사라져 그 근거가 생긴다.
     let (calendarModel, service) = try makeModel(date: yesterday, includesPast: false)
     let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)
     await calendarModel.load()
