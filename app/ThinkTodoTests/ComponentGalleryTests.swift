@@ -73,6 +73,15 @@ import Testing
     #expect(titled.map(\.title) == ["편집", "완료", "미루기"])
   }
 
+  /// 지난 날짜 할 일을 오늘로 옮기는 동작은 아이콘만 보인다(글자는 편집·완료·미루기뿐).
+  @Test func postponeTodayIsIconOnly() {
+    let action = AppAction.postponeToday
+    #expect(action.symbolName == "arrow.uturn.down")
+    #expect(action.title == "오늘로")
+    #expect(action.accessibilityLabel == "오늘로 옮기기")
+    #expect(!action.showsTitle)
+  }
+
   // MARK: 입력
 
   /// 가린 입력은 `isSecure`를 줄 때만 켜진다(설정의 키 입력이 평문으로 보이지 않게).
