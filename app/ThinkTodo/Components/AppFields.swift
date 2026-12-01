@@ -9,8 +9,8 @@ import SwiftUI
 struct QuickAddField<Leading: View>: View {
   /// 캡슐 높이. 안쪽 원이 위·아래·오른쪽에서 같은 간격으로 앉는다(터치 36 원에 6, 맥 26 원에 5).
   static var height: CGFloat { DesignTokens.Size.inputBar }
-  /// 맥에서 포커스를 보이는 테두리 굵기.
-  private static var focusBorderWidth: CGFloat { 1.5 }
+  /// 맥에서 포커스를 보이는 테두리 굵기. 빠른 메모의 입력 캡슐(`QuickMemoForm`)도 같은 굵기를 쓴다.
+  static var focusBorderWidth: CGFloat { 1.5 }
 
   private let placeholder: String
   @Binding private var text: String
