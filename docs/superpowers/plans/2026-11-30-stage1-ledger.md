@@ -245,3 +245,12 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 - 인증서가 발급되자 몇 분 안에 스캐너들이 `/.git/HEAD`, `/backup.sql` 같은 경로를 훑었다(인증서 투명성 로그로 이름이 공개되기 때문). 전부 401로 끝났다. 정상이다.
 - 확인하지 못한 것: `up -d` 소요 시간과 기동 뒤 메모리(`free -m`) — 사용자에게 값을 받지 못했다. 올바른 키로 200이 나오는지(키는 사용자만 안다).
 - 아직 안 한 것: 백업(rclone), Actions 배포 키·Secrets, `deploy.sh` 수동 1회, Actions 다시 켜기, 적재.
+
+## 백업 설정 진행 (2026-12-01)
+
+- VM: rclone 설치, 리모트 `backup`(Google Drive, scope `drive.file`, rclone 공용 client_id). `backup.sh` 수동 1회 성공 — `backup:think-todo`에 덤프 1개(1481바이트) 확인.
+- rclone 공용 client_id는 2026년 중 종료(rclone NOTICE) → 본인 OAuth client_id로 교체하기로 함.
+- Google Cloud 프로젝트 `think-todo-backup`: Drive API 사용 설정 확인(Status Enabled), OAuth 구성(External) 생성, Data Access에 `drive.file`(non-sensitive) 저장 확인.
+- 막힌 곳: Audience의 "Publish app" 비활성 — "Branding 페이지 구성을 완료하라". 필수(*) 칸은 다 찼음. 포럼 사례상 홈페이지·개인정보처리방침 URL이 있어야 프로덕션 게시 가능(Google 공식 확인은 못 함). Testing 상태로 두면 refresh token이 7일마다 만료.
+- 아직 안 한 것: 게시, 데스크톱 OAuth 클라이언트 발급, VM 리모트 교체, cron 등록 확인.
+
