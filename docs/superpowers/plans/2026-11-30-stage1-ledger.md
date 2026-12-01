@@ -8,6 +8,7 @@
 - 2026-11-30: **묶음 2 시작(앱 A1→A4 ∥ 이전 M2→M3). 기준 커밋 `946a3fb`. 묶음 3은 시작하지 않는다.**
 - 2026-11-30: **묶음 2 끝(A1~A4, M2·M3, 두 줄 리뷰와 수정). 마지막 커밋은 `git log` 참고. 계약 문서 변경 없음. 묶음 3은 시작하지 않았다.**
 - 2026-12-01: **묶음 3 끝(A6, A5, S4 구성, 두 줄 리뷰와 수정). 마지막 코드 커밋 `770bbbc`. 남은 것은 S4 실제 배포(사용자와 함께)와 그 뒤의 적재. 계약 문서 변경 없음. push 하지 않았다.**
+- 2026-12-01: **호스팅을 정했다: Oracle Cloud Always Free, 오사카, VM.Standard.E2.1.Micro(1GB). VM 인스턴스는 만들었고 VM 안 설정과 첫 기동은 아직이다. 아래 '호스팅 결정과 VM 준비 (2026-12-01)'와 `thoughts.md` 31번 참고.**
 - 2026-11-30: 묶음 1 시작. 기준 커밋 `518282e`. 세 줄(서버·코어·조사)을 동시에 돌린다.
 - Ruling: subagent-driven-development 스킬의 기본값 대신 사용자 지시를 따른다 — `main`에서 그대로 작업(worktree·브랜치 없음), 리뷰는 작업마다가 아니라 묶음마다(서버 1회, 코어 1회), 서브에이전트는 커밋하지 않음, ledger는 이 파일 — 사용자 지시가 스킬보다 우선 — 틀리면 작업별 결함이 묶음 리뷰까지 늦게 잡힌다(총괄이 작업마다 테스트를 직접 돌려 보완).
 
@@ -57,7 +58,7 @@
 | A1 전             | iOS 플랫폼(시뮬레이터) 설치 — 사용자                                                                                                                                                                                                                                                                                                               | 완료 |
 | 묶음 3 직전       | 무료 계정에서 App Group·위젯 확장이 되는지 실기기 빌드로 확인(묶음 2는 시뮬레이터·macOS 빌드까지만)                                                                                                                                                                                                                                                | 대기 |
 | 개발 팀 서명 뒤   | macOS 위젯과 macOS 앱 그룹(id 형식, 공유 저장소 경로). 묶음 3에서는 위젯을 iOS에만 넣었다. macOS는 개발 팀 서명이 있어야 앱 그룹을 쓸 수 있어 보류                                                                                                                                                                                                 | 보류 |
-| S4 Step 4         | 구성 파일·스크립트·문서는 끝났다(`ead0b51`). 남은 것은 실제 배포: 클라우드 계정·VM·도메인 — 사용자와 함께. 배포 시점에 무료 조건 재확인                                                                                                                                                                                                            | 대기 |
+| S4 Step 4         | 구성 파일·스크립트·문서는 끝났다(`ead0b51`). 호스팅과 VM 인스턴스는 정해졌다(아래 '호스팅 결정과 VM 준비'). 남은 것: VM 안 설정, clone, `prod.env`, DDNS 도메인, 첫 기동·TLS 확인, 백업, Actions 배포 키·Secrets — 사용자와 함께. 배포 시점에 무료 조건 재확인                                                                                     | 대기 |
 | M2                | 사용자가 실제 추출·변환을 끝냄(2026-11-30). Goal 8건, TodoItem 3923건 → 카테고리 8건, 할 일 3923건, 건너뜀 0. 날짜 2021-11-28 ~ 2027-09-30, 완료 3430 / 미완료 493. 루틴 출신 859건은 일반 할 일, 종료된 목표 1건은 일반 카테고리. 결과는 `tools/todomate/raw/`, `tools/todomate/out/`(git 제외)                                                   | 완료 |
 | M2 실행 때        | App Check 403 없음, 콘솔의 `firebase_auth` 전역으로 토큰을 얻음(스니펫 A), 추출 13.7초 — 사용자 실행으로 확인                                                                                                                                                                                                                                      | 완료 |
 | S4 뒤             | 적재(`load.py`): 운영 서버에 `--dry-run` 먼저, 그다음 실제 적재(3931건, 배치 8개). 로컬 개발 서버에는 넣지 않는다. 토큰은 더 필요 없다                                                                                                                                                                                                             | 대기 |
@@ -188,7 +189,7 @@
 
 - 비공개 저장소 `ThinkMuk/think_todo`를 만들고 `main`만 push했다(`12e8ace`). 화면 개편 브랜치는 올리지 않았다. push 전에 추적 파일과 전체 이력에서 키·토큰·bcrypt 해시 패턴을 검사했고 걸린 것이 없었다.
 - 저장소의 Actions를 꺼 두었다. `deploy.yml`이 `main` push마다 돌고 VM·Secrets가 없으면 deploy 잡이 실패하기 때문이다. VM과 Secrets를 준비한 뒤 저장소 Settings → Actions에서 다시 켠다.
-- 호스팅은 미정. 사용자가 무료 방식을 검토 중이다(후보: GCP e2-micro VM에 지금 구성 그대로 / Supabase DB + Cloud Run). 도메인은 무료 DDNS 이름으로 정했다.
+- 호스팅은 이때 미정이었다(이후 정해짐: 아래 '호스팅 결정과 VM 준비'). 사용자가 무료 방식을 검토 중이었다(후보: GCP e2-micro VM에 지금 구성 그대로 / Supabase DB + Cloud Run). 도메인은 무료 DDNS 이름으로 정했다.
 - 사용자 결정(2026-12-01, 상위 세션 전달): 로그인 화면·비밀번호·토큰 갱신을 없애고 서버 환경 변수의 고정 키를 앱 설정에 한 번 넣는 방식으로 바꾼다. 별도 세션·브랜치가 진행한다. 그 브랜치가 `main`에 들어갈 때까지 이 세션은 `server/src/**/auth/*`, `server/prod.env.example`, `server/compose.prod.yaml`, `docs/deploy.md`, `docs/sync-contract.md`, 코어 `Network/*`, 앱 `Settings/*`·`AppEnvironment.swift`·`KeychainTokenStore.swift`·`SyncScheduler.swift`·`RootView.swift`, `tools/todomate/load.py`를 고치지 않는다.
 - 실제로 VM에 올리는 것은 로그인 제거가 `main`에 들어간 뒤로 미룬다(환경 변수·적재 절차가 바뀐다). 호스팅 선택과 계정·인스턴스 준비는 그 전에 해도 된다. 결정 28(Caddy 로그인 시도 제한)과 `docs/deploy.md`에 기기 로컬 저장소 비우기 절차를 적는 일은 그 뒤에 다시 본다.
 
@@ -211,4 +212,26 @@
 - 서버에 경로 변형(`;`, `//`, `%2f`)으로 health 예외를 우회하는 요청의 테스트가 없다.
 - 문서 표기 차이: 틀린 키 허용 횟수가 계획 문서 "9회", 배포 문서 "8~9회".
 - 확인하지 못한 것: macOS 앱 실행과 macOS 키체인, 실제 VM·도메인·인증서, http 평문 경고 문구의 화면 표시, 44pt 터치 영역과 맥 커서 동작, 맥 달력 원 어긋남(재현 실패).
-- S4 Step 4(실제 배포)는 로그인 제거가 `main`에 들어왔으므로 진행할 수 있다. 호스팅은 Oracle A1 + Pay As You Go를 추천했고 사용자 답을 기다리는 중. 배포 전에 `main`을 push하고 저장소 Actions를 다시 켜야 한다(push는 사용자 확인 뒤).
+- S4 Step 4(실제 배포)는 로그인 제거가 `main`에 들어왔으므로 진행할 수 있다. 호스팅은 Oracle Cloud Always Free, VM은 E2.1.Micro(1GB)로 정해졌다(아래 '호스팅 결정과 VM 준비'). 배포 전에 `main`을 push하고 저장소 Actions를 다시 켜야 한다(push는 사용자 확인 뒤).
+
+## 호스팅 결정과 VM 준비 (2026-12-01)
+
+사용자가 확정한 사실이다. 제품 결정은 `thoughts.md` 31번, 운영 절차는 `docs/deploy.md` 1장에 있다.
+
+- 호스팅: Oracle Cloud Always Free. Upgrade·Pay As You Go로 전환하지 않는다(전환하지 않으면 과금되지 않는다). 사용자의 1순위는 "항상 무료 플랜으로 돈 안 나가게 내 앱을 쓰는 것"이다.
+- 홈 리전: Japan Central (Osaka) `ap-osaka-1`. 가입 화면에 한국 리전(춘천·서울)이 나오지 않아 오사카를 골랐다.
+- 처음 계획은 `VM.Standard.A1.Flex`(ARM, 2 OCPU·12GB). Create를 3번 눌렀고 3번 다 "Out of capacity for shape VM.Standard.A1.Flex in availability domain AD-1"로 실패했다. 재시도 스크립트는 쓰지 않기로 했다. 사용자에게 물어 `VM.Standard.E2.1.Micro`(x86_64, 1 OCPU 버스트형, 메모리 1GB, Always Free-eligible)로 만들었다. 나중에 A1이 잡히면 백업·복원(`docs/deploy.md` 6장)으로 옮긴다.
+- 만든 자원: VCN `think-todo-vcn`(10.0.0.0/16), `public subnet-think-todo-vcn`(10.0.0.0/24), 인터넷 게이트웨이. 기본 보안 목록 인그레스는 TCP 22, TCP 80, TCP 443, UDP 443(모두 0.0.0.0/0)과 기본 ICMP 2개.
+- 인스턴스: 이름 `think-todo`, AD-1, Canonical Ubuntu 24.04, 기본 부트 볼륨(추가 볼륨 없음), 공인 IPv4 하나, 접속 사용자 `ubuntu`. SSH는 사용자의 공개키를 등록했다(OCI의 키 쌍 생성 기능은 쓰지 않음). 상태 Running, 맥에서 22번 포트 도달 확인. IP 값은 여기에 적지 않았다(OCI 콘솔에서 본다).
+- 공인 IP는 ephemeral(임시)이다. OCI 문서 기준으로 정지·재시작에는 유지되고 인스턴스를 종료(terminate)하면 사라진다(직접 재시작해 확인하지는 않았다). A1로 옮기면 IP가 바뀌므로 DDNS 레코드를 새 IP로 고쳐야 한다.
+- 구성(`server/compose.prod.yaml`)은 이미 1GB를 가정한다: JVM `-Xmx256m -XX:+UseSerialGC`, PostgreSQL `shared_buffers=64MB`, `max_connections=30`. 구성은 고치지 않았다. 이미지는 VM에서 빌드한다(바꾸지 않음). 첫 빌드 시간을 재 보고 너무 느리거나 실패하면 그때 다른 곳에서 빌드하는 방식을 검토한다.
+- 도메인: 무료 DDNS 이름을 쓰기로 했다. 계정과 이름은 사용자가 만든다. 아직 없다.
+- LLM 방향(사용자 의견, 확정은 2단계 설계 때): 서버 VM에는 LLM을 올리지 않는다. 2단계 브리핑은 맥에서 Claude 헤드리스로 정리해 앱으로 보내는 쪽, 3단계 챗봇은 사용자의 Claude API 키를 쓰는 쪽.
+- 문서 반영: `thoughts.md` 31번, `docs/deploy.md` 1장(소절 "Oracle Cloud에서 주의할 것" 추가, 첫 문단 교체)·4장(첫 빌드 순서 한 줄)·11장(확인하지 못한 것 추가).
+- `docs/deploy.md`에는 "운영 전환 전 기기 로컬 저장소 비우기" 절차가 아직 없다. 위 미결 표 '운영 전환 전' 행은 그대로 대기다.
+
+아직 안 한 것(2026-12-01):
+
+- VM 안 설정: 스왑, iptables(80/tcp·443/tcp·443/udp를 열고 저장 — Docker 설치 전에), Docker. iptables 명령은 실제 VM에서 돌려 보지 않았다.
+- 저장소 clone, `prod.env`, DDNS 이름과 레코드, 첫 기동(1GB라 `build caddy`, `build app`, `up -d` 순서로 나눠서), TLS 확인, 백업(rclone), Actions 배포 키·Secrets, 저장소 Actions 다시 켜기(지금 꺼져 있음).
+- 그 뒤 적재(`load.py`)는 미결 표의 'S4 뒤' 행.

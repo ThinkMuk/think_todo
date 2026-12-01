@@ -10,15 +10,15 @@
 
 ## 1. 클라우드 계정과 VM
 
-어느 클라우드를 쓸지는 정하지 않았다. 무료 조건은 업체마다, 시기마다 다르므로 배포 시점에 무료 조건(기간, 한도, 신용카드 등록 여부, 한도를 넘었을 때 과금 여부)을 다시 확인한다.
+Oracle Cloud Always Free를 쓴다. 홈 리전은 Japan Central (Osaka, `ap-osaka-1`)이고, VM은 `VM.Standard.E2.1.Micro`(x86_64, 1 OCPU 버스트형, 메모리 1GB, Always Free 대상)다. 처음에는 ARM `VM.Standard.A1.Flex`(2 OCPU, 12GB)를 만들려 했으나 세 번 모두 용량 부족으로 실패해서 E2.1.Micro로 시작했다. 나중에 A1이 잡히면 6장의 백업·복원으로 옮긴다. 계정을 Upgrade(Pay As You Go)로 전환하지 않는다. 전환하지 않으면 과금되지 않는다. 무료 조건은 업체마다, 시기마다 바뀔 수 있으므로 배포 시점에 무료 조건(기간, 한도, 신용카드 등록 여부, 한도를 넘었을 때 과금 여부)을 다시 확인한다. 다른 클라우드를 쓰더라도 아래 요건은 같다.
 
 VM에 필요한 것만 적는다.
 
 - Linux(이 문서의 명령은 Ubuntu 기준).
-- Docker Engine과 Compose 플러그인. 설치는 Docker 공식 문서(https://docs.docker.com/engine/install/)를 따르고, 설치 뒤 `sudo usermod -aG docker $USER`로 sudo 없이 쓰게 한다(다시 로그인해야 적용된다).
+- Docker Engine과 Compose 플러그인. 설치는 Docker 공식 문서(https://docs.docker.com/engine/install/)를 따르고, 설치 뒤 `sudo usermod -aG docker $USER`로 sudo 없이 쓰게 한다(다시 로그인해야 적용된다). Oracle Cloud의 Ubuntu에서는 설치하기 전에 아래 "Oracle Cloud에서 주의할 것"의 VM 안 방화벽 설정을 먼저 한다.
 - 80/tcp, 443/tcp, 443/udp(HTTP/3)가 인터넷에서 들어올 수 있게 연다. 클라우드의 방화벽(보안 그룹)과 VM 안의 방화벽 둘 다 확인한다.
 - 22/tcp(SSH). 7장의 자동 배포가 GitHub의 서버에서 SSH로 들어오므로 22번을 열어 둬야 한다. GitHub 쪽 주소 범위가 넓어서 IP로 좁히기는 어렵다. 대신 비밀번호 로그인을 끄고 키 로그인만 허용한다.
-- 고정 IP. VM을 껐다 켜도 바뀌지 않는 공인 IP여야 한다(2장에서 도메인을 이 IP에 연결한다).
+- 고정 IP. VM을 껐다 켜도 바뀌지 않는 공인 IP여야 한다(2장에서 도메인을 이 IP에 연결한다). Oracle의 공인 IP는 임시(ephemeral)라서 어디까지 이 요건을 채우는지는 아래 "Oracle Cloud에서 주의할 것"에 적었다.
 - 메모리는 1GB 안팎이면 돈다. 이 구성은 놀고 있을 때 컨테이너 셋이 합쳐 350MB 안팎을 쓴다(로컬 시험에서 측정). 다만 처음 이미지를 빌드할 때(Maven, Go 빌드)는 더 쓰므로 1GB VM에서는 스왑을 만들어 둔다.
 
 ```bash
@@ -36,6 +36,34 @@ git clone <저장소 주소> ~/think-todo
 ```
 
 이 경로(`/home/사용자/think-todo`)를 5장의 cron과 7장의 authorized_keys 줄에 적는다.
+
+### Oracle Cloud에서 주의할 것
+
+**VM 안 방화벽(iptables).** Ubuntu OCI 이미지는 VM 안의 iptables가 22번 외의 들어오는 연결을 거부한다. 클라우드 쪽 보안 목록에서 80/443을 열어도 이것만으로는 부족하고, VM 안에서도 80/tcp, 443/tcp, 443/udp를 열어 저장해야 한다. **Docker를 설치하기 전에** 한다. Docker가 뜬 뒤에 저장하면 Docker가 만든 규칙까지 저장 파일에 들어간다.
+
+```bash
+sudo iptables -L INPUT --line-numbers
+n=$(sudo iptables -L INPUT --line-numbers | awk '/REJECT/{print $1; exit}')
+sudo iptables -I INPUT "$n" -p tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT "$n" -p tcp --dport 443 -j ACCEPT
+sudo iptables -I INPUT "$n" -p udp --dport 443 -j ACCEPT
+sudo netfilter-persistent save
+```
+
+첫 명령의 출력에서 `REJECT` 줄이 있는지 먼저 본다. 줄이 없으면 `n`이 비어서 `-I`가 실패한다. 이 명령은 아직 실제 VM에서 돌려 보지 않았다(11장).
+
+**공인 IP는 임시(ephemeral)다.** 인스턴스를 만들 때 붙은 공인 IPv4는 예약 IP가 아니다. OCI 문서 기준으로 인스턴스를 정지·재시작해도 유지되고, 인스턴스를 종료(terminate)하면 사라진다. 직접 재시작해 확인하지는 않았다. 그래서 위의 "고정 IP" 요건은 정지·재시작에 한해 문서에 기대고 있다. A1로 옮기거나 인스턴스를 종료하고 새로 만들면 IP가 바뀌므로, 그때 2장의 DDNS 레코드를 새 IP로 고친다. 고치는 동안 앱은 서버에 닿지 못한다.
+
+**1GB에서는 첫 빌드를 나눠서 한다.** `up -d --build`로 한 번에 빌드하면 `app`의 Maven 빌드와 `caddy`의 Go 빌드가 겹쳐 메모리를 더 쓸 수 있다. 위 스왑을 만든 뒤, 4장의 첫 배포에서 이미지를 따로 빌드하고 `up -d`만 한다.
+
+```bash
+cd ~/think-todo/server
+docker compose -f compose.prod.yaml --env-file prod.env build caddy
+docker compose -f compose.prod.yaml --env-file prod.env build app
+docker compose -f compose.prod.yaml --env-file prod.env up -d
+```
+
+이렇게 나눠도 1GB에서 버티는지는 실제 VM에서 아직 확인하지 못했다(11장).
 
 ## 2. 도메인
 
@@ -106,7 +134,7 @@ cd ~/think-todo/server
 docker compose -f compose.prod.yaml --env-file prod.env up -d --build
 ```
 
-첫 빌드에는 몇 분 걸린다(서버 Maven 빌드, Caddy 플러그인 빌드). 필수 변수가 비어 있으면 compose가 어떤 변수가 비었는지 알려 주고 멈춘다.
+첫 빌드에는 몇 분 걸린다(서버 Maven 빌드, Caddy 플러그인 빌드). 필수 변수가 비어 있으면 compose가 어떤 변수가 비었는지 알려 주고 멈춘다. 메모리 1GB VM(1장의 Oracle E2.1.Micro)에서는 위 한 줄 대신 1장 "Oracle Cloud에서 주의할 것"의 순서(`build caddy`, `build app`, `up -d`)로 한다.
 
 상태 확인:
 
@@ -377,7 +405,9 @@ docker compose -f compose.prod.yaml --env-file prod.env logs --tail 5 caddy
 - 요청 제한에 걸렸을 때(429) 앱이 어떻게 보이는지. 앱에는 429를 따로 다루는 코드가 없다.
 - 3장 "키 바꾸는 절차"의 `app` 재생성 명령. 옵션(`--no-deps`, `--force-recreate`)이 있는 것만 확인했고, 이 구성으로 실행해 보지 않았다.
 - Linux VM에서 `up -d --build`가 바뀐 것 없이도 `app`과 `caddy`를 매번 교체하는지(4장). 맥의 Docker Desktop에서 본 현상이고, `BUILDX_NO_DEFAULT_ATTESTATIONS=1`로 끄는 것까지 거기서 확인했다.
-- 메모리 1GB VM에서 `--build`가 실제로 얼마나 버티는지(4장). 시험한 적이 없다.
+- 메모리 1GB VM에서 `--build`가 실제로 얼마나 버티는지(4장). 시험한 적이 없다. 실제 VM(Oracle E2.1.Micro)에서도 아직 빌드해 보지 않았다. 1장에서 나눈 첫 빌드 순서(`build caddy`, `build app`)도 같다. 너무 느리거나 실패하면 다른 곳에서 빌드하는 방식을 검토한다("남긴 것").
+- Oracle VM 안 iptables 설정(1장). 명령을 돌려 본 적이 없다.
+- Oracle 공인 IP가 정지·재시작에 유지되는지(1장). OCI 문서를 읽은 것이고, 직접 재시작해 확인하지 않았다.
 
 ## 남긴 것
 
