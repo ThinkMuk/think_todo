@@ -58,11 +58,68 @@ import ThinkTodoCore
 
     let one = TodayLayout(rows: rows(3), capacity: 1)
     #expect(one.visible.count == 1)
-    #expect(one.hiddenRemainingCount == 2, "한 줄만 들어가는 작은 위젯에서는 외 n개가 그만큼 늘어난다")
+    #expect(one.hiddenRemainingCount == 2, "들어가는 줄이 줄면 외 n개가 그만큼 늘어난다")
 
     let empty = TodayLayout(rows: [], capacity: 2)
     #expect(empty.visible.isEmpty)
     #expect(empty.hiddenRemainingCount == 0)
+  }
+
+  // MARK: - 중형 세로 배치
+
+  /// 배치가 안쪽 높이를 정확히 채우는지: 고정 요소 + 줄 + 간격의 합.
+  private func total(_ metrics: TodayMediumMetrics, rows: Int) -> CGFloat {
+    TodayMediumMetrics.fixedHeight + metrics.rowHeight * CGFloat(max(rows, 1)) + metrics.gaps.reduce(0, +)
+  }
+
+  @Test func mediumKeepsTwoRowsOnSmallScreensByShrinkingRows() {
+    // SE 시뮬레이터(실측): 위젯 높이 146, 안쪽 114. 두 줄이 하한 24로 들어가고 남는 6이 세 틈에 2씩 간다.
+    let se = TodayMediumMetrics(rowCount: 2, height: 114)
+    #expect(se.rowHeight == 24)
+    #expect(se.gaps == [2, 2, 2])
+    #expect(total(se, rows: 2) == 114)
+
+    // 줄이 28까지는 못 가는 중간 높이: 줄 높이는 24...28 안이고 28이면 두 줄과 최소 간격이 안 들어간다.
+    let mid = TodayMediumMetrics(rowCount: 2, height: 123)
+    #expect((24...28).contains(mid.rowHeight))
+    #expect(mid.rowHeight < 28)
+    #expect(total(mid, rows: 2) == 123)
+  }
+
+  @Test func mediumUsesFullRowHeightWhenThereIsRoom() {
+    // 시안 높이 126: 줄 28, 간격 합 10(막대 아래 6 + 캡슐 위 4와 같다).
+    let design = TodayMediumMetrics(rowCount: 2, height: 126)
+    #expect(design.rowHeight == 28)
+    #expect(design.gaps.reduce(0, +) == 10)
+
+    // 큰 기기(17 Pro급, 안쪽 138)도 줄은 28이고 남는 높이가 한 곳에 몰리지 않는다.
+    let large = TodayMediumMetrics(rowCount: 2, height: 138)
+    #expect(large.rowHeight == 28)
+    #expect(large.gaps == [8, 7, 7])
+    #expect(total(large, rows: 2) == 138)
+  }
+
+  @Test func mediumSpreadsLeftoverHeightEvenlyAndWholePoints() {
+    for height in stride(from: 108, through: 240, by: 1) {
+      for rows in 1...2 {
+        let metrics = TodayMediumMetrics(rowCount: rows, height: CGFloat(height))
+        #expect(metrics.gaps.count == rows + 1)
+        #expect(metrics.gaps.max()! - metrics.gaps.min()! <= 1, "높이 \(height), \(rows)줄")
+        #expect(metrics.gaps.allSatisfy { $0 == $0.rounded() && $0 >= 0 })
+        #expect(metrics.rowHeight == metrics.rowHeight.rounded())
+        #expect((24...28).contains(metrics.rowHeight))
+        #expect(total(metrics, rows: rows) == CGFloat(height), "높이 \(height), \(rows)줄")
+      }
+    }
+  }
+
+  @Test func mediumNeverShrinksRowsBelowTheFloorOrGoesNegative() {
+    let tiny = TodayMediumMetrics(rowCount: 2, height: 90)
+    #expect(tiny.rowHeight == 24)
+    #expect(tiny.gaps == [0, 0, 0])
+
+    let none = TodayMediumMetrics(rowCount: 0, height: 123)
+    #expect(none.gaps.count == 2, "줄이 없어도 안내 글 한 줄 자리로 본다")
   }
 
   // MARK: - 중형 막대

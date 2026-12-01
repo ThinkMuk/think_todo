@@ -1,4 +1,4 @@
-// 달력 칸과 위젯 타깃이 함께 컴파일한다(`project.yml`). SwiftUI·코어·`DesignTokens`·`RingGradient`만 쓴다.
+// 달력 칸이 쓴다. SwiftUI·코어·`DesignTokens`·`RingGradient`만 쓴다.
 import SwiftUI
 import ThinkTodoCore
 

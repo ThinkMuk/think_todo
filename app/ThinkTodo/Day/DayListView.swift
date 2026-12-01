@@ -21,6 +21,8 @@ struct DayListView<Header: View, Footer: View>: View {
   private let hasHeader: Bool
   /// 아래 입력창에 포커스를 주어 달라는 요청(딥링크). 오늘 화면만 `requestingAddFocus(_:)`로 건다.
   private var addFocusRequest: Binding<Bool> = .constant(false)
+  /// 위 화면(빠른 메모 시트)이 떠 있어 오류 알림을 미뤄야 하는지(`PhoneRoot`가 건다).
+  @Environment(\.defersErrorAlert) private var defersErrorAlert
   #if os(iOS)
     @State private var editMode = EditMode.inactive
   #endif
@@ -146,9 +148,12 @@ struct DayListView<Header: View, Footer: View>: View {
           }
         }
       #endif
+      // 빠른 메모 시트가 떠 있는 동안은 알림을 미룬다. 시트 밑에서 알림이 뜨려 하면 SwiftUI가 시트를 닫아 적던 글을 잃는다.
+      // 시트가 닫힌 뒤에도 오류가 남아 있으면 그때 뜬다.
       .alert(
         "문제가 생겼어요",
-        isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
+        isPresented: Binding(
+          get: { model.errorMessage != nil && !defersErrorAlert }, set: { if !$0 { model.dismissError() } })
       ) {
         Button("확인", role: .cancel) {}
       } message: {

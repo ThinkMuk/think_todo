@@ -6,7 +6,7 @@ struct RootView: View {
   /// 앱이 하나만 만들어 넣어 준다. 창이 다시 만들어져도 동기화 상태와 주기 작업은 하나다.
   private let scheduler: SyncScheduler
   @Environment(\.scenePhase) private var scenePhase
-  /// 딥링크가 켜는 "오늘 탭의 추가 입력창에 포커스" 요청. 오늘 목록의 입력창이 받아 포커스를 주고 끈다.
+  /// 딥링크가 켜는 "오늘 탭의 추가 입력창에 포커스" 요청. 받는 쪽이 끈다(iOS는 `PhoneRoot`가 받자마자, 맥은 오늘 목록의 입력창이 포커스를 준 뒤).
   @State private var addFocusPending = false
 
   init(environment: AppEnvironment, scheduler: SyncScheduler) {

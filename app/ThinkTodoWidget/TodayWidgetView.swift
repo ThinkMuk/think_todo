@@ -180,62 +180,58 @@ private enum RingGlyph {
 
 // MARK: - 중형
 
-/// 머리(오늘, 남은 개수, 완료/전체), 조각 막대, 두 줄(체크 가능), 맨 아래 메모 줄. 높이가 모자라면 한 줄로 줄인다.
-/// 다 했을 때, 비었을 때, 저장소를 못 열었을 때도 같은 틀에 한 줄 안내만 바꿔 넣는다.
+/// 머리(오늘, 남은 개수, 완료/전체), 조각 막대, 두 줄(체크 가능), 맨 아래 메모 줄. 높이가 모자라면 줄 높이를 24까지 줄여 두 줄을 지키고,
+/// 남는 높이는 막대 아래, 줄 사이, 캡슐 위에 고르게 나눈다(`TodayMediumMetrics`). 다 했을 때, 비었을 때, 저장소를 못 열었을 때도
+/// 같은 틀에 한 줄 안내만 바꿔 넣고 같은 배치를 쓴다.
 private struct TodayMediumView: View {
-  private static let rowHeight: CGFloat = 28
-
   let entry: TodayEntry
 
   var body: some View {
     switch entry.content {
     case .storeUnavailable:
-      card(rows: [], progress: TodayProgress(rows: []), capacity: 0, message: "저장소를 열지 못했어요")
+      card(rows: [], progress: TodayProgress(rows: []), message: "저장소를 열지 못했어요")
     case .todos(let rows):
       let progress = TodayProgress(rows: rows)
-      if progress.isEmpty || progress.isAllDone {
-        card(rows: rows, progress: progress, capacity: 0, message: progress.summaryText)
-      } else {
-        // 안쪽 높이가 126보다 낮은 화면(SE급)에서는 두 줄이 안 들어가므로 한 줄로 줄인다.
-        ViewThatFits(in: .vertical) {
-          card(rows: rows, progress: progress, capacity: 2, message: nil)
-          card(rows: rows, progress: progress, capacity: 1, message: nil)
-        }
-      }
+      card(
+        rows: rows, progress: progress,
+        message: progress.isEmpty || progress.isAllDone ? progress.summaryText : nil)
     }
   }
 
-  private func card(rows: [TodayEntry.Row], progress: TodayProgress, capacity: Int, message: String?) -> some View {
-    let layout = TodayLayout(rows: rows, capacity: capacity)
-    return VStack(alignment: .leading, spacing: 0) {
-      header(progress)
-      TodaySegmentBar(
-        segments: TodaySegments(rows: rows), label: progress.isEmpty ? "" : progress.accessibilityLabel
-      )
-      .padding(.top, DesignTokens.Space.xs)
-      Group {
+  private func card(rows: [TodayEntry.Row], progress: TodayProgress, message: String?) -> some View {
+    let layout = TodayLayout(rows: rows, capacity: message == nil ? 2 : 0)
+    return GeometryReader { proxy in
+      let count = message == nil ? layout.visible.count : 1
+      let metrics = TodayMediumMetrics(rowCount: count, height: proxy.size.height)
+      VStack(alignment: .leading, spacing: 0) {
+        header(progress)
+        TodaySegmentBar(
+          segments: TodaySegments(rows: rows), label: progress.isEmpty ? "" : progress.accessibilityLabel
+        )
+        .padding(.top, TodayMediumMetrics.barTop)
         if let message {
           Text(message)
             .font(WidgetFont.text(15))
             .foregroundStyle(Palette.textSecondary)
             .lineLimit(1)
-            .frame(height: Self.rowHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: metrics.rowHeight)
+            .padding(.top, metrics.gaps[0])
         } else {
-          VStack(spacing: 0) {
-            ForEach(Array(layout.visible.enumerated()), id: \.element.id) { index, row in
-              TodayRowView(
-                row: row, height: Self.rowHeight,
-                moreText: index == layout.visible.count - 1 && layout.hiddenRemainingCount > 0
-                  ? "외 \(layout.hiddenRemainingCount)개" : nil)
-            }
+          ForEach(Array(layout.visible.enumerated()), id: \.element.id) { index, row in
+            TodayRowView(
+              row: row, height: metrics.rowHeight,
+              moreText: index == layout.visible.count - 1 && layout.hiddenRemainingCount > 0
+                ? "외 \(layout.hiddenRemainingCount)개" : nil
+            )
+            .padding(.top, metrics.gaps[index])
           }
         }
+        // 마지막 간격. 점 아래 소수 높이가 남으면 여기서 흡수해 캡슐이 아래에 붙는다.
+        Spacer(minLength: metrics.gaps[count])
+        TodayMemoCapsule()
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.top, 6)
-      // 최소 3. 높이가 126이면 정확히 4가 되어 메모 줄이 아래에 붙는다.
-      Spacer(minLength: 3)
-      TodayMemoCapsule()
+      .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
     }
   }
 
@@ -257,7 +253,9 @@ private struct TodayMediumView: View {
           .foregroundStyle(Palette.textMuted)
       }
     }
-    .frame(height: 16)
+    .frame(height: TodayMediumMetrics.headerHeight)
+    // "오늘", "n개 남음", "완료/전체"를 따로 읽지 않고 한 번에 읽는다.
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -289,9 +287,11 @@ private struct TodaySegmentBar: View {
         }
       }
     }
-    .frame(height: 4)
+    .frame(height: TodayMediumMetrics.barHeight)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
+    // 할 일이 없어 레이블이 비면 읽을 것이 없다. 이름 없는 요소로 남지 않게 숨긴다.
+    .accessibilityHidden(label.isEmpty)
   }
 }
 
@@ -380,7 +380,7 @@ private struct TodayMemoCapsule: View {
       // 오른쪽은 22 원이 32 높이 안에서 위·아래와 같은 5로 앉는다.
       .padding(.leading, DesignTokens.Space.sm)
       .padding(.trailing, 5)
-      .frame(height: 32)
+      .frame(height: TodayMediumMetrics.capsuleHeight)
       .background(Capsule().fill(Palette.surface))
       .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
     }
