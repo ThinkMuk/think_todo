@@ -213,7 +213,9 @@
             do {
               try await DemoSeed.seedIfRequested(
                 arguments: arguments, store: environment.store, service: environment.service,
-                hasServer: DemoSeed.isServerConfigured(defaults: SharedStoreLocation.userDefaults))
+                // 격리 실행은 서버에 닿을 길이 없다(주소를 읽지 않고 요청도 나가지 않는다). 그 밖에는 저장된 주소가 있으면 넣지 않는다.
+                hasServer: environment.mode != .isolated
+                  && DemoSeed.isServerConfigured(defaults: SharedStoreLocation.userDefaults))
             } catch {
               // 시드 실패가 앱을 막지 않게 한다. 스크린샷용이라 로그만 남긴다.
               print("DemoSeed: 데모 데이터를 넣지 못했습니다: \(error)")

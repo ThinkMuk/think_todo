@@ -20,7 +20,7 @@ struct ThinkTodoApp: App {
         onDataChanged: {
           Task { await notifications.refresh() }
           #if os(iOS)
-            if environment.mode != .test { WidgetCenter.shared.reloadAllTimelines() }
+            if environment.mode != .test, environment.mode != .isolated { WidgetCenter.shared.reloadAllTimelines() }
           #endif
         })
       return (environment, scheduler)

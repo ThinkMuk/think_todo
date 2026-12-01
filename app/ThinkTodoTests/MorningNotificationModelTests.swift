@@ -301,6 +301,30 @@ private struct GatedCenter: NotificationCenterClient {
         is InMemoryNotificationCenter)
   }
 
+  /// 화면 확인용 격리 실행은 실제 설정·알림·네트워크에 닿지 않는다.
+  @Test func isolatedModeTouchesNothingReal() async throws {
+    #expect(AppEnvironment.Mode.detected(environment: [:], arguments: ["app", "-ThinkTodoIsolated"]) == .isolated)
+    // 메모리 저장소 인자와 같이 줘도 격리가 이긴다.
+    #expect(
+      AppEnvironment.Mode.detected(environment: [:], arguments: ["app", "-ThinkTodoInMemory", "-ThinkTodoIsolated"])
+        == .isolated)
+    #expect(AppEnvironment.Mode.detected(environment: [:], arguments: ["app", "-ThinkTodoInMemory"]) == .inMemory)
+    #expect(
+      AppEnvironment.makeNotificationCenter(for: .isolated, processEnvironment: [:]) is InMemoryNotificationCenter)
+
+    // 넘겨받은 설정에 서버 주소가 있어도 읽지 않는다.
+    let suiteName = "ThinkTodoTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    defaults.set("http://example.invalid:8080", forKey: AppEnvironment.serverURLKey)
+    let environment = try AppEnvironment(mode: .isolated, defaults: defaults)
+    await environment.ready()
+    #expect(environment.storeURL == nil)
+    #expect(environment.serverURL == nil)
+    #expect(environment.sync == nil)
+    #expect(environment.hasAPIKey == false)
+  }
+
   /// 실제 프로세스 환경으로 본다: macOS 테스트는 호스트 앱 프로세스 안에서 돌고, 호스트 앱도 이 환경을 본다.
   @Test func testHostProcessNeverGetsTheSystemCenter() {
     #expect(AppEnvironment.Mode.detected() == .test)

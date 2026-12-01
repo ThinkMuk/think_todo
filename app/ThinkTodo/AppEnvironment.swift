@@ -24,6 +24,9 @@ final class AppEnvironment {
     /// `-ThinkTodoInMemory` 실행 인자 또는 `THINKTODO_IN_MEMORY=1`: 할 일과 키를 메모리에만 둔다(UI 확인용).
     /// 서버 주소 설정은 그대로 읽고 쓴다.
     case inMemory
+    /// `-ThinkTodoIsolated` 실행 인자: 실제 앱을 띄워 화면만 확인할 때. 할 일·키·설정을 모두 메모리(버리는 설정 묶음)에 두고,
+    /// 저장된 서버 주소를 읽지 않으며, 요청은 밖으로 나가지 않고, 알림 센터는 가짜다. 사용자의 실제 데이터에 닿지 않는다.
+    case isolated
     /// 단위 테스트: 메모리 저장소, 메모리 키 보관소, 서버 주소 없음, 네트워크 전송 불가.
     case test
 
@@ -32,6 +35,7 @@ final class AppEnvironment {
       arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> Mode {
       if environment["XCTestConfigurationFilePath"] != nil { return .test }
+      if arguments.contains(isolatedArgument) { return .isolated }
       if arguments.contains("-ThinkTodoInMemory") || environment["THINKTODO_IN_MEMORY"] == "1" {
         return .inMemory
       }
@@ -40,6 +44,7 @@ final class AppEnvironment {
   }
 
   static let serverURLKey = "serverURL"
+  nonisolated static let isolatedArgument = "-ThinkTodoIsolated"
 
   let mode: Mode
   /// 저장소 파일 경로. 메모리 저장소면 nil.
@@ -85,11 +90,11 @@ final class AppEnvironment {
       self.keyStore = keyStore ?? InMemoryAPIKeyStore()
       self.transport = transport ?? URLSessionTransport()
       self.defaults = defaults ?? SharedStoreLocation.userDefaults
-    case .test:
+    case .isolated, .test:
       storeURL = nil
       self.keyStore = keyStore ?? InMemoryAPIKeyStore()
       self.transport = transport ?? UnreachableTransport()
-      self.defaults = defaults ?? UserDefaults(suiteName: "ThinkTodoTests-\(UUID().uuidString)") ?? .standard
+      self.defaults = defaults ?? Self.throwawayDefaults()
     }
     store = try SwiftDataStore(url: storeURL)
     service = TodoService(store: store)
@@ -97,7 +102,7 @@ final class AppEnvironment {
     notificationCenter = center
     notifications = MorningNotificationModel(store: store, center: center, defaults: self.defaults)
 
-    if mode != .test,
+    if mode != .test, mode != .isolated,
       let saved = self.defaults.string(forKey: Self.serverURLKey),
       let url = URL(string: saved)
     {
@@ -283,10 +288,18 @@ final class AppEnvironment {
   nonisolated static func makeNotificationCenter(
     for mode: Mode, processEnvironment: [String: String] = ProcessInfo.processInfo.environment
   ) -> any NotificationCenterClient {
-    if mode == .test || processEnvironment["XCTestConfigurationFilePath"] != nil {
+    if mode == .test || mode == .isolated || processEnvironment["XCTestConfigurationFilePath"] != nil {
       return InMemoryNotificationCenter()
     }
     return SystemNotificationCenter()
+  }
+
+  /// 이 실행에서만 쓰고 버리는 설정 묶음. 묶음을 만들 수 없으면 실제 설정으로 넘어가지 않고 멈춘다.
+  private static func throwawayDefaults() -> UserDefaults {
+    guard let suite = UserDefaults(suiteName: "ThinkTodoScratch-\(UUID().uuidString)") else {
+      preconditionFailure("버리는 설정 묶음을 만들 수 없다")
+    }
+    return suite
   }
 
   /// `http://host:port` 모양의 원점만 남긴다. 경로, 쿼리, 사용자 정보는 버린다. http·https와 호스트가 없으면 nil.
