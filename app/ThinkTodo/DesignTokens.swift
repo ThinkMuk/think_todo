@@ -77,3 +77,257 @@ extension Color {
       opacity: 1)
   }
 }
+
+// MARK: - 테마 토큰
+// 위젯 타깃도 이 파일을 함께 컴파일한다. 아래에는 SwiftUI·Foundation만 쓰고 `Components/`나 코어 타입을 참조하지 않는다.
+
+extension DesignTokens {
+  /// 앱 테마의 색. `Hex`는 대비 계산에 쓰는 값이고, 같은 이름의 `Color`가 화면에 그리는 값이다.
+  enum Palette {
+    enum Hex {
+      /// 화면 바탕.
+      static let canvas: UInt32 = 0x161816
+      /// 카드·구역 면.
+      static let surface: UInt32 = 0x1F2320
+      /// 올라온 면(입력창, 시트 안 카드).
+      static let raised: UInt32 = 0x2A2F2B
+      /// 구분선(장식).
+      static let line: UInt32 = 0x363C37
+      /// 입력 밑줄, 미완료 체크 원(3:1 이상 필요한 선).
+      static let lineStrong: UInt32 = 0x76827A
+      /// 기본 글자.
+      static let textPrimary: UInt32 = 0xF2F4F1
+      /// 보조 글자.
+      static let textSecondary: UInt32 = 0xA8B0AA
+      /// 흐린 글자(자리 표시, 미분류). canvas·surface·raised 위에서만 쓴다.
+      static let textMuted: UInt32 = 0x909992
+      /// 대표색. 꽉 찬 버튼 배경.
+      static let brand: UInt32 = 0x43654B
+      /// 주 버튼 눌림.
+      static let brandPressed: UInt32 = 0x38553F
+      /// 대표색 면 위 글자.
+      static let onBrand: UInt32 = 0xF4F8F3
+      /// 다크 바탕 위 글자·아이콘·선용 밝은 변형. 탭/사이드바 강조(`navTint`).
+      static let brandBright: UInt32 = 0x8FCB9C
+      /// 보조 버튼 면.
+      static let brandSoft: UInt32 = 0x243127
+      /// 보조 버튼 눌림.
+      static let brandSoftPressed: UInt32 = 0x2A3B2E
+      /// 선택된 행·날짜 면.
+      static let selectedFill: UInt32 = 0x2A372D
+      /// 보조 노랑: 오늘 표시, 배지.
+      static let highlight: UInt32 = 0xF2C94C
+      /// 노랑 면 위 글자.
+      static let onHighlight: UInt32 = 0x161816
+      /// 완료(`brandBright`와 같은 값).
+      static let done: UInt32 = 0x8FCB9C
+      /// 경고·삭제 글자/아이콘.
+      static let danger: UInt32 = 0xFF6F66
+      /// 삭제 버튼 면.
+      static let dangerSoft: UInt32 = 0x452624
+      /// 삭제 버튼 눌림.
+      static let dangerSoftPressed: UInt32 = 0x55302D
+    }
+
+    /// 화면 바탕.
+    static let canvas = Color(hex: Hex.canvas)
+    /// 카드·구역 면.
+    static let surface = Color(hex: Hex.surface)
+    /// 올라온 면(입력창, 시트 안 카드).
+    static let raised = Color(hex: Hex.raised)
+    /// 구분선(장식).
+    static let line = Color(hex: Hex.line)
+    /// 입력 밑줄, 미완료 체크 원(3:1 이상 필요한 선).
+    static let lineStrong = Color(hex: Hex.lineStrong)
+    /// 기본 글자.
+    static let textPrimary = Color(hex: Hex.textPrimary)
+    /// 보조 글자.
+    static let textSecondary = Color(hex: Hex.textSecondary)
+    /// 흐린 글자(자리 표시, 미분류). canvas·surface·raised 위에서만 쓴다.
+    static let textMuted = Color(hex: Hex.textMuted)
+    /// 대표색. 꽉 찬 버튼 배경. 다크 바탕에서 2.7:1이라 글자·아이콘·선에는 쓰지 않는다.
+    static let brand = Color(hex: Hex.brand)
+    /// 주 버튼 눌림.
+    static let brandPressed = Color(hex: Hex.brandPressed)
+    /// 대표색 면 위 글자.
+    static let onBrand = Color(hex: Hex.onBrand)
+    /// 다크 바탕 위 글자·아이콘·선용 밝은 변형.
+    static let brandBright = Color(hex: Hex.brandBright)
+    /// 보조 버튼 면.
+    static let brandSoft = Color(hex: Hex.brandSoft)
+    /// 보조 버튼 눌림.
+    static let brandSoftPressed = Color(hex: Hex.brandSoftPressed)
+    /// 선택된 행·날짜 면.
+    static let selectedFill = Color(hex: Hex.selectedFill)
+    /// 보조 노랑: 오늘 표시, 배지.
+    static let highlight = Color(hex: Hex.highlight)
+    /// 노랑 면 위 글자.
+    static let onHighlight = Color(hex: Hex.onHighlight)
+    /// 완료(`brandBright`와 같은 값).
+    static let done = Color(hex: Hex.done)
+    /// 경고·삭제 글자/아이콘.
+    static let danger = Color(hex: Hex.danger)
+    /// 삭제 버튼 면.
+    static let dangerSoft = Color(hex: Hex.dangerSoft)
+    /// 삭제 버튼 눌림.
+    static let dangerSoftPressed = Color(hex: Hex.dangerSoftPressed)
+    /// 탭 바·사이드바 강조색. 앱 루트에 `.tint(DesignTokens.Palette.navTint)`로 건다.
+    static let navTint = brandBright
+  }
+
+  /// 대비 계산. RGB는 `0xRRGGBB` 꼴의 `UInt32`다.
+  enum ColorMath {
+    /// WCAG 2.x 상대 휘도(0...1).
+    static func relativeLuminance(_ rgb: UInt32) -> Double {
+      func linear(_ shift: UInt32) -> Double {
+        let channel = Double((rgb >> shift) & 0xFF) / 255
+        return channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    }
+
+    /// WCAG 2.x 대비(1...21). 두 색의 순서는 상관없다.
+    static func contrastRatio(_ a: UInt32, _ b: UInt32) -> Double {
+      let first = relativeLuminance(a)
+      let second = relativeLuminance(b)
+      return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    }
+
+    /// `background` 위에서 `minimumContrast` 이상이면 그대로, 모자라면 색상·채도는 두고 HSL 밝기만 올린(이분 탐색) 값.
+    /// 후보는 반올림한 RGB로 재므로, 어두운 바탕이면 결과는 항상 기준 이상이다(밝기 1.0은 흰색이라 어두운 바탕에서 반드시 통과한다).
+    /// 밝기를 올리기만 하므로 어두운 바탕이 전제다. 밝은 바탕에서는 기준에 못 미칠 수 있다.
+    static func legible(_ rgb: UInt32, on background: UInt32, minimumContrast: Double = 4.5) -> UInt32 {
+      guard contrastRatio(rgb, background) < minimumContrast else { return rgb }
+      let (hue, lightness, saturation) = toHLS(rgb)
+      var low = lightness
+      var high = 1.0
+      for _ in 0..<20 {
+        let middle = (low + high) / 2
+        if contrastRatio(fromHLS(hue, middle, saturation), background) >= minimumContrast {
+          high = middle
+        } else {
+          low = middle
+        }
+      }
+      return fromHLS(hue, high, saturation)
+    }
+
+    /// RGB를 (색상, 밝기, 채도)로. 모두 0...1이다.
+    private static func toHLS(_ rgb: UInt32) -> (Double, Double, Double) {
+      let red = Double((rgb >> 16) & 0xFF) / 255
+      let green = Double((rgb >> 8) & 0xFF) / 255
+      let blue = Double(rgb & 0xFF) / 255
+      let maxValue = max(red, green, blue)
+      let minValue = min(red, green, blue)
+      let lightness = (minValue + maxValue) / 2
+      if minValue == maxValue { return (0, lightness, 0) }
+      let spread = maxValue - minValue
+      let saturation =
+        lightness <= 0.5 ? spread / (maxValue + minValue) : spread / (2 - maxValue - minValue)
+      let redDistance = (maxValue - red) / spread
+      let greenDistance = (maxValue - green) / spread
+      let blueDistance = (maxValue - blue) / spread
+      let sector: Double
+      if red == maxValue {
+        sector = blueDistance - greenDistance
+      } else if green == maxValue {
+        sector = 2 + redDistance - blueDistance
+      } else {
+        sector = 4 + greenDistance - redDistance
+      }
+      let hue = (sector / 6).truncatingRemainder(dividingBy: 1)
+      return (hue < 0 ? hue + 1 : hue, lightness, saturation)
+    }
+
+    /// (색상, 밝기, 채도)를 반올림한 RGB로.
+    private static func fromHLS(_ hue: Double, _ lightness: Double, _ saturation: Double) -> UInt32 {
+      func channel(_ value: Double) -> UInt32 { UInt32((value * 255).rounded()) }
+      if saturation == 0 {
+        let gray = channel(lightness)
+        return (gray << 16) | (gray << 8) | gray
+      }
+      let upper =
+        lightness <= 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation
+      let lower = 2 * lightness - upper
+      func component(_ rawHue: Double) -> Double {
+        var shifted = rawHue.truncatingRemainder(dividingBy: 1)
+        if shifted < 0 { shifted += 1 }
+        if shifted < 1.0 / 6 { return lower + (upper - lower) * shifted * 6 }
+        if shifted < 0.5 { return upper }
+        if shifted < 2.0 / 3 { return lower + (upper - lower) * (2.0 / 3 - shifted) * 6 }
+        return lower
+      }
+      let red = channel(component(hue + 1.0 / 3))
+      let green = channel(component(hue))
+      let blue = channel(component(hue - 1.0 / 3))
+      return (red << 16) | (green << 8) | blue
+    }
+  }
+
+  /// 섹션 제목처럼 글자로 쓸 카테고리 색. 저장된 색이 `background` 위에서 4.5:1이 안 되면 밝기만 올린다.
+  /// `nil`이거나 못 읽는 값은 `Palette.textMuted`. 제목은 canvas나 surface 위에만 놓는다(surface가 더 불리해 기본값이다).
+  static func categoryTextColor(forHex hex: String?, on background: UInt32 = Palette.Hex.surface) -> Color {
+    guard let hex, let rgb = rgb(fromHex: hex) else { return Palette.textMuted }
+    return Color(hex: ColorMath.legible(rgb, on: background))
+  }
+
+  /// 링·체크 원처럼 글자가 아닌 표시에 쓸 카테고리 색의 RGB. `background` 위에서 3:1이 안 되면 밝기만 올린다.
+  /// `nil`이거나 못 읽는 값은 `nil`(쓰는 쪽이 `uncategorized`로 대신한다). `background`는 어두운 면(canvas·surface·selectedFill 등)이어야 한다.
+  static func categoryMarkRGB(forHex hex: String?, on background: UInt32 = Palette.Hex.canvas) -> UInt32? {
+    guard let hex, let rgb = rgb(fromHex: hex) else { return nil }
+    return ColorMath.legible(rgb, on: background, minimumContrast: 3)
+  }
+
+  /// 링·체크 원처럼 글자가 아닌 표시에 쓸 카테고리 색(`background` 위에서 3:1 기준, 기본은 canvas).
+  /// `nil`이거나 못 읽는 값은 `uncategorized`. 점이 놓이는 면을 `background`로 넘긴다.
+  static func categoryMarkColor(forHex hex: String?, on background: UInt32 = Palette.Hex.canvas) -> Color {
+    guard let rgb = categoryMarkRGB(forHex: hex, on: background) else { return uncategorized }
+    return Color(hex: rgb)
+  }
+
+  /// 간격. 기존 `Spacing`(8/16/24)은 그대로 둔다.
+  enum Space {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 8
+    static let sm: CGFloat = 12
+    static let md: CGFloat = 16
+    static let lg: CGFloat = 20
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+  }
+
+  /// 모서리 둥글기.
+  enum Radius {
+    static let chip: CGFloat = 8
+    static let control: CGFloat = 14
+    static let card: CGFloat = 20
+    static let sheet: CGFloat = 28
+  }
+
+  /// 컨트롤 높이와 터치 영역.
+  enum Size {
+    static let controlLarge: CGFloat = 54
+    static let controlMedium: CGFloat = 44
+    static let controlCompact: CGFloat = 36
+    /// 눌러야 하는 것의 최소 터치 영역.
+    static let hitTarget: CGFloat = 44
+    static let rowMin: CGFloat = 56
+    /// 체크 원의 지름.
+    static let check: CGFloat = 26
+  }
+
+  /// 글자. 전부 시스템 텍스트 스타일이라 Dynamic Type을 따른다.
+  enum Typography {
+    static let display = Font.system(.largeTitle, weight: .bold)
+    static let title = Font.system(.title2, weight: .bold)
+    static let heading = Font.system(.headline, weight: .bold)
+    static let body = Font.system(.body)
+    static let bodyStrong = Font.system(.body, weight: .semibold)
+    /// 섹션 제목, 버튼(중·소).
+    static let label = Font.system(.subheadline, weight: .semibold)
+    static let caption = Font.system(.footnote)
+    static let micro = Font.system(.caption2, weight: .semibold)
+    /// 큰 숫자. 쓰는 곳에서 `.monospacedDigit()`을 건다.
+    static let number = Font.system(.title, design: .rounded, weight: .bold)
+  }
+}

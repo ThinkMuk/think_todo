@@ -1,0 +1,209 @@
+import SwiftUI
+
+/// 앱 버튼 모양. 종류(주·보조·글자만·삭제)와 크기(54/44/36)를 고른다. `.buttonStyle(.app(.secondary, size: .medium))`처럼 쓴다.
+struct AppButtonStyle: ButtonStyle {
+  enum Kind { case primary, secondary, plain, destructive }
+  /// 높이 54 / 44 / 36.
+  enum Size {
+    case large, medium, compact
+
+    var height: CGFloat {
+      switch self {
+      case .large: DesignTokens.Size.controlLarge
+      case .medium: DesignTokens.Size.controlMedium
+      case .compact: DesignTokens.Size.controlCompact
+      }
+    }
+
+    var horizontalPadding: CGFloat {
+      switch self {
+      case .large: DesignTokens.Space.lg
+      case .medium: DesignTokens.Space.md
+      case .compact: DesignTokens.Space.sm
+      }
+    }
+
+    var font: Font {
+      switch self {
+      case .large: DesignTokens.Typography.bodyStrong
+      case .medium, .compact: DesignTokens.Typography.label
+      }
+    }
+  }
+
+  let kind: Kind
+  let size: Size
+  let fullWidth: Bool
+
+  init(_ kind: Kind = .primary, size: Size = .large, fullWidth: Bool = false) {
+    self.kind = kind
+    self.size = size
+    self.fullWidth = fullWidth
+  }
+
+  func makeBody(configuration: Configuration) -> some View {
+    AppButtonBody(configuration: configuration, kind: kind, size: size, fullWidth: fullWidth)
+  }
+
+  /// 종류·눌림·활성 상태로 정해지는 글자색, 바탕색, 투명도. 실제 버튼과 갤러리의 눌림 견본이 같은 값을 쓴다.
+  struct Appearance: Equatable {
+    let foreground: Color
+    let background: Color
+    let opacity: Double
+  }
+
+  /// 글자만 있는 버튼은 눌림을 투명도로 보인다. 비활성은 주 버튼만 색을 바꾸고 나머지는 흐리게 한다.
+  nonisolated static func appearance(kind: Kind, isPressed: Bool, isEnabled: Bool) -> Appearance {
+    let palette = DesignTokens.Palette.self
+    let foreground: Color
+    switch kind {
+    case .primary: foreground = isEnabled ? palette.onBrand : palette.textMuted
+    case .secondary, .plain: foreground = palette.brandBright
+    case .destructive: foreground = palette.danger
+    }
+    let background: Color
+    switch kind {
+    case .primary:
+      background = isEnabled ? (isPressed ? palette.brandPressed : palette.brand) : palette.raised
+    case .secondary: background = isPressed ? palette.brandSoftPressed : palette.brandSoft
+    case .plain: background = .clear
+    case .destructive: background = isPressed ? palette.dangerSoftPressed : palette.dangerSoft
+    }
+    let opacity: Double
+    if kind == .primary {
+      opacity = 1
+    } else if !isEnabled {
+      opacity = 0.4
+    } else {
+      opacity = kind == .plain && isPressed ? 0.6 : 1
+    }
+    return Appearance(foreground: foreground, background: background, opacity: opacity)
+  }
+}
+
+extension ButtonStyle where Self == AppButtonStyle {
+  static func app(
+    _ kind: AppButtonStyle.Kind = .primary, size: AppButtonStyle.Size = .large, fullWidth: Bool = false
+  ) -> AppButtonStyle {
+    AppButtonStyle(kind, size: size, fullWidth: fullWidth)
+  }
+}
+
+/// `ButtonStyle` 안에서는 `isEnabled` 환경값을 읽을 수 없어 뷰로 한 겹 감싼다.
+private struct AppButtonBody: View {
+  let configuration: ButtonStyleConfiguration
+  let kind: AppButtonStyle.Kind
+  let size: AppButtonStyle.Size
+  let fullWidth: Bool
+
+  @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var isPressed: Bool { configuration.isPressed }
+
+  var body: some View {
+    let appearance = AppButtonStyle.appearance(kind: kind, isPressed: isPressed, isEnabled: isEnabled)
+    label
+      .font(size.font)
+      .foregroundStyle(appearance.foreground)
+      .multilineTextAlignment(.center)
+      .padding(.horizontal, size.horizontalPadding)
+      .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: size.height)
+      .background(appearance.background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+      .opacity(appearance.opacity)
+      // 낮은 칸(36)도 터치 높이는 44를 확보한다.
+      .contentShape(HitShape(minimumHeight: DesignTokens.Size.hitTarget))
+      .scaleEffect(kind == .primary && isPressed && !reduceMotion ? 0.98 : 1)
+      .animation(.easeOut(duration: 0.12), value: isPressed)
+  }
+
+  /// 버튼 글자는 줄바꿈하지 않는다. 고정 폭이면 글자 폭만큼 늘리고, 꽉 찬 폭이면 모자랄 때 0.85배까지 줄인다.
+  @ViewBuilder private var label: some View {
+    if fullWidth {
+      configuration.label
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+    } else {
+      configuration.label
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+  }
+}
+
+/// 보이는 높이가 `minimumHeight`보다 낮으면 위아래로 넓혀 잡는 터치 영역.
+private struct HitShape: Shape {
+  let minimumHeight: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let extra = max(0, (minimumHeight - rect.height) / 2)
+    return Path(rect.insetBy(dx: 0, dy: -extra))
+  }
+}
+
+/// 아이콘만 있는 버튼. 보이는 원은 36, 터치 영역은 44.
+struct IconButton: View {
+  enum Tone { case neutral, brand, danger }
+
+  private let systemName: String
+  private let accessibilityLabel: String
+  private let tone: Tone
+  private let perform: () -> Void
+
+  @Environment(\.isEnabled) private var isEnabled
+
+  init(_ action: AppAction, tone: Tone = .neutral, perform: @escaping () -> Void) {
+    self.init(
+      systemName: action.symbolName, accessibilityLabel: action.accessibilityLabel, tone: tone, perform: perform)
+  }
+
+  init(systemName: String, accessibilityLabel: String, tone: Tone = .neutral, perform: @escaping () -> Void) {
+    self.systemName = systemName
+    self.accessibilityLabel = accessibilityLabel
+    self.tone = tone
+    self.perform = perform
+  }
+
+  var body: some View {
+    Button(action: perform) {
+      Image(systemName: systemName)
+        // 36 원 안에 들어가야 하므로 글자 크기 설정을 따르지 않는 고정 크기다.
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(foreground)
+        .frame(width: DesignTokens.Size.controlCompact, height: DesignTokens.Size.controlCompact)
+        .background(fill, in: Circle())
+        .frame(minWidth: DesignTokens.Size.hitTarget, minHeight: DesignTokens.Size.hitTarget)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(IconPressStyle())
+    .opacity(isEnabled ? 1 : 0.4)
+    .accessibilityLabel(accessibilityLabel)
+    .help(accessibilityLabel)
+  }
+
+  private var foreground: Color {
+    switch tone {
+    case .neutral: DesignTokens.Palette.textSecondary
+    case .brand: DesignTokens.Palette.brandBright
+    case .danger: DesignTokens.Palette.danger
+    }
+  }
+
+  /// 중립은 원 없이 아이콘만 둔다.
+  private var fill: Color {
+    switch tone {
+    case .neutral: .clear
+    case .brand: DesignTokens.Palette.brandSoft
+    case .danger: DesignTokens.Palette.dangerSoft
+    }
+  }
+}
+
+/// 아이콘 버튼의 눌림: 투명도만 낮춘다.
+private struct IconPressStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed ? 0.6 : 1)
+      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+  }
+}
