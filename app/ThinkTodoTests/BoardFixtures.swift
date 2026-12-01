@@ -19,6 +19,13 @@ enum BoardFixtures {
       doneAt: isDone ? stamp : nil, sortOrder: 0, routineId: nil, createdAt: stamp, updatedAt: stamp)
   }
 
+  /// 매일 반복하는 루틴. 후보로 따지는 규칙은 코어 테스트가 맡고, 여기서는 카테고리만 달리 둔다.
+  static func routine(_ title: String, on date: CalendarDate, categoryId: UUID?) -> Routine {
+    Routine(
+      id: UUID(), title: title, memo: nil, categoryId: categoryId, weekdays: [1, 2, 3, 4, 5, 6, 7],
+      startDate: date, sortOrder: 0, isActive: true, createdAt: stamp, updatedAt: stamp)
+  }
+
   static func snapshot(on date: CalendarDate, categories: [TodoCategory], todos: [Todo]) -> DaySnapshot {
     DaySnapshot.make(date: date, categories: categories, todos: todos, routines: [], skips: [])
   }

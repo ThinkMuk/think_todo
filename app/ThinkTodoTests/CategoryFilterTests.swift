@@ -79,6 +79,60 @@ import ThinkTodoCore
     #expect(CategoryFilter.category(gone.id).counts(in: snapshot) == (done: 0, total: 0))
   }
 
+  // MARK: 루틴 후보
+
+  /// 집 1개, 공부 1개, 미분류 1개.
+  private func makeRoutines() -> [Routine] {
+    [
+      BoardFixtures.routine("청소 루틴", on: day, categoryId: home.id),
+      BoardFixtures.routine("복습", on: day, categoryId: study.id),
+      BoardFixtures.routine("회고", on: day, categoryId: nil),
+    ]
+  }
+
+  @Test func allKeepsEveryRoutine() {
+    let routines = makeRoutines()
+    #expect(CategoryFilter.all.apply(to: routines, categories: [home, study]) == routines)
+  }
+
+  @Test func categoryKeepsOnlyRoutinesOfThatCategory() {
+    let kept = CategoryFilter.category(study.id).apply(to: makeRoutines(), categories: [home, study])
+    #expect(kept.map(\.title) == ["복습"])
+  }
+
+  @Test func uncategorizedKeepsOnlyRoutinesWithoutCategory() {
+    let kept = CategoryFilter.uncategorized.apply(to: makeRoutines(), categories: [home, study])
+    #expect(kept.map(\.title) == ["회고"])
+  }
+
+  @Test func unknownCategoryKeepsNoRoutine() {
+    #expect(CategoryFilter.category(UUID()).apply(to: makeRoutines(), categories: [home, study]).isEmpty)
+  }
+
+  /// 루틴은 카테고리가 지워져도 `categoryId`를 비우지 않는다. 할 일처럼 미분류로 본다.
+  @Test func routinesOfADeletedCategoryCountAsUncategorized() {
+    var gone = BoardFixtures.category("지움", sortOrder: 2)
+    gone.deletedAt = BoardFixtures.stamp
+    let orphan = BoardFixtures.routine("고아", on: day, categoryId: gone.id)
+    let routines = makeRoutines() + [orphan]
+    let categories = [home, study, gone]
+
+    #expect(CategoryFilter.uncategorized.apply(to: routines, categories: categories).map(\.title) == ["회고", "고아"])
+    #expect(CategoryFilter.category(gone.id).apply(to: routines, categories: categories).isEmpty)
+  }
+
+  /// 아직 안 올라와 모르는 카테고리(서버는 외래 키를 걸지 않는다)도 미분류다.
+  @Test func routinesOfAnUnknownCategoryCountAsUncategorized() {
+    let orphan = BoardFixtures.routine("모름", on: day, categoryId: UUID())
+    let kept = CategoryFilter.uncategorized.apply(to: [orphan], categories: [home, study])
+    #expect(kept.map(\.title) == ["모름"])
+  }
+
+  @Test func filteringNoRoutinesGivesNothing() {
+    #expect(CategoryFilter.category(home.id).apply(to: [], categories: [home]).isEmpty)
+    #expect(CategoryFilter.uncategorized.apply(to: [], categories: [home]).isEmpty)
+  }
+
   @Test func filtersAreHashableForUseAsSelection() {
     let id = UUID()
     let set: Set<CategoryFilter> = [.all, .uncategorized, .category(id), .category(id)]

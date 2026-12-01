@@ -17,6 +17,21 @@ enum CategoryFilter: Hashable, Sendable {
     }
   }
 
+  /// 루틴 후보 중 거르기에 맞는 것만. 루틴은 카테고리가 지워져도 `categoryId`를 비우지 않으므로,
+  /// 할 일 묶음과 같은 답이 나오게 살아 있는 카테고리 기준으로 판정한다(지워졌거나 모르는 카테고리는 미분류).
+  func apply(to routines: [Routine], categories: [TodoCategory]) -> [Routine] {
+    guard self != .all else { return routines }
+    let live = Set(categories.filter { $0.deletedAt == nil }.map(\.id))
+    return routines.filter { routine in
+      let id = routine.categoryId.flatMap { live.contains($0) ? $0 : nil }
+      switch self {
+      case .all: return true
+      case .category(let wanted): return id == wanted
+      case .uncategorized: return id == nil
+      }
+    }
+  }
+
   /// 거른 뒤의 끝낸 수와 전체 수(칸 머리의 `완료 / 전체`).
   func counts(in snapshot: DaySnapshot) -> (done: Int, total: Int) {
     let todos = apply(to: snapshot.groups).flatMap(\.todos)
