@@ -83,7 +83,7 @@
 
   <rect class="svc" x="460" y="238" width="480" height="118" rx="8"/>
   <text class="t" x="476" y="262">caddy</text>
-  <text class="s" x="528" y="262">게시 포트 80 · 443 (바깥에 열린 것은 이것뿐)</text>
+  <text class="s" x="528" y="262">게시 포트 80 · 443 (컨테이너 중 이것만 바깥에 열린다)</text>
   <text class="b" x="476" y="283">자동 HTTPS — Let's Encrypt 인증서 발급·갱신, http → https 308</text>
   <text class="b" x="476" y="301">요청 제한 — IP 마다 1분 120회, 넘으면 429 (health 는 제외)</text>
   <text class="b" x="476" y="319">안내 페이지 — / 와 /privacy 는 정적 HTML (인증 없음)</text>

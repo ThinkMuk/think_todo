@@ -52,7 +52,7 @@ sudo iptables -I INPUT "$n" -p udp --dport 443 -j ACCEPT
 sudo netfilter-persistent save
 ```
 
-첫 명령의 출력에서 `REJECT` 줄이 있는지 먼저 본다. 줄이 없으면 `n`이 비어서 `-I`가 실패한다. 이 명령은 2026-12-01 실제 VM에서 돌렸고 80·443이 열렸다(11장).
+첫 명령의 출력에서 `REJECT` 줄이 있는지 먼저 본다. 줄이 없으면 `n`이 비어서 `-I`가 실패한다. 2026-12-01 실제 VM에서 iptables 설정을 마쳤고 80·443이 밖에서 열렸다(11장).
 
 **공인 IP는 임시(ephemeral)다.** 인스턴스를 만들 때 붙은 공인 IPv4는 예약 IP가 아니다. OCI 문서 기준으로 인스턴스를 정지·재시작해도 유지되고, 인스턴스를 종료(terminate)하면 사라진다. 직접 재시작해 확인하지는 않았다. 그래서 위의 "고정 IP" 요건은 정지·재시작에 한해 문서에 기대고 있다. A1로 옮기거나 인스턴스를 종료하고 새로 만들면 IP가 바뀌므로, 그때 2장의 DDNS 레코드를 새 IP로 고친다. 고치는 동안 앱은 서버에 닿지 못한다.
 
@@ -434,9 +434,9 @@ docker compose -f compose.prod.yaml --env-file prod.env logs --tail 5 caddy
 - `.github/workflows/deploy.yml`의 실행: 수동 실행이 통과했다(7장). push로 도는 것은 아래에 남아 있다.
 - `deploy.sh`의 실제 실행: `git merge --ff-only`, SSH 접속, `authorized_keys`의 `restrict,command=` 강제 실행, Actions에서의 호출이 모두 동작했다(7장).
 - rclone으로 실제 원격 저장소에 올리는 단계: Google Drive에 업로드를 확인했다(5장).
-- Linux VM에서 `up -d --build`가 바뀐 것 없이도 매번 교체하는지: 이 VM에서는 교체하지 않았다. 컨테이너가 Running으로 유지됐다(4장).
+- Linux VM에서 `up -d --build`가 바뀐 것 없이도 매번 교체하는지: `deploy.sh`로 돌렸을 때(`BUILDX_NO_DEFAULT_ATTESTATIONS=1`이 들어간다)는 교체하지 않았다. 컨테이너가 Running으로 유지됐다(4장). 그 값 없이 손으로 돌렸을 때는 보지 않았다.
 - 메모리 1GB VM에서 `--build`가 버티는지: 스왑 2GB를 둔 상태에서 버텼다. 시간은 4장에 있다.
-- Oracle VM 안 iptables 설정(1장): 실제로 돌렸고 80·443이 열렸다.
+- Oracle VM 안 iptables 설정(1장): 설정을 마쳤고 80·443이 밖에서 열렸다.
 
 아직 확인하지 못한 것:
 
