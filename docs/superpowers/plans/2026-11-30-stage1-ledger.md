@@ -192,3 +192,23 @@
 - 사용자 결정(2026-12-01, 상위 세션 전달): 로그인 화면·비밀번호·토큰 갱신을 없애고 서버 환경 변수의 고정 키를 앱 설정에 한 번 넣는 방식으로 바꾼다. 별도 세션·브랜치가 진행한다. 그 브랜치가 `main`에 들어갈 때까지 이 세션은 `server/src/**/auth/*`, `server/prod.env.example`, `server/compose.prod.yaml`, `docs/deploy.md`, `docs/sync-contract.md`, 코어 `Network/*`, 앱 `Settings/*`·`AppEnvironment.swift`·`KeychainTokenStore.swift`·`SyncScheduler.swift`·`RootView.swift`, `tools/todomate/load.py`를 고치지 않는다.
 - 실제로 VM에 올리는 것은 로그인 제거가 `main`에 들어간 뒤로 미룬다(환경 변수·적재 절차가 바뀐다). 호스팅 선택과 계정·인스턴스 준비는 그 전에 해도 된다. 결정 28(Caddy 로그인 시도 제한)과 `docs/deploy.md`에 기기 로컬 저장소 비우기 절차를 적는 일은 그 뒤에 다시 본다.
 
+## 병합과 남은 일 (2026-12-01)
+
+- 로컬 `main`에 병합됨(상위 세션, 사용자 승인 "병합, push는 안 함"): `08d517d` 로그인 제거(`claude/remove-login-343dc1`), `5b87dcf` 디자인 시스템(`claude/design-system-23b831`). 화면 개편(`claude/screen-structure-6fc907`)도 `main`에 들어 있다. `origin/main`은 `5bd0d4f`에 머물러 있다.
+- 병합 후 확인(상위 세션 보고, 이 세션이 다시 돌리지 않음): 코어 253개, 앱 269개(macOS) 통과, iPhone 17 시뮬레이터 빌드·실행. 서버 336개, 적재 도구 171개는 병합 전 브랜치에서 통과.
+- 인증: 서버는 `APP_API_KEY`(32자 이상의 보이는 ASCII) Bearer 키 하나. 로그인·리프레시 엔드포인트와 `refresh_tokens` 테이블(Flyway V2로 삭제)이 없다. 앱은 설정에서 주소와 키를 넣는다. 키가 없으면 로컬 전용. 결정 29.
+- 요청 제한: Caddy가 health를 뺀 모든 요청을 IP당 1분 120회로 제한(`server/Caddyfile`). 결정 28을 대체한다. 제한 중에는 맞는 키도 429.
+- 받은 위치 0 초기화는 주소나 키가 바뀔 때 일어난다(결정 27의 "로그아웃"을 대체).
+- 디자인: `DesignTokens.Palette`·`Components/`·`-gallery`. 달력 칸 B(높이 54), 글자 버튼은 편집·완료·미루기뿐. 결정 30. 기존 화면에 입히는 일은 `apply-design` 세션(브랜치 `claude/apply-design-3af838`)이 진행 중이고 `app/ThinkTodo/` 아래 뷰 파일과 위젯은 그 세션 소유다.
+- 이 병합으로 앞의 기록 중 낡은 것: `prod.env`의 필수 변수 목록(`APP_USERNAME`, `APP_PASSWORD_HASH`, `JWT_SECRET` → `APP_API_KEY`), "복원 뒤 기기에서 로그아웃 후 다시 로그인", `/api/v1/auth/*` 1분 10회 제한. 배포는 지금의 `docs/deploy.md`를 따른다.
+
+남은 일(로그인 제거 보고서의 "후속 과제"·"알려진 한계", 디자인 보고서의 "확인하지 못한 것"):
+
+- `server/.env.example`: 옛 로그인 변수 4건이 남아 있고 `APP_API_KEY` 줄이 없다. 훅이 읽기를 막아 사용자가 직접 고쳐야 한다. 개발용 환경 파일에도 `APP_API_KEY`가 없으면 로컬 서버가 뜨지 않는다.
+- 서버를 옮기거나 비워도 이미 올린 레코드는 다시 올라가지 않는다(시뮬레이터에서 확인됨). 운영 전환 전 기기 로컬 저장소 비우기 절차를 `docs/deploy.md`에 적는 일은 여전히 대기.
+- 기기에 남은 옛 키체인 항목(`tokens`)을 지우지 않는다. 키체인 접근성 지정은 iOS에만 들어갔다.
+- 앱은 429를 일반 실패(offline)로 취급하고 따로 표시하지 않는다.
+- 서버에 경로 변형(`;`, `//`, `%2f`)으로 health 예외를 우회하는 요청의 테스트가 없다.
+- 문서 표기 차이: 틀린 키 허용 횟수가 계획 문서 "9회", 배포 문서 "8~9회".
+- 확인하지 못한 것: macOS 앱 실행과 macOS 키체인, 실제 VM·도메인·인증서, http 평문 경고 문구의 화면 표시, 44pt 터치 영역과 맥 커서 동작, 맥 달력 원 어긋남(재현 실패).
+- S4 Step 4(실제 배포)는 로그인 제거가 `main`에 들어왔으므로 진행할 수 있다. 호스팅은 Oracle A1 + Pay As You Go를 추천했고 사용자 답을 기다리는 중. 배포 전에 `main`을 push하고 저장소 Actions를 다시 켜야 한다(push는 사용자 확인 뒤).
