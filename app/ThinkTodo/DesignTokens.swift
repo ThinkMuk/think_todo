@@ -1,14 +1,7 @@
 import SwiftUI
 
-/// 색과 간격은 여기서만 정한다(1단계는 시스템 기본 컴포넌트 위에 이 값만 얹는다).
+/// 색과 간격은 여기서만 정한다. 화면에 쓰는 값은 아래 `Palette`, `Space`, `Radius`, `Size`, `Typography`다.
 enum DesignTokens {
-  /// 바탕 `#191919`.
-  static let background = Color(hex: 0x191919)
-  /// 포인트 노랑 `#F2C94C`.
-  static let accent = Color(hex: 0xF2C94C)
-  /// 완료 초록 `#6FCF97`.
-  static let done = Color(hex: 0x6FCF97)
-
   /// 바탕이 어두우므로 앱은 항상 다크 모드로 그린다(시스템 글자색이 바탕과 맞게).
   static let colorScheme = ColorScheme.dark
 
@@ -29,11 +22,6 @@ enum DesignTokens {
     CategoryColor(hex: "#6FCF97", name: "초록", color: Color(hex: 0x6FCF97)),
   ]
 
-  /// 미분류(또는 삭제된·아직 모르는 카테고리) 색 `#8E8E93`.
-  static let uncategorized = Color(hex: 0x8E8E93)
-  /// 달력 진행 링의 빈 바탕. 흰색 12%.
-  static let ringTrack = Color.white.opacity(0.12)
-
   /// `#RRGGBB`(대소문자 무관)만 읽는다. `#` 없음·3자리·8자리·16진수 아닌 글자는 `nil`.
   /// `UInt32(_, radix:)`는 부호(`+`)를 받아 주므로 글자를 하나씩 직접 읽는다.
   static func rgb(fromHex hex: String) -> UInt32? {
@@ -53,18 +41,6 @@ enum DesignTokens {
     return value
   }
 
-  /// 저장된 색 글자에 맞는 표시 색. `#RRGGBB`로 읽히면 팔레트에 없어도(다른 기기에서 온 값) 그 색 그대로,
-  /// `nil`이거나 읽히지 않으면 `uncategorized`.
-  static func categoryColor(forHex hex: String?) -> Color {
-    guard let hex, let rgb = rgb(fromHex: hex) else { return uncategorized }
-    return Color(hex: rgb)
-  }
-
-  enum Spacing {
-    static let small: CGFloat = 8
-    static let medium: CGFloat = 16
-    static let large: CGFloat = 24
-  }
 }
 
 extension Color {
@@ -121,6 +97,8 @@ extension DesignTokens {
       static let onHighlight: UInt32 = 0x161816
       /// 완료(`brandBright`와 같은 값).
       static let done: UInt32 = 0x8FCB9C
+      /// 미분류(또는 삭제된·아직 모르는 카테고리) 색.
+      static let uncategorized: UInt32 = 0x8E8E93
       /// 경고·삭제 글자/아이콘.
       static let danger: UInt32 = 0xFF6F66
       /// 삭제 버튼 면.
@@ -165,6 +143,8 @@ extension DesignTokens {
     static let onHighlight = Color(hex: Hex.onHighlight)
     /// 완료(`brandBright`와 같은 값).
     static let done = Color(hex: Hex.done)
+    /// 미분류(또는 삭제된·아직 모르는 카테고리) 색 `#8E8E93`.
+    static let uncategorized = Color(hex: Hex.uncategorized)
     /// 경고·삭제 글자/아이콘.
     static let danger = Color(hex: Hex.danger)
     /// 삭제 버튼 면.
@@ -272,20 +252,20 @@ extension DesignTokens {
   }
 
   /// 링·체크 원처럼 글자가 아닌 표시에 쓸 카테고리 색의 RGB. `background` 위에서 3:1이 안 되면 밝기만 올린다.
-  /// `nil`이거나 못 읽는 값은 `nil`(쓰는 쪽이 `uncategorized`로 대신한다). `background`는 어두운 면(canvas·surface·selectedFill 등)이어야 한다.
+  /// `nil`이거나 못 읽는 값은 `nil`(쓰는 쪽이 `Palette.uncategorized`로 대신한다). `background`는 어두운 면(canvas·surface·selectedFill 등)이어야 한다.
   static func categoryMarkRGB(forHex hex: String?, on background: UInt32 = Palette.Hex.canvas) -> UInt32? {
     guard let hex, let rgb = rgb(fromHex: hex) else { return nil }
     return ColorMath.legible(rgb, on: background, minimumContrast: 3)
   }
 
   /// 링·체크 원처럼 글자가 아닌 표시에 쓸 카테고리 색(`background` 위에서 3:1 기준, 기본은 canvas).
-  /// `nil`이거나 못 읽는 값은 `uncategorized`. 점이 놓이는 면을 `background`로 넘긴다.
+  /// `nil`이거나 못 읽는 값은 `Palette.uncategorized`. 점이 놓이는 면을 `background`로 넘긴다.
   static func categoryMarkColor(forHex hex: String?, on background: UInt32 = Palette.Hex.canvas) -> Color {
-    guard let rgb = categoryMarkRGB(forHex: hex, on: background) else { return uncategorized }
+    guard let rgb = categoryMarkRGB(forHex: hex, on: background) else { return Palette.uncategorized }
     return Color(hex: rgb)
   }
 
-  /// 간격. 기존 `Spacing`(8/16/24)은 그대로 둔다.
+  /// 간격.
   enum Space {
     static let xxs: CGFloat = 4
     static let xs: CGFloat = 8

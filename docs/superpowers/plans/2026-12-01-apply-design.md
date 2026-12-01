@@ -1,0 +1,88 @@
+# 디자인 적용 계획 겸 원장 (2026-12-01)
+
+브랜치 `claude/apply-design-3af838` (기준 `5b87dcf`). 새 테마(`DesignTokens.Palette/Space/Radius/Size/Typography/ColorMath`)와 `app/ThinkTodo/Components/`를 모든 화면과 위젯에 입힌다. 동작은 그대로 둔다.
+
+## 공통 규칙 (모든 구현 브리프에 그대로 넣는다)
+
+- 고치지 않는다: `server/`, `tools/`, `docs/`(이 파일 제외), `app/Packages/ThinkTodoCore`, `thoughts.md`, `ai-workflow.md`, 뷰모델·동기화 로직(읽기 전용 계산 속성 추가만 허용).
+- 시뮬레이터는 UDID로만 지정한다. `booted` 금지. TT-Screens `63581244-7567-4870-AD2F-CDC5BAA8CD9A`(SE 375×667), iPhone 17 Pro `D55AD94D-99F7-497F-873F-D4CAD600125F`. iPhone 17(`19B255A8…`)은 건드리지 않는다.
+- macOS 앱을 띄우지 않는다. 맥은 빌드와 테스트만.
+- 커밋·push·병합은 구현 에이전트가 하지 않는다(메인이 테스트 후 커밋).
+- 테스트: `cd app && xcodegen generate && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -scheme ThinkTodo -destination 'platform=macOS' 2>&1 | tail -30`
+- iOS 빌드: `xcodebuild build -scheme ThinkTodo -destination 'platform=iOS Simulator,id=63581244-7567-4870-AD2F-CDC5BAA8CD9A'`
+- 글자를 보이는 동작은 `AppAction` 중 "편집", "완료", "미루기"뿐. 나머지 `AppAction`은 아이콘만(접근성 레이블 유지). 저장·취소·확인·연결 확인 같은 일반 버튼은 글자를 그대로 둔다.
+- 터치 영역 44pt, 글자색은 `Palette` 것만. `textMuted`는 canvas/surface/raised 위에서만. brand `#43654B`는 꽉 찬 면에만, 글자·아이콘은 `brandBright`.
+
+## 옛 → 새 토큰 대응
+
+| 옛 이름                                                                       | 새 값                                                                                          | 비고                                                                   |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `DesignTokens.background`                                                     | `Palette.canvas`                                                                               | 선택 행 바탕은 `Palette.selection` 계열(ListRowFrame이 그린다)         |
+| `DesignTokens.accent` (앱 tint)                                               | `Palette.navTint`                                                                              | `ThinkTodoApp`                                                         |
+| `accent` (오늘 날짜)                                                          | `CalendarDayCell`의 isToday(= `Palette.highlight`)                                             |                                                                        |
+| `accent` (http 경고 글자)                                                     | `Palette.highlight`                                                                            | 경고 뜻 유지                                                           |
+| `accent` (추가 버튼, 후보 아이콘, 요일 캡슐, 스와이프 tint, 위젯 미완료 체크) | 컴포넌트가 정함 / 요일 캡슐은 `Palette.brand` 면 + `onBrand` 글자 / 스와이프는 `Palette.brand` |                                                                        |
+| `DesignTokens.done`                                                           | `Palette.done`(= brandBright). 행 체크는 카테고리 색(`CheckToggle`)                            |                                                                        |
+| `DesignTokens.ringTrack`                                                      | `Palette.ringTrack`(있으면) 또는 컴포넌트 기본값                                               |                                                                        |
+| `DesignTokens.uncategorized`                                                  | `Palette.uncategorized`로 옮김(값 `#8E8E93` 유지)                                              | `categoryMarkColor` 폴백                                               |
+| `DesignTokens.categoryColor(forHex:)`                                         | 글자 `categoryTextColor(forHex:on:)`, 점·체크 `categoryMarkColor(forHex:on:)`                  | 삭제                                                                   |
+| `DesignTokens.Spacing.small/medium/large`                                     | `Space.xs/md/xl`                                                                               | 삭제                                                                   |
+| `categoryPalette`, `CategoryColor`, `rgb(fromHex:)`, `colorScheme`            | 그대로 둔다                                                                                    | 기능 값(저장되는 hex, 다크 고정). hex 문자열은 한 글자도 바꾸지 않는다 |
+
+마지막 확인 grep:
+`grep -rnE 'DesignTokens\.(background|accent|done|ringTrack|uncategorized|Spacing|categoryColor\()' app --include='*.swift'` → 0건
+`grep -rnE '"(한다|건너뛴다|순서 바꾸기[^"]*|확인해 주세요)"' app --include='*.swift'` → 0건
+
+## 묶음별 계획
+
+### 1. 토큰 (커밋 1)
+
+전 파일(위젯·테스트 포함)을 위 표대로 1:1 치환, 옛 이름 삭제, `ProgressRing.swift` 삭제는 달력 묶음에서. 루트 `.tint(Palette.navTint)`. 테스트의 옛 이름 참조를 새 이름으로.
+DEBUG 전용 데모 데이터(`-seedDemo` 실행 인자, 저장소가 비었을 때만): 카테고리 3개 + 미분류, 오늘 할 일 8개 안팎(완료 섞임, 메모 2개), 이번 달 다른 날 6일 이상에 할 일, 루틴 2개(오늘 후보로 뜨는 것 1개). 스크린샷용. Release에 들어가지 않는다.
+
+### 2. 오늘·하루 목록 (커밋 2)
+
+- `DayListView`: `List` 유지(스와이프·`onMove`·`onDelete`·선택 그대로). 섹션 머리글 = 바탕 번짐 래퍼 안의 `CategorySectionHeader`(색 글자, `완료/전체`, 미분류). 후보 섹션 머리글 "루틴 후보"도 같은 모양.
+- `TodoRow`: `ListRowFrame` + `CheckToggle`(카테고리 색) + 제목 + `MemoIndicator`. 행 인셋·구분선은 목록 쪽에서 정리.
+- `CandidateRow`: `IconButton(.routineAdd)` / `IconButton(.routineSkip)`.
+- `AddTodoField`: text·포커스를 가진 래퍼로 남기고 안을 `QuickAddField`로. 추가 뒤 포커스 유지.
+- 툴바: `AppAction.reorder`/`.reorderDone` 글자("편집"/"완료").
+- 스와이프: 앞쪽 내일로(아이콘), 뒤쪽 삭제(아이콘). 컨텍스트 메뉴: iOS는 아이콘만, 맥은 글자 유지(맥 메뉴의 아이콘 전용 항목은 확인 불가).
+- `PostponeMenu` → 내일로 `IconButton` + "미루기" 버튼(날짜 시트). 시트 제목 "미루기".
+- `TodayScreen` 머리: 큰 제목 "오늘", 날짜, `완료/전체`를 `Typography.display/title` + 넉넉한 여백.
+- 빈 상태·알림 문구는 문구 묶음에서.
+
+### 3. 달력 (커밋 3)
+
+- `MonthView` 칸 = `CalendarDayCell(.ratioBelow)`, 높이 54. 버튼에 `.accessibilityElement(children: .ignore)` + 기존 문구("12월 3일 목요일, 3개 중 1개 완료").
+- `ProgressRing.swift` 삭제(`RingGradient`는 남는다).
+- SE: 6주 달(2027년 1월)에서 목록이 3줄 미만이면 `DayListView`에 `header` 슬롯을 더해 달력을 목록 첫 행으로 넣어 함께 스크롤(iOS만). 맥은 HStack 유지.
+- 달 머리: `IconButton`(이전·다음), 제목 `Typography.heading`.
+
+### 4. 상세 (커밋 4)
+
+`TodoDetailView`: `Form` → `ScrollView` + `SurfaceCard`. 제목 `UnderlineField`, 카테고리 Picker(카드 안 행), 메모 `MemoField`. 아래에 내일로(아이콘)·"미루기"·삭제(아이콘). 삭제는 저장을 건너뛰고 닫는다(고친 칸이 있어도 "이미 삭제된 할 일" 알림이 뜨지 않게 뷰 플래그). 맥 닫기는 `IconButton(.close)`.
+
+### 5. 관리·설정 (커밋 5)
+
+- 카테고리 목록: 카드 안 행(색 점 `categoryMarkColor` + 이름), 추가는 `IconButton(.add)`. 편집 시트: `UnderlineField` + 색 고르기(44pt 원, 선택 표시).
+- 루틴 목록: 제목 + 요약, 카테고리 색 점. 편집 시트: `UnderlineField`/`MemoField`, 요일 캡슐(44pt), 시작일, 켜기.
+- 설정: 카드 3개(서버, 동기화, 알림). 주소 `UnderlineField`(URL 키보드·자동 대문자 끔 유지), 키는 가린 입력(`UnderlineField`에 secure 변형 추가), 버튼 `.app(.primary/.secondary/.destructive)`. 문구 뜻 유지.
+
+### 6. 루트·위젯 (커밋 6)
+
+- `PhoneRoot`: 바탕 canvas, 탭 바 tint. `MacRoot`: `SidebarRowLabel`. `StartupErrorView`: canvas + Typography.
+- 위젯: `TodayEntry.Row`에 `colorHex: String?` 추가(만드는 쪽·`TodayWidgetLogicTests` 맞춤). 체크 색 = `categoryMarkColor(forHex:on: 위젯 바탕)`, 완료 글자 `textMuted`.
+
+### 7. 문구 (커밋 7)
+
+"전 → 후" 표를 아래 원장에 적고 한 번에 바꾼다. 뷰모델 오류 문구는 두는 쪽.
+
+### 8. 리뷰·시각 점검
+
+`opus-reviewer` 1회 → 수정 → Sonnet diff 재확인. 스크린샷 `design-gallery/applied/`(SE, 17 Pro). 시각 판정은 서브에이전트.
+
+## 원장 (확정한 사실·결정)
+
+- 2026-12-01: 공유 메모에 시드 방법 없음 → DEBUG `-seedDemo` 추가로 정함(양쪽 시뮬레이터에 같은 데이터, 반복 가능).
+- 2026-12-01: `DayProgressRing`은 이미 `RingGradient`를 쓴다. 컴포넌트 수정 불필요.

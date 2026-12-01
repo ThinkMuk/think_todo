@@ -349,6 +349,14 @@ private struct ColorsCategorySection: View {
     ("노랑", "#F2C94C", 3, 7),
   ]
 
+  /// 저장된 `#RRGGBB`를 보정 없이 그린 색(견본이라 어두운 색도 그대로 보인다).
+  private static func storedColor(_ hex: String) -> Color {
+    let rgb = DesignTokens.rgb(fromHex: hex) ?? 0
+    return Color(
+      .sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+      blue: Double(rgb & 0xFF) / 255, opacity: 1)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
       GalleryCaption("왼쪽은 저장된 원색, 오른쪽은 면(surface) 위에서 읽히게 보정한 제목")
@@ -358,7 +366,7 @@ private struct ColorsCategorySection: View {
             HStack(spacing: DesignTokens.Space.sm) {
               HStack(spacing: DesignTokens.Space.xs) {
                 Circle()
-                  .fill(DesignTokens.categoryColor(forHex: item.hex))
+                  .fill(Self.storedColor(item.hex))
                   .overlay(Circle().strokeBorder(DesignTokens.Palette.line, lineWidth: 1))
                   .frame(width: 14, height: 14)
                 Text(item.hex)

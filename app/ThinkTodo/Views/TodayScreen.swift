@@ -24,7 +24,7 @@ struct TodayScreen: View {
       list
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle("오늘 할 일")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -50,8 +50,8 @@ struct TodayScreen: View {
     }
     .font(.subheadline)
     .foregroundStyle(.secondary)
-    .padding(.horizontal, DesignTokens.Spacing.medium)
-    .padding(.vertical, DesignTokens.Spacing.small)
+    .padding(.horizontal, DesignTokens.Space.md)
+    .padding(.vertical, DesignTokens.Space.xs)
   }
 }
 

@@ -58,7 +58,7 @@
       if let todo = model.todo(id: id) {
         TodoDetailView(model: model, todo: todo, onClose: onClose)
       } else {
-        DesignTokens.background
+        DesignTokens.Palette.canvas
           .ignoresSafeArea()
           .onAppear(perform: onClose)
       }

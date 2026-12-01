@@ -42,15 +42,15 @@ struct RoutineEditView: View {
         }
       }
       Section("요일") {
-        HStack(spacing: DesignTokens.Spacing.small) {
+        HStack(spacing: DesignTokens.Space.xs) {
           ForEach(Array(RoutineListView.weekdayNames.enumerated()), id: \.offset) { index, name in
             let weekday = index + 1
             let isOn = draft.weekdays.contains(weekday)
             Button { toggle(weekday) } label: {
               Text(name)
                 .frame(maxWidth: .infinity, minHeight: 32)
-                .background(isOn ? DesignTokens.accent : Color.clear, in: Capsule())
-                .foregroundStyle(isOn ? DesignTokens.background : Color.primary)
+                .background(isOn ? DesignTokens.Palette.brand : Color.clear, in: Capsule())
+                .foregroundStyle(isOn ? DesignTokens.Palette.onBrand : Color.primary)
                 .overlay { Capsule().stroke(Color.secondary.opacity(0.4), lineWidth: isOn ? 0 : 1) }
             }
             .buttonStyle(.borderless)
@@ -67,7 +67,7 @@ struct RoutineEditView: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle(isNew ? "새 루틴" : "루틴")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

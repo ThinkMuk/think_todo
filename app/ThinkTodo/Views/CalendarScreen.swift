@@ -21,7 +21,7 @@ struct CalendarScreen: View {
   var body: some View {
     layout
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background { DesignTokens.background.ignoresSafeArea() }
+      .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .navigationTitle(screens.picked.date.koreanText(.dateTime.month().day().weekday(.wide)))
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

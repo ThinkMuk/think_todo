@@ -8,11 +8,11 @@ struct CandidateRow: View {
   let onSkip: () -> Void
 
   var body: some View {
-    HStack(spacing: DesignTokens.Spacing.small) {
+    HStack(spacing: DesignTokens.Space.xs) {
       Text(routine.title)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button("한다", action: onAccept)
-        .foregroundStyle(DesignTokens.accent)
+        .foregroundStyle(DesignTokens.Palette.brandBright)
       Button("건너뛴다", action: onSkip)
         .foregroundStyle(Color.secondary)
     }

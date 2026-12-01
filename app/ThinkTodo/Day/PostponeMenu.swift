@@ -26,9 +26,9 @@ struct PostponeMenu: View {
         DatePicker("날짜", selection: $picked, displayedComponents: .date)
           .datePickerStyle(.graphical)
           .environment(\.locale, Locale(identifier: "ko_KR"))
-          .padding(DesignTokens.Spacing.medium)
+          .padding(DesignTokens.Space.md)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-          .background { DesignTokens.background.ignoresSafeArea() }
+          .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
           .navigationTitle("날짜 고르기")
           #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

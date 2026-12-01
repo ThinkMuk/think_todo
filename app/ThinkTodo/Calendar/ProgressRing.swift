@@ -14,7 +14,7 @@ struct ProgressRing: View {
   var body: some View {
     let ring = RingGradient(progress)
     ZStack {
-      Circle().stroke(DesignTokens.ringTrack, lineWidth: lineWidth)
+      Circle().stroke(DesignTokens.Palette.line, lineWidth: lineWidth)
       if ring.fraction > 0 {
         Circle()
           .trim(from: 0, to: ring.fraction)
@@ -32,7 +32,7 @@ struct ProgressRing: View {
 
   private static func gradient(_ ring: RingGradient) -> Gradient {
     var stops = ring.stops.map {
-      Gradient.Stop(color: DesignTokens.categoryColor(forHex: $0.colorHex), location: $0.location)
+      Gradient.Stop(color: DesignTokens.categoryMarkColor(forHex: $0.colorHex), location: $0.location)
     }
     // 둥근 끝이 12시 앞쪽으로 번지는데 그 자리는 그라디언트의 맨 끝 색이 칠한다. 안 다 한 날은 첫 색으로 닫아 둔다.
     if ring.fraction < 1, let first = stops.first {

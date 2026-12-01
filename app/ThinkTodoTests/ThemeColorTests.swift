@@ -205,15 +205,15 @@ import Testing
   }
 
   @Test func categoryMarkColorFallsBackToUncategorizedWhenMissingOrUnparsable() {
-    #expect(DesignTokens.categoryMarkColor(forHex: nil) == DesignTokens.uncategorized)
-    #expect(DesignTokens.categoryMarkColor(forHex: "#FFF") == DesignTokens.uncategorized)
+    #expect(DesignTokens.categoryMarkColor(forHex: nil) == DesignTokens.Palette.uncategorized)
+    #expect(DesignTokens.categoryMarkColor(forHex: "#FFF") == DesignTokens.Palette.uncategorized)
   }
 
   /// 이미 읽히는 색은 그대로 두고, 어두운 색만 밝힌다.
   @Test func categoryTextColorOnlyBrightensDarkColors() {
     #expect(DesignTokens.categoryTextColor(forHex: "#F2C94C") == DesignTokens.Palette.highlight)
-    #expect(DesignTokens.categoryTextColor(forHex: "#56CCF2") == DesignTokens.categoryColor(forHex: "#56CCF2"))
-    #expect(DesignTokens.categoryTextColor(forHex: "#43654B") != DesignTokens.categoryColor(forHex: "#43654B"))
+    #expect(DesignTokens.categoryTextColor(forHex: "#56CCF2") == Self.stored("#56CCF2"))
+    #expect(DesignTokens.categoryTextColor(forHex: "#43654B") != Self.stored("#43654B"))
   }
 
   @Test func categoryMarkRGBIsNilWhenMissingOrUnparsable() {
@@ -241,7 +241,15 @@ import Testing
   }
 
   @Test func categoryMarkColorBrightensDarkColorsOnly() {
-    #expect(DesignTokens.categoryMarkColor(forHex: "#56CCF2") == DesignTokens.categoryColor(forHex: "#56CCF2"))
-    #expect(DesignTokens.categoryMarkColor(forHex: "#1A2B3C") != DesignTokens.categoryColor(forHex: "#1A2B3C"))
+    #expect(DesignTokens.categoryMarkColor(forHex: "#56CCF2") == Self.stored("#56CCF2"))
+    #expect(DesignTokens.categoryMarkColor(forHex: "#1A2B3C") != Self.stored("#1A2B3C"))
+  }
+
+  /// 저장된 `#RRGGBB`를 보정 없이 그린 색. 보정한 값이 이 값과 같은지(그대로 둠) 다른지(밝힘)를 견주는 기준이다.
+  private static func stored(_ hex: String) -> Color {
+    let rgb = DesignTokens.rgb(fromHex: hex) ?? 0
+    return Color(
+      .sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+      blue: Double(rgb & 0xFF) / 255, opacity: 1)
   }
 }

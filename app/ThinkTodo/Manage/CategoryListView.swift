@@ -12,9 +12,9 @@ struct CategoryListView: View {
     List {
       ForEach(model.categories) { category in
         Button { editing = category } label: {
-          HStack(spacing: DesignTokens.Spacing.small) {
+          HStack(spacing: DesignTokens.Space.xs) {
             Circle()
-              .fill(DesignTokens.categoryColor(forHex: category.color))
+              .fill(DesignTokens.categoryMarkColor(forHex: category.color))
               .frame(width: 14, height: 14)
             Text(category.name)
               .foregroundStyle(Color.primary)
@@ -23,7 +23,7 @@ struct CategoryListView: View {
         .contextMenu {
           Button("삭제", role: .destructive) { pendingDelete = category }
         }
-        .listRowBackground(DesignTokens.background)
+        .listRowBackground(DesignTokens.Palette.canvas)
       }
       .onDelete { offsets in
         pendingDelete = offsets.first.map { model.categories[$0] }
@@ -37,7 +37,7 @@ struct CategoryListView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle("카테고리")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

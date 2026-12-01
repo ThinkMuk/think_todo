@@ -50,7 +50,7 @@ struct DayListView<Footer: View>: View {
       }
       // 스택 바깥에 칠하면 스택 루트의 시스템 배경이 가린다. 내용을 창 전체로 늘리고 안전 영역까지 칠한다.
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background { DesignTokens.background.ignoresSafeArea() }
+      .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       #if os(iOS)
         .toolbar {
           // 목록 순서를 바꾸는 손잡이는 편집 모드에서만 나온다.
@@ -89,7 +89,7 @@ struct DayListView<Footer: View>: View {
           row(todo)
             .swipeActions(edge: .leading) {
               Button("내일로") { Task { await model.postpone(todo.id, to: todo.date.adding(days: 1)) } }
-                .tint(DesignTokens.accent)
+                .tint(DesignTokens.Palette.brand)
             }
             .contextMenu {
               Button("내일로") { Task { await model.postpone(todo.id, to: todo.date.adding(days: 1)) } }
@@ -117,7 +117,7 @@ struct DayListView<Footer: View>: View {
             onAccept: { Task { await model.accept(routine) } },
             onSkip: { Task { await model.skip(routine) } }
           )
-          .listRowBackground(DesignTokens.background)
+          .listRowBackground(DesignTokens.Palette.canvas)
           // 후보 행도 `Routine.id`로 자동 태그되어 선택될 수 있다. 선택되면 상세 칸이 낯선 id를 받으므로 막는다.
           .selectionDisabled()
         }
@@ -137,9 +137,9 @@ struct DayListView<Footer: View>: View {
   @ViewBuilder
   private func rowBackground(for id: UUID) -> some View {
     if selectedID == id {
-      DesignTokens.background.overlay(DesignTokens.ringTrack)
+      DesignTokens.Palette.selectedFill
     } else {
-      DesignTokens.background
+      DesignTokens.Palette.canvas
     }
   }
 
@@ -169,9 +169,9 @@ private struct PinnedSectionHeader: View {
       // 머리글 내용 영역은 목록 좌우 여백 안쪽이라 그대로 칠하면 양옆이 비친다. 여백(최대 24) 밖까지 번지게 칠한다.
       // 글자 위쪽에도 머리글 여백(약 14)이 있어 고정됐을 때 그 띠로 아래 행이 비친다. 위로도 번지게 칠한다.
       .background {
-        DesignTokens.background
-          .padding(.horizontal, -DesignTokens.Spacing.large)
-          .padding(.top, -DesignTokens.Spacing.medium)
+        DesignTokens.Palette.canvas
+          .padding(.horizontal, -DesignTokens.Space.xl)
+          .padding(.top, -DesignTokens.Space.md)
       }
   }
 }

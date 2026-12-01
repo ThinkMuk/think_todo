@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 
 @testable import ThinkTodo
@@ -26,14 +27,21 @@ import Testing
     #expect(DesignTokens.rgb(fromHex: "#１２３４５６") == nil)
   }
 
-  @Test func categoryColorFallsBackToUncategorizedWhenMissingOrUnparsable() {
-    #expect(DesignTokens.categoryColor(forHex: nil) == DesignTokens.uncategorized)
-    #expect(DesignTokens.categoryColor(forHex: "not-a-color") == DesignTokens.uncategorized)
+  @Test func uncategorizedKeepsItsStoredValue() {
+    #expect(DesignTokens.Palette.Hex.uncategorized == 0x8E8E93)
+    #expect(
+      DesignTokens.Palette.uncategorized
+        == Color(.sRGB, red: 0x8E / 255.0, green: 0x8E / 255.0, blue: 0x93 / 255.0, opacity: 1))
   }
 
-  /// 팔레트에 없는 색도 저장된 값 그대로 그린다.
-  @Test func categoryColorDrawsStoredHexEvenOutsidePalette() {
-    #expect(DesignTokens.categoryColor(forHex: "#1A2B3C") != DesignTokens.uncategorized)
-    #expect(DesignTokens.categoryColor(forHex: "#1a2b3c") == DesignTokens.categoryColor(forHex: "#1A2B3C"))
+  @Test func categoryMarkColorFallsBackToUncategorizedWhenMissingOrUnparsable() {
+    #expect(DesignTokens.categoryMarkColor(forHex: nil) == DesignTokens.Palette.uncategorized)
+    #expect(DesignTokens.categoryMarkColor(forHex: "not-a-color") == DesignTokens.Palette.uncategorized)
+  }
+
+  /// 팔레트에 없는 색도 폴백이 아니라 저장된 값에서 나온 색으로 그린다. 대소문자는 가리지 않는다.
+  @Test func categoryMarkColorDrawsStoredHexEvenOutsidePalette() {
+    #expect(DesignTokens.categoryMarkColor(forHex: "#1A2B3C") != DesignTokens.Palette.uncategorized)
+    #expect(DesignTokens.categoryMarkColor(forHex: "#1a2b3c") == DesignTokens.categoryMarkColor(forHex: "#1A2B3C"))
   }
 }

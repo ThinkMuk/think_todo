@@ -9,7 +9,7 @@ struct StartupErrorView: View {
     ContentUnavailableView {
       Label("저장소를 열 수 없습니다", systemImage: "exclamationmark.triangle")
     } description: {
-      VStack(spacing: DesignTokens.Spacing.small) {
+      VStack(spacing: DesignTokens.Space.xs) {
         Text(String(describing: error))
         if let storePath {
           Text(storePath).font(.caption).textSelection(.enabled)
@@ -17,6 +17,6 @@ struct StartupErrorView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
   }
 }

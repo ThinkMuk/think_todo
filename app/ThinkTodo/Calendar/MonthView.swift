@@ -39,7 +39,7 @@ struct MonthView: View {
         }
       }
     }
-    .padding(.horizontal, DesignTokens.Spacing.small)
+    .padding(.horizontal, DesignTokens.Space.xs)
     .frame(maxWidth: .infinity)
     .alert(
       "확인해 주세요",
@@ -65,7 +65,7 @@ struct MonthView: View {
       Button { Task { await model.moveMonth(by: 1) } } label: { Image(systemName: "chevron.right") }
         .accessibilityLabel("다음 달")
     }
-    .padding(.horizontal, DesignTokens.Spacing.medium)
+    .padding(.horizontal, DesignTokens.Space.md)
     .padding(.vertical, 4)
   }
 
@@ -78,14 +78,14 @@ struct MonthView: View {
       ZStack {
         if date == selected {
           // 링 안쪽에 맞춰 깔아 링의 트랙과 겹쳐 진해지지 않게 한다.
-          Circle().fill(DesignTokens.ringTrack).padding(3)
+          Circle().fill(DesignTokens.Palette.selectedFill).padding(3)
         }
         if let progress {
           ProgressRing(progress: progress)
         }
         Text("\(date.day)")
           .font(.body)
-          .foregroundStyle(isToday ? DesignTokens.accent : Color.primary)
+          .foregroundStyle(isToday ? DesignTokens.Palette.highlight : Color.primary)
           .fontWeight(isToday ? .bold : .regular)
       }
       .frame(width: Self.ringSize, height: Self.ringSize)

@@ -16,7 +16,7 @@ struct AddTodoField: View {
   var body: some View {
     VStack(spacing: 0) {
       Divider()
-      HStack(spacing: DesignTokens.Spacing.small) {
+      HStack(spacing: DesignTokens.Space.xs) {
         TextField("할 일 추가", text: $text)
           .textFieldStyle(.plain)
           .focused($isFocused)
@@ -25,15 +25,15 @@ struct AddTodoField: View {
         Button(action: submit) {
           Image(systemName: "plus.circle.fill")
             .imageScale(.large)
-            .foregroundStyle(isBlank ? Color.secondary : DesignTokens.accent)
+            .foregroundStyle(isBlank ? Color.secondary : DesignTokens.Palette.brandBright)
         }
         .buttonStyle(.borderless)
         .disabled(isBlank)
         .accessibilityLabel("추가")
       }
-      .padding(DesignTokens.Spacing.medium)
+      .padding(DesignTokens.Space.md)
     }
-    .background(DesignTokens.background)
+    .background(DesignTokens.Palette.canvas)
   }
 
   private func submit() {

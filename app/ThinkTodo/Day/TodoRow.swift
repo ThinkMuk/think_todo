@@ -7,10 +7,10 @@ struct TodoRow: View {
   let onToggle: () -> Void
 
   var body: some View {
-    HStack(spacing: DesignTokens.Spacing.small) {
+    HStack(spacing: DesignTokens.Space.xs) {
       Button(action: onToggle) {
         Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
-          .foregroundStyle(todo.isDone ? DesignTokens.done : Color.secondary)
+          .foregroundStyle(todo.isDone ? DesignTokens.Palette.done : Color.secondary)
           .imageScale(.large)
       }
       .buttonStyle(.borderless)

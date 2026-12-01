@@ -48,11 +48,11 @@ struct TodoDetailView: View {
             .buttonStyle(.borderless)
             .accessibilityLabel("닫기")
         }
-        .padding(.horizontal, DesignTokens.Spacing.medium)
-        .padding(.vertical, DesignTokens.Spacing.small)
+        .padding(.horizontal, DesignTokens.Space.md)
+        .padding(.vertical, DesignTokens.Space.xs)
         form
       }
-      .background { DesignTokens.background.ignoresSafeArea() }
+      .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     #else
       form
         .navigationTitle("상세")
@@ -85,7 +85,7 @@ struct TodoDetailView: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
   }
 
   /// 삭제되지 않은 카테고리 전부(그날 할 일이 없는 것도 포함).

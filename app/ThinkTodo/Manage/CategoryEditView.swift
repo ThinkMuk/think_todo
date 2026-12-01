@@ -28,7 +28,7 @@ struct CategoryEditView: View {
         TextField("이름", text: $draft.name)
       }
       Section("색") {
-        HStack(spacing: DesignTokens.Spacing.medium) {
+        HStack(spacing: DesignTokens.Space.md) {
           ForEach(DesignTokens.categoryPalette) { choice in
             Button { draft.color = choice.hex } label: {
               Circle()
@@ -36,7 +36,7 @@ struct CategoryEditView: View {
                 .frame(width: 28, height: 28)
                 .overlay {
                   if draft.color == choice.hex {
-                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(DesignTokens.background)
+                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(DesignTokens.Palette.canvas)
                   }
                 }
             }
@@ -49,7 +49,7 @@ struct CategoryEditView: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle(isNew ? "새 카테고리" : "카테고리")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

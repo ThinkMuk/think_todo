@@ -43,7 +43,7 @@ struct SettingsView: View {
           // 저장은 막지 않는다. 같은 집이나 사무실 밖으로 나가는 http 주소면 키가 암호화 없이 오간다.
           if model.showsPlaintextWarning {
             Text(verbatim: "이 주소는 암호화하지 않은 http라서 키가 네트워크에 그대로 실려 갑니다. 같은 기기나 사설망이 아니라면 https 주소를 쓰세요.")
-              .foregroundStyle(DesignTokens.accent)
+              .foregroundStyle(DesignTokens.Palette.highlight)
           }
         }
       }
@@ -72,7 +72,7 @@ struct SettingsView: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle("설정")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

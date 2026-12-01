@@ -56,15 +56,15 @@
       } label: {
         Label("설정", systemImage: "gearshape")
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(DesignTokens.Spacing.small)
+          .padding(DesignTokens.Space.xs)
           .background(
-            isSelected ? DesignTokens.ringTrack : Color.clear,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Spacing.small)
+            isSelected ? DesignTokens.Palette.selectedFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: DesignTokens.Space.xs)
           )
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .padding(DesignTokens.Spacing.small)
+      .padding(DesignTokens.Space.xs)
       .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -119,7 +119,7 @@
         TodoDetailView(model: model, todo: todo) { selection = nil }
           .id(todo.id)
       } else {
-        DesignTokens.background
+        DesignTokens.Palette.canvas
           .ignoresSafeArea()
           .onAppear { selection = nil }
       }

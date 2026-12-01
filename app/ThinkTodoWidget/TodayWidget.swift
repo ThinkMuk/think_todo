@@ -125,7 +125,7 @@ struct TodayWidgetView: View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .environment(\.colorScheme, DesignTokens.colorScheme)
-      .containerBackground(DesignTokens.background, for: .widget)
+      .containerBackground(DesignTokens.Palette.canvas, for: .widget)
   }
 
   @ViewBuilder private var content: some View {
@@ -165,7 +165,7 @@ private struct TodayRowView: View {
       Button(intent: ToggleTodoIntent(todoID: row.id, isDone: !row.isDone)) {
         Image(systemName: row.isDone ? "checkmark.circle.fill" : "circle")
           .font(.title3)
-          .foregroundStyle(row.isDone ? DesignTokens.done : DesignTokens.accent)
+          .foregroundStyle(row.isDone ? DesignTokens.Palette.done : DesignTokens.Palette.textSecondary)
       }
       .buttonStyle(.plain)
       Text(row.title)

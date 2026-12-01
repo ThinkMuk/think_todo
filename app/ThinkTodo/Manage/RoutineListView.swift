@@ -25,7 +25,7 @@ struct RoutineListView: View {
         .contextMenu {
           Button("삭제", role: .destructive) { Task { await model.delete(routine: routine.id) } }
         }
-        .listRowBackground(DesignTokens.background)
+        .listRowBackground(DesignTokens.Palette.canvas)
       }
       .onDelete { offsets in
         let ids = offsets.map { model.routines[$0].id }
@@ -40,7 +40,7 @@ struct RoutineListView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle("루틴")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

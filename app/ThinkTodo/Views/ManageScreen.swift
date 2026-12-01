@@ -15,19 +15,19 @@ struct ManageScreen: View {
       } label: {
         Label("카테고리", systemImage: "folder")
       }
-      .listRowBackground(DesignTokens.background)
+      .listRowBackground(DesignTokens.Palette.canvas)
 
       NavigationLink {
         RoutineListView(model: manage)
       } label: {
         Label("루틴", systemImage: "repeat")
       }
-      .listRowBackground(DesignTokens.background)
+      .listRowBackground(DesignTokens.Palette.canvas)
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background { DesignTokens.background.ignoresSafeArea() }
+    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle("관리")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
