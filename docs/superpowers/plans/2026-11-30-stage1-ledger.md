@@ -277,3 +277,14 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
 - push 트리거(`server/` 변경 push)로 도는 것은 아직 보지 않았다. 수동 실행만 확인.
 - 배포 구성 다이어그램: `docs/deploy-architecture.svg`.
 
+
+## 디자인 적용 병합 (2026-12-01)
+
+- 상위 세션이 사용자 승인으로 `claude/apply-design-3af838`을 로컬 `main`에 병합했다. 병합 커밋 `212a705`. push하지 않았다.
+- 전달받은 것(이 세션이 다시 돌리지 않음): 병합 뒤 맥 테스트 331개 통과.
+- 바뀐 범위: 앱·위젯·테스트, `app/project.yml`, `docs/superpowers/plans/2026-12-01-apply-design.md`, `design-gallery/applied/`. `server/`, `tools/`, `app/Packages/`(코어 패키지)는 `origin/main`과 차이가 없다(`git diff --stat origin/main..main -- server tools app/Packages` 출력 0줄).
+- 그래서 이 상태를 push해도 `server/` 변경이 없어 Actions 배포 조건에 걸리지 않는다. 실제 push에서 확인한 것은 아니다.
+- 로컬 `main`은 `origin/main`보다 앞서 있다. push는 사용자가 말할 때만 한다.
+- 디자인 적용 세션의 원장은 `docs/superpowers/plans/2026-12-01-apply-design.md`, 결정 기록은 `thoughts.md` 33~35, 일하는 방식은 `ai-workflow.md` 08.
+- 사용자 확인으로 남은 것: 맥 최소 창 폭(1000)에서 달력+상세 칸, 포커스 테두리 켜짐/꺼짐, 행 이동 때 호버 면, VoiceOver.
+- 2026-12-01부터 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않는다(사용자 지시, 전역 `CLAUDE.md`에 규칙 추가). 이전 커밋은 그대로 둔다.
