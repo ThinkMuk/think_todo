@@ -2,9 +2,9 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 잠금화면·홈 화면 위젯의 `thinktodo://add`가 여는 빠른 메모 시트. 열리면 바로 키보드가 올라와 오늘 할 일을 한 줄씩 적는다.
+  /// 잠금화면·홈 화면 위젯의 `thinktodo://add`가 여는 빠른 메모 시트. 열리면 바로 키보드가 올라와 오늘 할 일 하나를 적는다.
   /// 위에 제목 "빠른 메모"와 글자 버튼 "완료"(적던 글이 있으면 저장하고 닫는다), 그 아래 입력 캡슐(오른쪽 36 보내기 버튼), 카테고리 칩 줄, 안내 한 줄이다.
-  /// return이나 보내기로 오늘 날짜와 고른 카테고리로 추가하고, 입력을 비우되 포커스는 그대로 둔다(이어서 적는다).
+  /// return이나 보내기로 오늘 날짜와 고른 카테고리로 추가하고, 성공하면 시트를 닫는다(한 번에 하나만 적는다). 실패하면 글을 남긴 채 열어 둔다.
   /// 적던 글이 있으면 아래로 끌어 닫을 수 없고 "완료"로만 닫는다(저장에 실패하면 열어 둔 채 글을 남긴다). 판단은 `QuickMemoDraft`다.
   /// 추가는 오늘 탭과 같은 뷰모델의 `addTodo`를 거친다. 오늘 탭의 입력창은 이 시트가 열린 동안 포커스를 받지 않는다(`TodayScreen`).
   struct QuickMemoSheet: View {
@@ -22,7 +22,7 @@
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var text = ""
-    /// 고른 카테고리(nil이면 미분류). 시트가 열려 있는 동안 남아 이어서 같은 곳에 적는다.
+    /// 고른 카테고리(nil이면 미분류).
     @State private var categoryId: UUID?
     @State private var contentHeight = QuickMemoSheet.fallbackHeight
     /// 저장하는 중인 작업. 있는 동안 보내기와 "완료"가 같은 글을 두 번 넣지 않는다. 저장 중에 "완료"를 누르면 이 작업이 끝나길 기다린다.
@@ -46,7 +46,7 @@
         // 칩의 터치 영역은 44(보이는 칩은 32)라, 위아래 간격을 6씩 줄여 눈에 보이는 간격이 16이 되게 한다.
         categoryChips
           .padding(.top, 10)
-        Text("오늘 할 일에 바로 들어가요. 이어서 계속 적을 수 있어요.")
+        Text("오늘 할 일에 바로 들어가요.")
           .font(.system(.caption))
           .foregroundStyle(DesignTokens.Palette.textMuted)
           .padding(.horizontal, DesignTokens.Space.md)
@@ -180,9 +180,12 @@
     private func submit() {
       guard !isBlank, savingTask == nil else { return }
       Task {
-        _ = await saveDraft()
-        // 이어서 바로 다음 할 일을 적을 수 있게 한다.
-        isFocused = true
+        // 추가에 성공하면 닫는다. 저장하는 동안 더 적은 글이 남았거나 실패했으면 열어 두고 포커스를 돌려준다.
+        if await saveDraft(), isBlank {
+          dismiss()
+        } else {
+          isFocused = true
+        }
       }
     }
 
