@@ -112,8 +112,7 @@ struct DayListView<Header: View, Footer: View>: View {
       .selectionDisabled()
 
     if isEmpty && hasHeader {
-      emptyState
-        .frame(maxWidth: .infinity, minHeight: 240)
+      emptyRow
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .selectionDisabled()
@@ -244,6 +243,21 @@ struct DayListView<Header: View, Footer: View>: View {
           .foregroundStyle(DesignTokens.Palette.textMuted)
       }
     }
+  }
+
+  /// 머리글이 있을 때의 빈 화면 안내: 머리글(달력) 바로 아래의 낮은 한 줄.
+  /// 큰 안내(`emptyState`)를 줄로 넣으면 키가 커서 SE에서는 아래 입력창 뒤로 잘리므로, 아이콘과 글자를 가로로 놓아 낮게 한다.
+  private var emptyRow: some View {
+    Label {
+      Text("할 일 없음")
+        .font(DesignTokens.Typography.heading)
+        .foregroundStyle(DesignTokens.Palette.textSecondary)
+    } icon: {
+      Image(systemName: "checklist")
+        .foregroundStyle(DesignTokens.Palette.textMuted)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, DesignTokens.Space.xl)
   }
 
   private var isEmpty: Bool {

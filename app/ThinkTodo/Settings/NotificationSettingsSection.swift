@@ -5,21 +5,34 @@ struct NotificationSettingsSection: View {
   let model: MorningNotificationModel
 
   var body: some View {
-    Section {
-      Toggle(
-        "아침 알림",
-        isOn: Binding(get: { model.isEnabled }, set: { value in Task { await model.setEnabled(value) } }))
-      if model.isEnabled {
-        DatePicker("시각", selection: timeBinding, displayedComponents: .hourAndMinute)
+    VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+      FormCaption("알림")
+      SurfaceCard {
+        VStack(alignment: .leading, spacing: 0) {
+          Toggle(
+            "아침 알림",
+            isOn: Binding(get: { model.isEnabled }, set: { value in Task { await model.setEnabled(value) } })
+          )
+          .tint(DesignTokens.Palette.brand)
+          .formRowStyle()
+          if model.isEnabled {
+            Hairline()
+            DatePicker("시각", selection: timeBinding, displayedComponents: .hourAndMinute)
+              .tint(DesignTokens.Palette.brandBright)
+              .formRowStyle()
+          }
+        }
       }
-    } header: {
-      Text("알림")
-    } footer: {
-      if model.permissionMissing {
-        Text("알림 권한이 꺼져 있습니다. 시스템 설정에서 허용해 주세요.")
-      } else {
-        Text("정한 시각에 그날 남은 할 일을 알립니다. 앞으로 7일까지 걸어 둡니다.")
+      Group {
+        if model.permissionMissing {
+          Text("알림 권한이 꺼져 있습니다. 시스템 설정에서 허용해 주세요.")
+        } else {
+          Text("정한 시각에 그날 남은 할 일을 알립니다. 앞으로 7일까지 걸어 둡니다.")
+        }
       }
+      .font(DesignTokens.Typography.caption)
+      .foregroundStyle(DesignTokens.Palette.textSecondary)
+      .padding(.horizontal, DesignTokens.Space.xs)
     }
   }
 

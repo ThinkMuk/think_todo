@@ -48,7 +48,10 @@ struct PostponeMenu: View {
             }
           }
       }
-      .presentationDetents([.medium, .large])
+      // 6주 달에서 .medium은 달력 아래 날짜 줄이 잘려(SE) 큰 높이 하나만 쓴다.
+      .presentationDetents([.large])
+      .presentationBackground(DesignTokens.Palette.canvas)
+      .presentationCornerRadius(DesignTokens.Radius.sheet)
     }
   }
 }

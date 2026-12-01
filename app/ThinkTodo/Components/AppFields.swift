@@ -76,20 +76,24 @@ private struct OptionalFocus: ViewModifier {
 }
 
 /// 밑줄형 한 줄 입력(제목·이름용). 밑줄 lineStrong 1pt, 포커스면 brandBright 2pt.
+/// `isSecure`면 입력을 점으로 가린다(키·비밀번호용). 키보드 종류·자동 대문자·자동 고침·`onSubmit`은 쓰는 쪽이 바깥에서 건다.
 struct UnderlineField: View {
   private let placeholder: String
   @Binding private var text: String
+  /// 입력을 점으로 가리는지(테스트가 확인한다).
+  let isSecure: Bool
 
   @FocusState private var isFocused: Bool
 
-  init(_ placeholder: String, text: Binding<String>) {
+  init(_ placeholder: String, text: Binding<String>, isSecure: Bool = false) {
     self.placeholder = placeholder
     _text = text
+    self.isSecure = isSecure
   }
 
   var body: some View {
     VStack(spacing: 0) {
-      TextField(placeholder, text: $text, prompt: prompt(placeholder))
+      input
         .textFieldStyle(.plain)
         .font(DesignTokens.Typography.body)
         .foregroundStyle(DesignTokens.Palette.textPrimary)
@@ -108,6 +112,15 @@ struct UnderlineField: View {
       Color.clear
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
+    }
+  }
+
+  @ViewBuilder
+  private var input: some View {
+    if isSecure {
+      SecureField(placeholder, text: $text, prompt: prompt(placeholder))
+    } else {
+      TextField(placeholder, text: $text, prompt: prompt(placeholder))
     }
   }
 }

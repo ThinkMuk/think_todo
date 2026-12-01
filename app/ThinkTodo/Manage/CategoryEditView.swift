@@ -23,32 +23,21 @@ struct CategoryEditView: View {
   private var isNew: Bool { !model.categories.contains { $0.id == draft.id } }
 
   var body: some View {
-    Form {
-      Section("이름") {
-        TextField("이름", text: $draft.name)
-      }
-      Section("색") {
-        HStack(spacing: DesignTokens.Space.md) {
-          ForEach(DesignTokens.categoryPalette) { choice in
-            Button { draft.color = choice.hex } label: {
-              Circle()
-                .fill(choice.color)
-                .frame(width: 28, height: 28)
-                .overlay {
-                  if draft.color == choice.hex {
-                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(DesignTokens.Palette.canvas)
-                  }
-                }
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(choice.name)
-            .accessibilityAddTraits(draft.color == choice.hex ? .isSelected : [])
+    ScrollView {
+      SurfaceCard {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+          UnderlineField("이름", text: $draft.name)
+          VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+            FormCaption("색")
+            colorChoices
           }
         }
       }
+      .padding(DesignTokens.Space.md)
     }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden)
+    #if os(iOS)
+      .scrollDismissesKeyboard(.interactively)
+    #endif
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     .navigationTitle(isNew ? "새 카테고리" : "카테고리")
     #if os(iOS)
@@ -57,13 +46,52 @@ struct CategoryEditView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
         Button("취소") { dismiss() }
+          .buttonStyle(.app(.plain, size: .compact))
       }
       ToolbarItem(placement: .confirmationAction) {
         Button("저장") {
           Task { if await model.save(category: draft, editing: existedWhenOpened ? original : nil) { dismiss() } }
         }
+        .buttonStyle(.app(.secondary, size: .compact))
       }
     }
     .manageErrorAlert(model)
+    #if os(macOS)
+      .frame(minWidth: 400, minHeight: 280)
+    #endif
+  }
+
+  /// 여섯 색. 칸마다 44 터치 영역에 28 원을 놓고, 고른 색은 바깥 고리와 체크로 보인다(색만으로 구분하지 않는다).
+  private var colorChoices: some View {
+    HStack(spacing: 0) {
+      ForEach(DesignTokens.categoryPalette) { choice in
+        let isSelected = draft.color == choice.hex
+        Button { draft.color = choice.hex } label: {
+          Circle()
+            // 카드는 surface 면이라 그 면 기준으로 색을 보정한다(목록의 점과 같은 색으로 보이게).
+            .fill(DesignTokens.categoryMarkColor(forHex: choice.hex, on: DesignTokens.Palette.Hex.surface))
+            .frame(width: 28, height: 28)
+            .overlay {
+              if isSelected {
+                Image(systemName: "checkmark")
+                  .font(.system(size: 13, weight: .bold))
+                  .foregroundStyle(DesignTokens.Palette.canvas)
+              }
+            }
+            .overlay {
+              if isSelected {
+                Circle()
+                  .stroke(DesignTokens.Palette.textPrimary, lineWidth: 2)
+                  .frame(width: DesignTokens.Size.controlCompact, height: DesignTokens.Size.controlCompact)
+              }
+            }
+            .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hitTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice.name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+      }
+    }
   }
 }

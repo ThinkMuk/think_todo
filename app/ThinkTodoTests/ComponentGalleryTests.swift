@@ -70,6 +70,14 @@ import Testing
     #expect(titled.map(\.title) == ["편집", "완료", "미루기"])
   }
 
+  // MARK: 입력
+
+  /// 가린 입력은 `isSecure`를 줄 때만 켜진다(설정의 키 입력이 평문으로 보이지 않게).
+  @Test func underlineFieldIsPlainUnlessSecure() {
+    #expect(UnderlineField("제목", text: .constant("")).isSecure == false)
+    #expect(UnderlineField("키", text: .constant(""), isSecure: true).isSecure)
+  }
+
   // MARK: SF Symbol
 
   /// 이 플랫폼에 그 이름의 심벌이 있는가. 이름 오타로 빈 아이콘이 나오는 것을 막는다.

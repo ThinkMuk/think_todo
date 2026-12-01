@@ -85,4 +85,8 @@ DEBUG 전용 데모 데이터(`-seedDemo` 실행 인자, 저장소가 비었을 
 ## 원장 (확정한 사실·결정)
 
 - 2026-12-01: 공유 메모에 시드 방법 없음 → DEBUG `-seedDemo` 추가로 정함(양쪽 시뮬레이터에 같은 데이터, 반복 가능).
+- 커밋 `ca768c3` 토큰 묶음(테스트 281). `Palette.ringTrack`은 없어 링 트랙은 `Palette.line`, 선택은 `selectedFill`.
+- 커밋 `da916cf` 하루 목록·달력(테스트 285). SE 측정: 5주 달 1줄, 6주 달(2027-01) 0줄 → iOS는 `DayListView(header:)`로 달력과 목록 함께 스크롤. 맥은 HStack 유지.
+- iOS 컨텍스트 메뉴는 `.iconOnly`를 무시한다 → 글자+아이콘. 삭제 스와이프 바탕은 `dangerSoft`(흰 아이콘 대비). `QuickAddField`에 `focus:` 선택 인자 추가. `-seedDemo`는 서버 주소가 있으면 넣지 않는다.
+- 다시 시드: `simctl terminate/uninstall <UDID> com.thinkmuk.thinktodo` → install → `launch <UDID> com.thinkmuk.thinktodo -seedDemo`. iOS 빌드 산출물은 스크래치 `dd-ios`.
 - 2026-12-01: `DayProgressRing`은 이미 `RingGradient`를 쓴다. 컴포넌트 수정 불필요.

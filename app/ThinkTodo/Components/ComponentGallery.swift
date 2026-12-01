@@ -524,6 +524,7 @@ private struct FieldsSection: View {
   @State private var quickFilled = "영어 단어 30개 외우기"
   @State private var titleEmpty = ""
   @State private var titleFilled = "아침 운동"
+  @State private var secretFilled = "gallery-sample"
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
@@ -542,6 +543,10 @@ private struct FieldsSection: View {
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
         GalleryCaption("밑줄 입력 · 글자 있는 것")
         UnderlineField("제목", text: $titleFilled)
+      }
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("밑줄 입력 · 가린 입력 (키·비밀번호용)")
+        UnderlineField("키", text: $secretFilled, isSecure: true)
       }
     }
   }

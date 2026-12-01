@@ -8,22 +8,33 @@ struct CategoryListView: View {
   @State private var editing: TodoCategory?
   @State private var pendingDelete: TodoCategory?
 
+  /// 왼쪽 점 칸(44)과 그 뒤 간격만큼 안쪽에서 구분선을 시작한다(오늘 목록의 행과 같은 정렬).
+  private static var hairlineInset: CGFloat { DesignTokens.Size.hitTarget + DesignTokens.Space.sm }
+
   var body: some View {
     List {
       ForEach(model.categories) { category in
         Button { editing = category } label: {
-          HStack(spacing: DesignTokens.Space.xs) {
-            Circle()
-              .fill(DesignTokens.categoryMarkColor(forHex: category.color))
-              .frame(width: 14, height: 14)
-            Text(category.name)
-              .foregroundStyle(Color.primary)
+          row(category, isLast: category.id == model.categories.last?.id)
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(ManageListStyle.rowInsets)
+        .listRowSeparator(.hidden)
+        .listRowBackground(DesignTokens.Palette.canvas)
+        // 지우기 전에 확인을 거치므로 `role: .destructive`를 주지 않는다(행이 확인 전에 사라지지 않게).
+        .swipeActions(edge: .trailing) {
+          Button { pendingDelete = category } label: {
+            Image(systemName: AppAction.delete.symbolName)
           }
+          .accessibilityLabel(AppAction.delete.accessibilityLabel)
+          // 스와이프 버튼의 아이콘은 시스템이 흰색으로 그려 색을 못 바꾼다. 하루 목록과 같이 dangerSoft 바탕을 쓴다.
+          .tint(DesignTokens.Palette.dangerSoft)
         }
         .contextMenu {
-          Button("삭제", role: .destructive) { pendingDelete = category }
+          Button(role: .destructive) { pendingDelete = category } label: {
+            Label(AppAction.delete.title, systemImage: AppAction.delete.symbolName)
+          }
         }
-        .listRowBackground(DesignTokens.Palette.canvas)
       }
       .onDelete { offsets in
         pendingDelete = offsets.first.map { model.categories[$0] }
@@ -33,7 +44,7 @@ struct CategoryListView: View {
     .scrollContentBackground(.hidden)
     .overlay {
       if model.categories.isEmpty {
-        ContentUnavailableView("카테고리 없음", systemImage: "folder")
+        ManageEmptyState(title: "카테고리 없음", systemImage: "folder")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,13 +55,16 @@ struct CategoryListView: View {
     #endif
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button { editing = model.newCategoryDraft() } label: { Image(systemName: "plus") }
-          .accessibilityLabel("카테고리 추가")
+        IconButton(systemName: AppAction.add.symbolName, accessibilityLabel: "카테고리 추가") {
+          editing = model.newCategoryDraft()
+        }
       }
     }
     .task { await model.load() }
     .sheet(item: $editing) { category in
       NavigationStack { CategoryEditView(model: model, category: category) }
+        .presentationBackground(DesignTokens.Palette.canvas)
+        .presentationCornerRadius(DesignTokens.Radius.sheet)
     }
     .confirmationDialog(
       "카테고리를 지울까요?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -61,5 +75,25 @@ struct CategoryListView: View {
       Text("이 카테고리의 할 일은 지워지지 않고 미분류로 보입니다.")
     }
     .manageErrorAlert(model)
+  }
+
+  /// 색 점 + 이름. 점은 canvas 위에 놓이므로 그 면 기준으로 색을 보정한다.
+  private func row(_ category: TodoCategory, isLast: Bool) -> some View {
+    ListRowFrame {
+      Circle()
+        .fill(DesignTokens.categoryMarkColor(forHex: category.color, on: DesignTokens.Palette.Hex.canvas))
+        .frame(width: 14, height: 14)
+        .frame(width: DesignTokens.Size.hitTarget)
+        .accessibilityHidden(true)
+    } content: {
+      Text(category.name)
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .lineLimit(2)
+    }
+    .contentShape(Rectangle())
+    .overlay(alignment: .bottom) {
+      if !isLast { Hairline(leadingInset: Self.hairlineInset) }
+    }
   }
 }
