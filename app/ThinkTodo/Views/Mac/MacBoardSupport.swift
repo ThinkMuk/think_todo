@@ -38,6 +38,13 @@
   }
 
   extension View {
+    /// 행을 누르는 것과 같은 일(상세 열고 닫기)을 보조기술에도 따로 준다. 행 안의 체크 버튼과는 다른 동작이다.
+    func macDetailAction(selection: Binding<MacSelection?>, target: MacSelection) -> some View {
+      accessibilityAction(named: selection.wrappedValue == target ? "상세 닫기" : "상세 열기") {
+        selection.toggle(target)
+      }
+    }
+
     /// 행의 오른쪽 클릭 메뉴: 미루기(첫 빠른 미루기), 삭제. `TodayBriefingList`의 행 메뉴와 같은 두 가지다.
     func macTodoMenu(model: DayViewModel, todo: Todo, today: CalendarDate) -> some View {
       // 지난 날짜면 오늘로, 아니면 그 날짜의 다음 날로 미룬다.
@@ -82,6 +89,7 @@
       .contentShape(Rectangle())
       .onTapGesture { $selection.toggle(target) }
       .accessibilityAddTraits(.isButton)
+      .macDetailAction(selection: $selection, target: target)
       .macTodoMenu(model: model, todo: todo, today: today)
     }
   }
