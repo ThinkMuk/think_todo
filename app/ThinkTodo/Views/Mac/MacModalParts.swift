@@ -88,6 +88,8 @@
       .frame(maxWidth: .infinity, alignment: .leading)
       .confirmationDialog(dialogTitle, isPresented: $isConfirming, titleVisibility: .visible) {
         Button(confirmTitle, role: .destructive, action: onDelete)
+        // 앱에 한국어 지역화가 없어 시스템 기본 취소 단추가 "Cancel"로 뜨므로 직접 둔다.
+        Button("취소", role: .cancel) {}
       } message: {
         if let message { Text(message) }
       }

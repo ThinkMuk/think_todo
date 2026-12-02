@@ -85,6 +85,10 @@ struct CategoryListView: View {
       titleVisibility: .visible, presenting: pendingDelete
     ) { category in
       Button("\(category.name) 지우기", role: .destructive) { Task { await model.delete(category: category.id) } }
+      #if os(macOS)
+        // 맥은 대화상자의 취소 단추가 "Cancel"로 뜨므로 직접 둔다. iOS는 시스템이 두는 취소(iPad는 팝오버)를 그대로 쓴다.
+        Button("취소", role: .cancel) {}
+      #endif
     } message: { _ in
       Text("이 카테고리에 있던 할 일은 지워지지 않고 미분류로 남습니다.")
     }
