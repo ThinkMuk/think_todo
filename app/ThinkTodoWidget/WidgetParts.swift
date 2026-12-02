@@ -252,11 +252,20 @@ struct WidgetTodoRow: View {
         .foregroundStyle(row.isDone ? theme.textMuted : theme.textPrimary)
         .accessibilityHidden(true)
       Spacer(minLength: 0)
+      if let dot = theme.categoryDotColor(forHex: row.colorHex) {
+        Circle()
+          .fill(dot)
+          .frame(width: Metrics.dotSize, height: Metrics.dotSize)
+          .padding(.leading, Metrics.dotGap)
+          // 색 점은 읽지 않는다(체크 버튼의 말에 제목이 들어 있다).
+          .accessibilityHidden(true)
+      }
     }
     .frame(height: height)
   }
 
-  /// 안 한 것: 카테고리 색 테두리 원(1.5). 끝낸 것: 채운 원과 그 안의 체크. 시스템 모드는 한 색이고 틴트를 받는다.
+  /// 안 한 것: 중립색 테두리 원(1.5). 끝낸 것: 초록 채운 원과 그 안의 체크. 카테고리 색은 줄 끝의 점이 맡는다(설계 4.3).
+  /// 시스템 모드는 한 색이고 틴트를 받는다.
   /// 시스템 모드에서는 원과 체크가 한 틴트로 칠해져 체크가 원에 묻히므로, 체크를 원에서 도려낸다.
   /// 원과 도려낸 체크를 `compositingGroup`으로 한 장으로 묶은 것이 틴트를 받는다. 전체 색 모드는 그대로 그린다.
   @ViewBuilder
@@ -271,10 +280,10 @@ struct WidgetTodoRow: View {
   private var checkContent: some View {
     ZStack {
       if row.isDone {
-        Circle().fill(theme.checkFill(forHex: row.colorHex))
+        Circle().fill(theme.checkFill)
         checkGlyph
       } else {
-        Circle().strokeBorder(theme.checkRing(forHex: row.colorHex), lineWidth: Metrics.checkRingLineWidth)
+        Circle().strokeBorder(theme.checkRing, lineWidth: Metrics.checkRingLineWidth)
       }
     }
     .frame(width: Metrics.checkSize, height: Metrics.checkSize)

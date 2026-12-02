@@ -153,6 +153,10 @@ enum WidgetMetrics {
     /// 안 한 줄의 테두리 원 선 굵기.
     static let checkRingLineWidth: CGFloat = 1.5
     static let checkGlyphFontSize: CGFloat = 8.5
+    /// 줄 끝 카테고리 점의 지름(전체 색 모드만 그린다).
+    static let dotSize: CGFloat = 6
+    /// 제목과 줄 끝 점 사이 간격.
+    static let dotGap: CGFloat = 8
     static let titleFontSize: CGFloat = 12.5
     static let moreFontSize: CGFloat = 11.5
     static let noteFontSize: CGFloat = 12.5

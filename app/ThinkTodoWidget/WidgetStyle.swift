@@ -122,7 +122,7 @@ struct WidgetTheme {
     isSystem ? .white : Palette.done
   }
 
-  /// 카테고리 색을 이 면 위에서 3:1로 읽히게 보정할 때 기준이 되는 면 색(링, 체크 원).
+  /// 카테고리 색을 이 면 위에서 3:1로 읽히게 보정할 때 기준이 되는 면 색(링, 줄 끝의 점).
   /// 바탕 그라디언트의 밝은 쪽을 쓴다(밝은 쪽에서 읽히면 어두운 쪽에서도 읽힌다).
   var markBackground: UInt32 {
     switch mode {
@@ -172,18 +172,24 @@ struct WidgetTheme {
 
   // MARK: 체크 원과 추가 단추
 
-  /// 끝낸 줄의 채운 원 색. 시스템 모드는 한 색이다.
-  func checkFill(forHex hex: String?) -> Color {
+  /// 끝낸 줄의 채운 원 색. 전체 색은 두 스타일 모두 초록 `brandBright`(설계 4.2, 4.3), 시스템 모드는 한 색이다.
+  var checkFill: Color {
+    isSystem ? .white : Palette.brandBright
+  }
+
+  /// 안 한 줄의 테두리 색. 카테고리 색은 원이 아니라 줄 끝의 점이 맡는다(`categoryDotColor`).
+  var checkRing: Color {
     switch mode {
-    case .standard: DesignTokens.categoryMarkColor(forHex: hex, on: markBackground)
-    case .translucent: Palette.brandBright
+    case .standard: Palette.lineStrong
+    case .translucent: .white.opacity(0.55)
     case .system: .white
     }
   }
 
-  /// 안 한 줄의 테두리 색. 스타일이 카테고리 색을 쓸 때만 색이다.
-  func checkRing(forHex hex: String?) -> Color {
-    isSystem ? .white : DesignTokens.categoryMarkColor(forHex: hex, on: markBackground)
+  /// 줄 끝의 카테고리 점 색. 시스템 모드는 색이 빠져 뜻이 없으니 그리지 않고(설계 4.3), 카테고리가 없는 줄에도 점이 없다(`nil`).
+  func categoryDotColor(forHex hex: String?) -> Color? {
+    guard !isSystem, let hex else { return nil }
+    return DesignTokens.categoryMarkColor(forHex: hex, on: markBackground)
   }
 
   /// 채운 원 안의 체크 색.
