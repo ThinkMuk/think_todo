@@ -4,6 +4,13 @@ import SwiftUI
 struct SettingsView: View {
   @Bindable var model: SettingsViewModel
 
+  #if os(macOS)
+    /// 열 때 곧장 가 있을 자리(채용 칸의 "설정 열기"). 없으면 맨 위에서 시작하고 포커스는 어디에도 가지 않는다.
+    var focus: SettingsSection?
+    /// 채용공고(사람인) 키 입력칸의 포커스. `focus`가 `.jobs`일 때 열린 뒤에 준다.
+    @FocusState private var jobsKeyFocused: Bool
+  #endif
+
   var body: some View {
     ScrollView {
       VStack(spacing: 0) {
@@ -15,18 +22,30 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
           serverSection
           #if os(macOS)
-            SaraminSettingsSection(model: model.saramin)
+            SaraminSettingsSection(model: model.saramin, focus: $jobsKeyFocused)
+              .id(SettingsSection.jobs)
           #endif
           if model.hasServer {
             syncSection
           }
           NotificationSettingsSection(model: model.notifications)
         }
-        .frame(maxWidth: ManageListStyle.maxContentWidth)
-        .frame(maxWidth: .infinity)
-        .padding(DesignTokens.Space.md)
+        #if os(macOS)
+          // 맥은 모달 안이라 시트 폭(560)에서 가로 20씩을 뺀 내용 폭(520)을 그대로 쓴다.
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, MacModal.sideInset)
+          .padding(.top, DesignTokens.Space.md)
+          .padding(.bottom, MacModal.sideInset)
+        #else
+          .frame(maxWidth: ManageListStyle.maxContentWidth)
+          .frame(maxWidth: .infinity)
+          .padding(DesignTokens.Space.md)
+        #endif
       }
     }
+    #if os(macOS)
+      .jobsFocusRequest(focus, focused: $jobsKeyFocused)
+    #endif
     #if os(iOS)
       .scrollDismissesKeyboard(.interactively)
     #endif

@@ -303,9 +303,9 @@
       await screens.settings.saramin.check()
       #expect(screens.settings.saramin.message == "연결됐어요")
       let url = try BoardRenderer.render(
-        MacManagePane(addLabel: nil, limitsWidth: false, onBack: {}) { _ in SettingsView(model: screens.settings) }
-          .frame(width: 1000, height: 1100),
-        size: CGSize(width: 1000, height: 1100), name: "settings-saramin", settle: 1.0)
+        // 모달 틀(520 높이)에서는 스크롤해야 보이므로, 채용공고 칸이 다 보이도록 모달 폭(560)의 설정 화면을 길게 그린다.
+        SettingsView(model: screens.settings).frame(width: 560, height: 1100),
+        size: CGSize(width: 560, height: 1100), name: "settings-saramin", settle: 1.0)
       #expect(BoardRenderer.fileSize(url) > 0)
     }
 

@@ -6,13 +6,16 @@
   /// 버튼 글자는 서버 섹션과 같아서 보조기술이 구별하도록 이름을 따로 준다.
   struct SaraminSettingsSection: View {
     @Bindable var model: SaraminKeyModel
+    /// 쓰는 쪽이 키 입력칸의 포커스를 정한다(채용 칸의 "설정 열기"가 이 칸으로 바로 보낸다). 안 주면 칸이 스스로 갖는다.
+    var focus: FocusState<Bool>.Binding?
 
     var body: some View {
       VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
         FormCaption("채용공고")
         SurfaceCard {
           VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            UnderlineField(model.hasKey ? "저장된 키가 있어요" : "사람인 키", text: $model.keyText, isSecure: true)
+            UnderlineField(
+              model.hasKey ? "저장된 키가 있어요" : "사람인 키", text: $model.keyText, isSecure: true, focus: focus)
               .autocorrectionDisabled()
               .onSubmit { Task { await model.save() } }
             HStack(spacing: DesignTokens.Space.xs) {
@@ -45,6 +48,31 @@
           .padding(.horizontal, DesignTokens.Space.xs)
       }
       .task { await model.refresh() }
+    }
+  }
+
+  extension View {
+    /// 설정을 `focus: .jobs`로 열었으면 채용공고 섹션을 맨 위로 스크롤하고 그 키 입력칸에 포커스를 준다.
+    /// 바뀌는 것은 스크롤 위치와 포커스뿐이다(키체인은 읽지도 쓰지도 않는다). 시트가 자리를 잡은 뒤에 포커스를 준다.
+    func jobsFocusRequest(_ section: SettingsSection?, focused: FocusState<Bool>.Binding) -> some View {
+      modifier(JobsFocusRequest(section: section, focused: focused))
+    }
+  }
+
+  private struct JobsFocusRequest: ViewModifier {
+    let section: SettingsSection?
+    let focused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+      ScrollViewReader { proxy in
+        content.task(id: section) {
+          guard section == .jobs else { return }
+          await Task.yield()
+          proxy.scrollTo(SettingsSection.jobs, anchor: .top)
+          try? await Task.sleep(for: MacEditFocus.sheetDelay)
+          focused.wrappedValue = true
+        }
+      }
     }
   }
 #endif

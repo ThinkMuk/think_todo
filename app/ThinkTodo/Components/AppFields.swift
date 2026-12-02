@@ -169,19 +169,24 @@ extension QuickAddField where Leading == EmptyView {
 
 /// 밑줄형 한 줄 입력(제목·이름용). 밑줄 lineStrong 1pt, 포커스면 brandBright 2pt.
 /// `isSecure`면 입력을 점으로 가린다(키·비밀번호용). 키보드 종류·자동 대문자·자동 고침·`onSubmit`은 쓰는 쪽이 바깥에서 건다.
+/// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(맥 모달이 열 때 포커스를 주는 데 쓴다). 안 주면 포커스는 입력칸이 스스로 갖는다.
 struct UnderlineField: View {
   private let placeholder: String
   @Binding private var text: String
   /// 입력을 점으로 가리는지(테스트가 확인한다).
   let isSecure: Bool
+  private let focus: FocusState<Bool>.Binding?
 
-  @FocusState private var isFocused: Bool
+  @FocusState private var ownFocus: Bool
 
-  init(_ placeholder: String, text: Binding<String>, isSecure: Bool = false) {
+  init(_ placeholder: String, text: Binding<String>, isSecure: Bool = false, focus: FocusState<Bool>.Binding? = nil) {
     self.placeholder = placeholder
     _text = text
     self.isSecure = isSecure
+    self.focus = focus
   }
+
+  private var isFocused: Bool { focus?.wrappedValue ?? ownFocus }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -190,7 +195,7 @@ struct UnderlineField: View {
         .font(DesignTokens.Typography.body)
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
-        .focused($isFocused)
+        .focused(focus ?? $ownFocus)
         .padding(.vertical, DesignTokens.Space.sm)
         .frame(minHeight: DesignTokens.Size.hitTarget)
       // 줄이 1pt에서 2pt로 바뀌어도 아래 칸 높이가 흔들리지 않게 2pt 자리를 늘 잡아 둔다.
@@ -203,7 +208,7 @@ struct UnderlineField: View {
     .background {
       Color.clear
         .contentShape(Rectangle())
-        .onTapGesture { isFocused = true }
+        .onTapGesture { (focus ?? $ownFocus).wrappedValue = true }
     }
   }
 
