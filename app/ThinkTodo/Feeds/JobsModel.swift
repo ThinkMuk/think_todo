@@ -138,6 +138,8 @@ final class JobsModel {
   func keyChanged(now: Date) async {
     generation += 1
     state.isLoading = false
+    // "키가 틀림"은 옛 키에 대한 말이다. 새 키는 아직 확인하지 않았으니 그 표시를 물려주지 않는다.
+    if notice == .badKey { notice = nil }
     await refresh(now: now)
   }
 
@@ -154,6 +156,11 @@ final class JobsModel {
     guard gen == generation else { return }
     guard AppEnvironment.normalizedKey(stored) != nil else {
       notice = .noKey
+      return
+    }
+    // 키가 없다고 해 두었는데 이제 있다(키 읽기가 한 번 비었거나 밖에서 생겼다): 캐시가 신선해도 받아서 푼다.
+    if notice == .noKey {
+      await refresh(now: now)
       return
     }
     if let quotaDay {

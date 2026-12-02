@@ -176,6 +176,42 @@ import ThinkTodoCore
     #expect(await fetcher.requests.isEmpty)
   }
 
+  @Test func noKeyMarkClearsWhenAKeyAppearsEvenIfTheCacheIsFresh() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    try cacheJobs(folder, [todayOpen], at: feedNow)
+    let fetcher = FakeFeedFetcher()
+    await fetcher.reply(SaraminAPI.endpoint, data: body([todayOpen]))
+    let keyStore = InMemoryAPIKeyStore()
+    let model = JobsModel(fetcher: fetcher, keyStore: keyStore, cache: folder.cache, now: feedNow)
+    await model.refreshIfStale(now: feedNow.addingTimeInterval(60))
+    #expect(model.status == .noKey)
+
+    // 키 읽기가 한 번 비었던 것(또는 밖에서 키가 생긴 것)이 6시간 동안 "키 없음"으로 남지 않는다.
+    await keyStore.save("test-key")
+    await model.refreshIfStale(now: feedNow.addingTimeInterval(120))
+
+    #expect(model.status == .loaded)
+    #expect(await fetcher.requests.count == 1)
+  }
+
+  @Test func newKeyDoesNotInheritTheBadKeyMarkWhenItsFirstFetchFails() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    try cacheJobs(folder, [todayOpen], at: feedNow.addingTimeInterval(-60))
+    let fetcher = FakeFeedFetcher()
+    await fetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 1))
+    let model = makeModel(fetcher, folder)
+    await model.refresh(now: feedNow)
+    #expect(model.status == .badKey)
+
+    // 새 키는 아직 아무도 확인하지 않았다: 받기가 실패해도 "키가 맞지 않아요"라고 하지 않는다.
+    await fetcher.fail(SaraminAPI.endpoint, with: URLError(.notConnectedToInternet))
+    await model.keyChanged(now: feedNow.addingTimeInterval(10))
+
+    #expect(model.status == .staleFailed)
+  }
+
   @Test func freshCacheWithKeyIsStillShownWithoutRequest() async throws {
     let folder = FeedTestFolder()
     defer { folder.remove() }
