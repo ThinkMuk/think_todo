@@ -475,5 +475,30 @@ private final class DayClock {
       #expect(screens.today.briefing.overdue.isEmpty)
       #expect(screens.todo(for: selection) == nil)
     }
+
+    // MARK: - 미루기 날짜 고르기의 달
+
+    /// 날짜 고르기가 쓰는 달 모델은 사이드바의 달(`screens.month`)과 따로이고, 받은 날이 속한 달을 같은 저장소에서 읽는다.
+    @Test func postponeMonthIsSeparateFromTheSidebarMonthAndReadsTheStore() async throws {
+      let (screens, environment, _) = try makeScreens()
+      let jan = CalendarDate(year: 2027, month: 1, day: 15)
+      _ = try await environment.service.addTodo(title: "새해", date: jan, categoryId: nil)
+
+      let picker = screens.makePostponeMonth(showing: jan)
+      #expect(picker !== screens.month)
+      #expect(picker !== screens.makePostponeMonth(showing: jan))
+      #expect(picker.year == 2027)
+      #expect(picker.month == 1)
+
+      await picker.load()
+      #expect(picker.progress(on: jan)?.total == 1)
+
+      // 날짜 고르기에서 달을 넘겨도 사이드바의 달은 그대로다.
+      await picker.moveMonth(by: -1)
+      #expect(picker.month == 12)
+      #expect(screens.month.year == 2026)
+      #expect(screens.month.month == 12)
+      #expect(screens.month.progress(on: jan) == nil)
+    }
   #endif
 }

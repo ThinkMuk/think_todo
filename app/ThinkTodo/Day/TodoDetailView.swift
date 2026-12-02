@@ -25,17 +25,35 @@ struct TodoDetailView: View {
     @FocusState private var titleFocused: Bool
     /// 저장하고 닫는 길(×, "완료", esc, 제목에서 return, ⌘return)이 이미 시작됐는가. 한 번만 돈다.
     @State private var isClosing = false
+    /// 미루기 날짜 고르기 팝오버가 읽을 달 모델을 만든다(받은 날이 속한 달을 보여 준다). 사이드바의 달과 따로다.
+    private let makePostponeMonth: (CalendarDate) -> MonthViewModel
   #endif
 
-  init(model: DayViewModel, todo: Todo, onClose: @escaping () -> Void) {
-    self.model = model
-    self.todo = todo
-    self.onClose = onClose
-    _baseline = State(initialValue: todo)
-    _title = State(initialValue: todo.title)
-    _memo = State(initialValue: todo.memo ?? "")
-    _categoryId = State(initialValue: todo.categoryId)
-  }
+  #if os(macOS)
+    init(
+      model: DayViewModel, todo: Todo, makePostponeMonth: @escaping (CalendarDate) -> MonthViewModel,
+      onClose: @escaping () -> Void
+    ) {
+      self.model = model
+      self.todo = todo
+      self.makePostponeMonth = makePostponeMonth
+      self.onClose = onClose
+      _baseline = State(initialValue: todo)
+      _title = State(initialValue: todo.title)
+      _memo = State(initialValue: todo.memo ?? "")
+      _categoryId = State(initialValue: todo.categoryId)
+    }
+  #else
+    init(model: DayViewModel, todo: Todo, onClose: @escaping () -> Void) {
+      self.model = model
+      self.todo = todo
+      self.onClose = onClose
+      _baseline = State(initialValue: todo)
+      _title = State(initialValue: todo.title)
+      _memo = State(initialValue: todo.memo ?? "")
+      _categoryId = State(initialValue: todo.categoryId)
+    }
+  #endif
 
   var body: some View {
     content
@@ -149,7 +167,9 @@ struct TodoDetailView: View {
     private var macBottomRow: some View {
       HStack(spacing: DesignTokens.Space.xs) {
         IconButton(.delete, tone: .danger) { Task { await deleteTodo() } }
-        PostponeMenu(date: todo.date, today: CalendarDate.today()) { target in Task { await postpone(to: target) } }
+        PostponeMenu(date: todo.date, today: CalendarDate.today(), makePickerMonth: makePostponeMonth) { target in
+          Task { await postpone(to: target) }
+        }
         Spacer(minLength: DesignTokens.Space.md)
         Button("완료") { Task { await closeAfterSaving() } }
           .buttonStyle(.app(.primary, size: .medium))

@@ -16,8 +16,10 @@
         if let model = screens.model(for: selection), let todo = screens.todo(for: selection) {
           // `.id`가 없으면 다른 할 일로 바꿔 끼울 때 앞 뷰의 입력값이 남고 저장도 돌지 않는다.
           // 있으면 앞 뷰가 사라지며 저장하고, 새 뷰는 새 값으로 시작한다.
-          TodoDetailView(model: model, todo: todo, onClose: onClose)
-            .id(todo.id)
+          TodoDetailView(
+            model: model, todo: todo, makePostponeMonth: { screens.makePostponeMonth(showing: $0) }, onClose: onClose
+          )
+          .id(todo.id)
         } else {
           DesignTokens.Palette.surface
             .frame(width: TodoDetailView.macSheetWidth, height: TodoDetailView.macSheetMaxHeight)

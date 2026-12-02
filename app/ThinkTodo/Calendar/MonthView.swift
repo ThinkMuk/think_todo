@@ -21,6 +21,8 @@ struct MonthView: View {
   var origin: CalendarDate?
   /// 이 달 앞으로는 ‹로 넘기지 않는다(‹ 꺼짐). 달만 본다. 기본 nil(제한 없음).
   var earliestMonth: CalendarDate?
+  /// 날짜 칸 묶음을 키보드 초점 하나로 다루는 쪽(미루기 날짜 고르기)이 넘기는 연결. 기본 nil(아무것도 달지 않는다).
+  var keyboard: MonthGridKeyboard?
   let onSelect: (CalendarDate) -> Void
 
   private static let weekdayNames = ["일", "월", "화", "수", "목", "금", "토"]
@@ -46,6 +48,7 @@ struct MonthView: View {
           }
         }
       }
+      .monthGridKeyboard(keyboard)
     }
     .padding(.horizontal, DesignTokens.Space.xs)
     .frame(maxWidth: .infinity)
@@ -92,6 +95,7 @@ struct MonthView: View {
       .contentShape(Rectangle())
       // 맥: 고르지 않은 날에 포인터가 올라오면 선택 면(안쪽 2)과 같은 자리에 옅은 면이 뜬다. 고를 수 없는 날에는 뜨지 않는다.
       .hoverHighlight(isEnabled: !isSelected && isSelectable, horizontal: 2, vertical: 2)
+      .overlay { focusRing(isOn: keyboard?.ringDate == date) }
     }
     .buttonStyle(.plain)
     .removedFromFocus(if: variant == .dateOnly)
@@ -113,6 +117,17 @@ struct MonthView: View {
       !isSelectable ? [] : isSelected ? [.isButton, .isSelected] : .isButton)
   }
 
+  /// 키보드 초점 고리: 선택 면(안쪽 2)과 같은 자리에 brandBright 테두리. 추가 줄의 초점 테두리와 같은 굵기다(설계 6.4).
+  @ViewBuilder
+  private func focusRing(isOn: Bool) -> some View {
+    if isOn {
+      RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+        .strokeBorder(DesignTokens.Palette.brandBright, lineWidth: QuickAddField<EmptyView>.focusBorderWidth)
+        .padding(2)
+        .allowsHitTesting(false)
+    }
+  }
+
   /// 칸의 고를 수 있음: 원래 날짜가 가장 앞서고, 그 밖에 `isEnabled`가 거짓이면 고를 수 없다.
   private func availability(of date: CalendarDate) -> CalendarDayCell.Availability {
     if date == origin { return .origin }
@@ -132,7 +147,31 @@ struct MonthView: View {
   }
 }
 
+/// 날짜 칸 묶음을 키보드 초점 하나로 다루는 연결(미루기 날짜 고르기가 쓴다). 칸마다 Tab이 서지 않고 묶음이 한 번만 선다.
+struct MonthGridKeyboard {
+  /// 묶음이 키보드 초점인가. 쓰는 쪽이 `@FocusState`로 들고 있다가 열릴 때 켠다.
+  var isFocused: FocusState<Bool>.Binding
+  /// 초점 고리를 그릴 날. 묶음에 초점이 없으면 nil(고리를 그리지 않는다).
+  var ringDate: CalendarDate?
+  /// 묶음에 초점이 있을 때 눌린 키(화살표, Page, Home, Return).
+  var onKeyPress: (KeyPress) -> KeyPress.Result
+}
+
 extension View {
+  /// 날짜 칸 묶음에 초점 하나와 키 처리를 단다. `keyboard`가 nil이면 아무것도 바꾸지 않는다.
+  /// 초점 고리는 칸마다 그리므로 시스템 초점 고리는 끈다.
+  @ViewBuilder
+  fileprivate func monthGridKeyboard(_ keyboard: MonthGridKeyboard?) -> some View {
+    if let keyboard {
+      focusable()
+        .focused(keyboard.isFocused)
+        .focusEffectDisabled()
+        .onKeyPress(phases: [.down, .repeat], action: keyboard.onKeyPress)
+    } else {
+      self
+    }
+  }
+
   /// `condition`이면 키보드 초점(Tab)에서 뺀다. 날짜 칸 묶음을 초점 하나로 다룰 때 칸마다 Tab이 서지 않게 한다.
   /// 아닐 때는 아무것도 바꾸지 않는다(`focusable(true)`를 달면 기존 버튼의 초점 동작이 달라질 수 있다).
   @ViewBuilder

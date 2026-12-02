@@ -4,7 +4,7 @@ import ThinkTodoCore
 @testable import ThinkTodo
 
 /// 미루기 날짜 고르기의 판정과 이동 규칙(설계 6.4), 달 넘기기 하한(`earliestMonth`), 칸 접근성 이름.
-@Suite struct PostponeDateRulesTests {
+@MainActor @Suite struct PostponeDateRulesTests {
   /// 오늘 = 2026-12-01(화), 원래 날짜 = 2026-12-10(목).
   private let rules = PostponeDateRules(today: day(2026, 12, 1), origin: day(2026, 12, 10))
 
