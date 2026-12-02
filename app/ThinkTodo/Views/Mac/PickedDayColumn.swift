@@ -2,7 +2,7 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 오늘 칸(고른 날): 머리(제목과 `완료 / 전체`), 입력 줄, 목록.
+  /// 오늘 칸(고른 날): 머리(제목, 부제, 날 이동 `‹ 오늘 ›`), 입력 줄, 목록.
   /// 목록은 밀린 일(고른 날이 오늘일 때만), 카테고리별 할 일, 루틴 후보 순이다.
   /// 행을 누르면 `selection`이 그 행으로 옮겨 가고(같은 행을 다시 누르면 닫힘) 오른쪽 상세 칸이 열린다. 목록 선택(`List(selection:)`)은 쓰지 않는다.
   struct PickedDayColumn: View {
@@ -38,17 +38,45 @@
 
     // MARK: 머리
 
+    /// 왼쪽에 제목과 부제, 오른쪽에 `‹ 오늘 ›`. 좁아지면 글이 줄고 단추는 그대로 둔다.
     private var head: some View {
       let counts = filter.counts(in: model.snapshot)
       let date = model.date
-      return MacColumnTitle(
-        title: date == today ? "오늘" : MacText.monthDay(date),
-        subtitle: MacText.subtitle(MacText.fullDay(date), done: counts.done, total: counts.total),
-        titleFont: DesignTokens.Typography.title
-      )
+      return HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
+        MacColumnTitle(
+          title: TodayColumnText.title(date: date, today: today),
+          subtitle: TodayColumnText.subtitle(date: date, today: today, done: counts.done, total: counts.total),
+          titleFont: DesignTokens.Typography.title
+        )
+        Spacer(minLength: 0)
+        dayControl(isToday: date == today)
+          .layoutPriority(1)
+      }
       .padding(.horizontal, DesignTokens.Space.md)
       .padding(.top, DesignTokens.Space.md)
       .padding(.bottom, DesignTokens.Space.sm)
+    }
+
+    /// 하루 앞뒤로 옮기는 `‹` `›`와 오늘로 돌아오는 "오늘"(오늘을 보는 중이면 눌리지 않는다).
+    private func dayControl(isToday: Bool) -> some View {
+      HStack(spacing: DesignTokens.Space.xxs) {
+        IconButton(systemName: "chevron.left", accessibilityLabel: "이전 날") { move(by: -1) }
+        Button("오늘") { pick(today) }
+          .buttonStyle(.app(.secondary, size: .compact))
+          .disabled(isToday)
+          .accessibilityLabel("오늘로")
+        IconButton(systemName: "chevron.right", accessibilityLabel: "다음 날") { move(by: 1) }
+      }
+      .fixedSize()
+    }
+
+    /// 고른 날을 하루씩 옮긴다. 앞 날의 상세는 `MacRoot`가 고른 날이 바뀐 것을 보고 닫는다.
+    private func move(by days: Int) {
+      pick(model.date.adding(days: days))
+    }
+
+    private func pick(_ date: CalendarDate) {
+      Task { await screens.pick(date) }
     }
 
     // MARK: 입력 줄

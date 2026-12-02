@@ -9,24 +9,9 @@
       date.koreanText(.dateTime.month().day().weekday(.wide))
     }
 
-    /// "11월 30일".
-    static func monthDay(_ date: CalendarDate) -> String {
-      date.koreanText(.dateTime.month().day())
-    }
-
-    /// "일요일".
-    static func weekday(_ date: CalendarDate) -> String {
-      date.koreanText(.dateTime.weekday(.wide))
-    }
-
     /// 공백뿐인 메모는 메모 없음으로 본다(`DayViewModel`이 저장할 때와 같은 기준).
     static func hasMemo(_ todo: Todo) -> Bool {
       todo.memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-    }
-
-    /// 머리 아래 줄: "일요일 · 3 / 5". 할 일이 없으면 앞부분만 쓴다.
-    static func subtitle(_ lead: String, done: Int, total: Int) -> String {
-      total > 0 ? "\(lead) · \(done) / \(total)" : lead
     }
   }
 

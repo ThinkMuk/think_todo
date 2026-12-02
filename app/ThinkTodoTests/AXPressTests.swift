@@ -119,6 +119,83 @@
       #expect(!(try #require(board.find(role: button, label: todayLabel)).isSelected))
     }
 
+    // MARK: 오늘 칸 머리
+
+    private func hasText(_ board: AXBoard, _ text: String) -> Bool {
+      board.nodes.contains { $0.value == text || $0.label == text }
+    }
+
+    /// 머리 글은 고른 날을 따른다: 오늘은 날짜 글과 개수, 다른 날은 날짜 제목과 말("내일")이 든 부제.
+    @Test func headTextFollowsThePickedDay() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let today = CategoryFilter.all.counts(in: board.screens.picked.snapshot)
+      #expect(hasText(board, "12월 1일 화요일 · \(today.done) / \(today.total)"))
+
+      await board.screens.pick(date(2))
+      await board.settle()
+      let next = CategoryFilter.all.counts(in: board.screens.picked.snapshot)
+      #expect(hasText(board, "12월 2일 수요일"))
+      #expect(hasText(board, "내일 · \(next.done) / \(next.total)") || hasText(board, "내일 · 할 일 없음"))
+    }
+
+    /// 양성 대조군이자 본 검사: `›`와 `‹`는 하루씩 옮긴다.
+    @Test func dayArrowsMoveOneDay() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let next = try #require(board.find(role: button, label: "다음 날"))
+      #expect(board.press(next))
+      await board.settle()
+      #expect(board.screens.picked.date == date(2))
+
+      let previous = try #require(board.find(role: button, label: "이전 날"))
+      #expect(board.press(previous))
+      await board.settle()
+      #expect(board.screens.picked.date == AXBoard.today)
+      let again = try #require(board.find(role: button, label: "이전 날"))
+      #expect(board.press(again))
+      await board.settle()
+      #expect(board.screens.picked.date == CalendarDate(year: 2026, month: 11, day: 30))
+    }
+
+    /// 다른 날을 보면 "오늘" 단추가 눌리고, 누르면 오늘로 돌아온다.
+    @Test func todayButtonReturnsToToday() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      await board.screens.pick(date(9))
+      await board.settle()
+      let node = try #require(board.find(role: button, label: "오늘로"))
+      #expect(board.press(node))
+      await board.settle()
+      #expect(board.screens.picked.date == AXBoard.today)
+    }
+
+    /// 음성 대조군: 오늘을 보는 중이면 "오늘" 단추는 눌리지 않는다(숨은 ⌘T 단추와 이름이 겹치지도 않는다).
+    @Test func todayButtonRefusesThePressOnToday() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.count(role: button, label: "오늘로") == 1)
+      let node = try #require(board.find(role: button, label: "오늘로"))
+      #expect(!board.press(node))
+      await board.settle()
+      #expect(board.screens.picked.date == AXBoard.today)
+    }
+
+    /// 날을 옮기면 앞 날의 상세는 닫힌다(마우스로 옮길 때와 같다).
+    @Test func movingTheDayClosesTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+
+      let next = try #require(board.find(role: button, label: "다음 날"))
+      #expect(board.press(next))
+      await board.settle()
+      #expect(!board.contains(label: detail))
+    }
+
     // MARK: 행
 
     /// 오늘 칸의 행: 행을 누르면 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).

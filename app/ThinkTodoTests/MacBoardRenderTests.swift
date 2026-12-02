@@ -101,6 +101,18 @@
       #expect(BoardRenderer.fileSize(tall) > 0)
     }
 
+    /// 다른 날(모레)을 고른 머리: 날짜 제목, 말이 든 부제, 켜진 "오늘" 단추. 좁은 창에서도 단추가 가려지지 않는지 본다.
+    @Test func macRootOnAnotherDayIsDrawn() async throws {
+      let screens = try await seededScreens()
+      await screens.pick(CalendarDate(year: 2026, month: 12, day: 3))
+      for (width, height) in [(1000, 700), (1512, 950)] {
+        let url = try BoardRenderer.render(
+          MacRoot(screens: screens).frame(width: CGFloat(width), height: CGFloat(height)),
+          size: CGSize(width: width, height: height), name: "macroot-\(width)-otherday", settle: 1.0)
+        #expect(BoardRenderer.fileSize(url) > 0)
+      }
+    }
+
     @Test func macRootWithTodoSelectedIsDrawn() async throws {
       let screens = try await seededScreens()
       let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
