@@ -151,7 +151,8 @@
   .mm .ans { margin:8px 12px 0; padding-top:8px; border-top:1px solid rgba(255,255,255,.1); color:#D5DAD6; font-size:12px; overflow:hidden; flex:1; }
   .mm .ans code { display:block; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,.28); font:11px/1.4 "SF Mono",Menlo,monospace; color:#C9D2CB; }
 
-  .src { padding:6px 12px 8px; font-size:10px; color:var(--muted); text-align:right; border-top:1px solid #2A2E2B; }
+  .src { padding:6px 12px 8px; font-size:10px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; border-top:1px solid #2A2E2B; }
+  .src .jl { color:var(--brand-bright); font-size:11px; font-weight:600; }
   .setbox { padding:12px; display:flex; flex-direction:column; gap:10px; }
   .setbox .cap { font-size:11px; font-weight:700; color:var(--sec); }
   .setbox .uf { border-bottom:1px solid var(--line); padding:6px 2px; color:var(--muted); font-size:12px; }
@@ -286,7 +287,7 @@ const jobsInner = (n = 9) => {
 };
 const jobsCol = (o = {}) => `<div class="col" style="${o.w ? `width:${o.w}px;flex:none` : ""}">
   <div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span><span class="sp"></span><span class="icon" style="width:20px;height:20px">↻</span></div>
-  <div class="items">${jobsInner(o.n)}</div><div class="src">사람인 제공</div></div>`;
+  <div class="items">${jobsInner(o.n)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`;
 
 const detailCol = w => `<div class="col detail" style="width:${w}px;flex:none">
   <div class="dh"><b>할 일</b><span class="icon" style="width:22px;height:22px">✕</span></div>
@@ -310,7 +311,7 @@ function wide(o = {}) {
 function compact(o = {}) {
   let aside;
   if (o.sel) aside = detailCol(300);
-  else if (o.tab === "jobs") aside = `<div class="col" style="width:300px;flex:none"><div class="tabs"><span>읽을거리</span><span class="on">채용</span></div><div class="items">${jobsInner(9)}</div><div class="src">사람인 제공</div></div>`;
+  else if (o.tab === "jobs") aside = `<div class="col" style="width:300px;flex:none"><div class="tabs"><span>읽을거리</span><span class="on">채용</span></div><div class="items">${jobsInner(9)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`;
   else aside = `<div class="stack" style="width:300px"><div class="tabs" style="margin:0"><span class="on">읽을거리</span><span>채용</span></div>${newsCard("GeekNews", GN, 2)}${newsCard("Hacker News", HN, 2)}${maeil("be")}</div>`;
   return `<div class="win" style="width:1000px;height:640px">${topbar("")}
     <div class="body">${sidebar({sel: 2, fade: true})}<div class="panel">${todayCol({short: true, sel: o.sel})}${aside}</div></div></div>`;
@@ -320,7 +321,7 @@ const piece = (title, html, w) => `<div><h3>${title}</h3><div class="piece" styl
 const loadingCard = `<div class="col" style="height:150px"><div class="chead"><b>Hacker News</b><span class="when">불러오는 중</span></div><div class="sk" style="width:80%"></div><div class="sk" style="width:55%"></div><div class="sk" style="width:70%"></div></div>`;
 const staleCard = `<div class="col"><div class="chead"><b>GeekNews</b><span class="when">어제 23:40</span><span class="sp"></span><span class="open">열기 ↗</span></div><div class="banner">새로 가져오지 못했어요. 저장해 둔 목록이에요.<b>다시 시도</b></div><div class="items">${GN.slice(0, 2).map(i => newsItem(i[0], i[1])).join("")}</div></div>`;
 const failCard = `<div class="col" style="height:150px"><div class="chead"><b>Hacker News</b></div><div class="state">가져오지 못했어요.<span class="btn">다시 시도</span></div></div>`;
-const emptyJobs = `<div class="col" style="height:150px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">최근 3일 사이에 시작한 공고가 없어요.</div></div>`;
+const emptyJobs = `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">최근 3일 사이에 시작한 공고가 없어요.</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`;
 
 const sections = [
   ["intro", `<h1>맥 화면 리뉴얼 스케치</h1>
@@ -367,13 +368,13 @@ const sections = [
       ${piece(`<span class="tag alt">사용자 예시</span>프론트엔드 · 초록`, maeil("gr", {h: 190}), 320)}
     </div>`],
   ["parts-jobs", `<h2>9. 채용공고 칸, 키 상태, 곁 칸 전환</h2>
-    <p class="note">출처는 사람인 Open API. 공고와 회사 이름은 모두 지어낸 예시다. 키 글자는 어디에도 그리지 않는다.</p>
+    <p class="note">출처는 사람인 Open API. 공고와 회사 이름은 모두 지어낸 예시다. 키 글자는 어디에도 그리지 않는다. 맨 아랫줄의 "자소설닷컴 열기"는 브라우저로 첫 화면을 여는 링크일 뿐이고 모든 상태에서 보인다.</p>
     <div class="board">
       ${piece("채용공고 칸 (시작한 날로 묶음 · 오늘 먼저 · 마감까지 남은 날)", jobsCol({n: 6}), 300)}
       ${piece("빈 목록", emptyJobs, 300)}
-      ${piece("키 없음 (요청을 보내지 않는다 · 예시 공고를 보이지 않는다)", `<div class="col" style="height:150px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키를 넣으면 공고가 보여요.<span class="btn">설정 열기</span></div></div>`, 300)}
-      ${piece("키 틀림", `<div class="col" style="height:150px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키가 맞지 않아요.<span class="btn">설정 열기</span></div></div>`, 300)}
-      ${piece("한도 초과 (저장해 둔 목록이 있을 때)", `<div class="col"><div class="chead"><b>채용공고</b><span class="when">오늘 09:10</span></div><div class="banner">오늘 요청 한도를 다 썼어요. 저장해 둔 목록이에요.</div><div class="items">${jobsInner(3)}</div><div class="src">사람인 제공</div></div>`, 300)}
+      ${piece("키 없음 (요청을 보내지 않는다 · 예시 공고를 보이지 않는다)", `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키를 넣으면 공고가 보여요.<span class="btn">설정 열기</span></div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`, 300)}
+      ${piece("키 틀림", `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키가 맞지 않아요.<span class="btn">설정 열기</span></div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`, 300)}
+      ${piece("한도 초과 (저장해 둔 목록이 있을 때)", `<div class="col"><div class="chead"><b>채용공고</b><span class="when">오늘 09:10</span></div><div class="banner">오늘 요청 한도를 다 썼어요. 저장해 둔 목록이에요.</div><div class="items">${jobsInner(3)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`, 300)}
       ${piece("설정 화면의 키 입력 구역 (서버 구역 아래 · 맥에만)", `<div class="col"><div class="setbox"><div class="cap">채용공고</div><div class="uf">사람인 키</div><div class="btns"><span class="res">연결됐어요</span><span class="btn ghost">지우기</span><span class="btn ghost">연결 확인</span><span class="btn">저장</span></div><div class="foot">사람인 Open API에서 직접 발급한 키를 넣어요. 키는 이 맥의 키체인에만 저장돼요. 저장한 키는 다시 보이지 않아요.</div></div></div>`, 420)}
       ${piece("좁은 창의 곁 칸 전환", `<div class="col"><div class="tabs" style="margin:10px 12px"><span class="on">읽을거리</span><span>채용</span></div></div>`, 300)}
     </div>`],
