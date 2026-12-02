@@ -109,8 +109,13 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoTests
-      # 위젯의 순수 계산(남은 개수, 보일 줄, 다음 자정)을 테스트하려고 이 파일 하나만 함께 컴파일한다(WidgetKit을 쓰지 않는 파일이다).
+      # 위젯의 순수 계산(남은 개수, 보일 줄, 다음 자정, 치수, 달 격자, 고른 날, 타임라인)을 테스트하려고 이 파일들만 함께 컴파일한다.
+      # 모두 Foundation과 ThinkTodoCore만 쓰는 파일이다(WidgetKit, SwiftUI, AppIntents를 쓰는 파일은 넣지 않는다).
       - path: ThinkTodoWidget/TodayEntry.swift
+      - path: ThinkTodoWidget/WidgetLayout.swift
+      - path: ThinkTodoWidget/MonthGrid.swift
+      - path: ThinkTodoWidget/SelectedDay.swift
+      - path: ThinkTodoWidget/WidgetTimeline.swift
     dependencies:
       - target: ThinkTodo
     settings:

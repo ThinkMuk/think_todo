@@ -23,7 +23,43 @@ struct TodayEntry: Equatable, Sendable {
 
   /// 이 항목이 맞는 시각. 위젯은 이 시각의 "오늘"을 그린다.
   let date: Date
+  /// 오늘의 할 일(소형·중형·잠금화면이 그린다).
   let content: Content
+  /// 이 시각의 오늘(위젯을 설정한 기기 시간대 기준).
+  let today: CalendarDate
+  /// 사용자가 고른 모양(대형·중형·소형).
+  let style: WidgetStyleKind
+  /// 이 달의 날짜별 진행(대형 달력의 링). 이 항목의 오늘이 속한 달만 담는다.
+  let monthProgress: [CalendarDate: DayProgress]
+  /// 대형 목록이 보이는 날. 고르지 않았거나 고른 지 오래됐으면 오늘이다(`SelectedDay`).
+  let selectedDay: CalendarDate
+  /// `selectedDay`의 할 일.
+  let selectedContent: Content
+
+  /// 대형이 아닌 곳(잠금화면, 미리보기)은 `today`와 `content`만 알면 되므로 나머지는 기본값이다.
+  /// 고른 날을 주지 않으면 오늘을 고른 것으로 본다.
+  init(
+    date: Date, content: Content, today: CalendarDate? = nil, style: WidgetStyleKind = .standard,
+    monthProgress: [CalendarDate: DayProgress] = [:], selectedDay: CalendarDate? = nil,
+    selectedContent: Content? = nil
+  ) {
+    let resolvedToday = today ?? CalendarDate.today(now: date)
+    self.date = date
+    self.content = content
+    self.today = resolvedToday
+    self.style = style
+    self.monthProgress = monthProgress
+    self.selectedDay = selectedDay ?? resolvedToday
+    self.selectedContent = selectedContent ?? content
+  }
+}
+
+/// 위젯의 모양. 사용자가 위젯을 편집해 고른다(`WidgetStyle`이 이 값으로 바뀐다). 기본은 `standard`.
+/// - `standard`: 앱과 같은 불투명 카드 면.
+/// - `translucent`: 배경이 비치는 반투명풍 면.
+enum WidgetStyleKind: Equatable, Sendable {
+  case standard
+  case translucent
 }
 
 extension TodayEntry.Row {
@@ -179,9 +215,14 @@ enum TodayDateText {
   }
 }
 
-/// 잠금화면 위젯이 앱을 여는 주소. 앱의 `AppDeepLink`가 받는 `thinktodo://add`와 같아야 한다(테스트가 맞는지 본다).
+/// 위젯이 앱을 여는 주소. 앱의 `AppDeepLink`가 받는 `thinktodo://add`, `thinktodo://day/<날짜>`와 같아야 한다(테스트가 맞는지 본다).
 enum TodayLink {
   static let add = URL(string: "thinktodo://add")!
+
+  /// 그 날의 목록을 여는 주소(`thinktodo://day/2026-12-04`).
+  static func day(_ date: CalendarDate) -> URL {
+    URL(string: "thinktodo://day/\(date.string)")!
+  }
 }
 
 enum TodayTimeline {
