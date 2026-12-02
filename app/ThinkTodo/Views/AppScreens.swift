@@ -71,10 +71,11 @@ final class AppScreens {
     manage.onLocalChange = onLocalChange
     #if os(macOS)
       // 사람인 키를 저장하거나 지우면 채용 칸이 곧바로 새로 받는다(키가 없으면 요청 없이 "키 없음" 상태가 된다).
+      // 받는 중이던 옛 키의 요청은 `keyChanged`가 버린다.
       settings.saramin.now = clock
       settings.saramin.onKeyChange = { [weak self] in
         guard let self else { return }
-        await self.feeds.jobs.refresh(now: self.clock())
+        await self.feeds.jobs.keyChanged(now: self.clock())
       }
     #endif
   }

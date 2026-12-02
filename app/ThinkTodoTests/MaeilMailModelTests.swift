@@ -298,6 +298,57 @@ import ThinkTodoCore
     }
   }
 
+  @Test func httpErrorTextsAreFailuresNotCached() async {
+    for text in ["429: Too Many Requests", "500: Internal Server Error", "  403: Forbidden\n"] {
+      let folder = FeedTestFolder()
+      defer { folder.remove() }
+      let fetcher = FakeFeedFetcher()
+      await serve(fetcher, .backend)
+      let todays = question(.backend, on: today)
+      await fetcher.reply(MaeilTrack.backend.contentURL(number: todays.number), text: text)
+      let model = makeModel(fetcher, folder)
+
+      await model.refresh(today: today, now: feedNow)
+
+      #expect(model.status == .failed, "본문 \(text.debugDescription)")
+      #expect(model.blocks.isEmpty)
+      #expect(folder.fileNames() == [FeedCache.Name.maeilTOC(.backend)])
+    }
+  }
+
+  @Test func httpErrorTextAsTheTOCKeepsTheCachedOne() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    cacheTOC(folder, .backend, at: feedNow.addingTimeInterval(-7200))
+    let fetcher = FakeFeedFetcher()
+    await fetcher.reply(MaeilTrack.backend.tocURL, text: "429: Too Many Requests")
+    let model = makeModel(fetcher, folder)
+
+    await model.refresh(today: today, now: feedNow)
+
+    #expect(model.toc.refreshFailed)
+    #expect(model.toc.fetchedAt == feedNow.addingTimeInterval(-7200))
+    let cached: (value: [MaeilQuestion], savedAt: Date)? = folder.cache.load(FeedCache.Name.maeilTOC(.backend))
+    #expect(try #require(cached).value == questions(.backend))
+  }
+
+  /// 상태 코드 꼴로 시작해도 길면 오류 글이 아니라 본문이다.
+  @Test func longBodyThatStartsLikeAStatusCodeIsStillABody() async {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let fetcher = FakeFeedFetcher()
+    await serve(fetcher, .backend)
+    let todays = question(.backend, on: today)
+    let text = "200: " + String(repeating: "정상 응답을 설명하는 긴 문장입니다. ", count: 8)
+    await fetcher.reply(MaeilTrack.backend.contentURL(number: todays.number), text: text)
+    let model = makeModel(fetcher, folder)
+
+    await model.refresh(today: today, now: feedNow)
+
+    #expect(model.status == .loaded)
+    #expect(model.blocks.isEmpty == false)
+  }
+
   @Test func newDayShowsAnotherQuestionAndKeepsEarlierBodyFiles() async {
     let folder = FeedTestFolder()
     defer { folder.remove() }
@@ -483,6 +534,27 @@ import ThinkTodoCore
     #expect(model.question == next)
     #expect(model.blocks == blocks(.backend, next.number))
     #expect(await fetcher.requests.isEmpty)
+  }
+
+  /// 목차는 신선하고(30분 안) 그날의 답변만 없다. 날이 바뀌면 질문을 고르고 그 답변을 받는다.
+  @Test func refreshIfStaleOnANewDayFetchesThatDaysBodyEvenIfTOCIsFresh() async {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let first = question(.backend, on: today)
+    let next = question(.backend, on: tomorrow)
+    cacheTOC(folder, .backend, at: feedNow)
+    cacheBody(folder, .backend, number: first.number, at: feedNow)
+    let fetcher = FakeFeedFetcher()
+    await serve(fetcher, .backend)
+    let model = makeModel(fetcher, folder)
+    #expect(model.question == first)
+
+    await model.refreshIfStale(today: tomorrow, now: feedNow.addingTimeInterval(60))
+
+    #expect(model.question == next)
+    #expect(model.blocks == blocks(.backend, next.number))
+    #expect(model.status == .loaded)
+    #expect(await fetcher.requestCount(for: MaeilTrack.backend.contentURL(number: next.number)) == 1)
   }
 
   @Test func refreshIfStaleWhileLoadingDoesNotSendAgain() async {

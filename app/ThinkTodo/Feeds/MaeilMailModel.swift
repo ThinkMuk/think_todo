@@ -131,19 +131,29 @@ final class MaeilMailModel {
     _ track: MaeilTrack, using fetcher: any FeedFetching
   ) async -> [MaeilQuestion]? {
     guard let data = try? await fetcher.data(from: track.tocURL) else { return nil }
-    let questions = MaeilMail.parseTOC(String(decoding: data, as: UTF8.self), track: track)
+    let text = String(decoding: data, as: UTF8.self)
+    guard !isHTTPErrorText(text) else { return nil }
+    let questions = MaeilMail.parseTOC(text, track: track)
     return questions.isEmpty ? nil : questions
   }
 
-  /// 본문 받기와 해석. 못 받았거나 빈 글, 원문 저장소의 "404: Not Found" 글자면 nil.
-  /// 가져오기는 상태 코드를 보지 않아서, 없는 파일이 이 글자로 오는 것을 여기서 거른다.
+  /// 본문 받기와 해석. 못 받았거나 빈 글, 원문 저장소의 오류 글자("404: Not Found", "429: Too Many Requests" 등)면 nil.
+  /// 가져오기는 상태 코드를 보지 않아서, 없는 파일이나 한도에 걸린 요청이 이 글자로 오는 것을 여기서 거른다.
   private nonisolated static func fetchBody(
     _ track: MaeilTrack, question: MaeilQuestion, using fetcher: any FeedFetching
   ) async -> [MaeilBlock]? {
     guard let data = try? await fetcher.data(from: track.contentURL(number: question.number)) else { return nil }
     let text = String(decoding: data, as: UTF8.self)
-    guard text.trimmingCharacters(in: .whitespacesAndNewlines) != "404: Not Found" else { return nil }
+    guard !isHTTPErrorText(text) else { return nil }
     let blocks = MaeilMail.parseBody(text)
     return blocks.isEmpty ? nil : blocks
+  }
+
+  /// 원문 저장소(raw 주소)가 오류를 본문 대신 "<세 자리 코드>: <이유>" 한 줄로 돌려준 글인지.
+  /// 짧은 글(100자 이하)만 본다: 실제 글이 우연히 "200: "으로 시작해도 길면 본문이다.
+  private nonisolated static func isHTTPErrorText(_ text: String) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.count <= 100 else { return false }
+    return trimmed.range(of: #"^\d{3}: "#, options: .regularExpression) != nil
   }
 }

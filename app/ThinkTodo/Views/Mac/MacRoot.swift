@@ -58,6 +58,11 @@
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
         Task { await refreshFeeds() }
       }
+      // 자정을 넘기면(`refreshForToday`가 오늘을 옮기면) 읽을거리·채용도 새 날로 맞춘다: 매일메일 질문이 그날 것으로 바뀌고 채용 묶음 이름이 다시 센다.
+      // 질문은 캐시한 목차에서 요청 없이 다시 고르고, 목차·사람인이 오래됐을 때만 새로 받는다. 타이머는 만들지 않는다.
+      .onChange(of: screens.todayDate) { _, _ in
+        Task { await refreshFeeds() }
+      }
       // 고른 날이 바뀌면 앞 날의 선택을 닫고, 방금 체크해 제자리에 둔 밀린 일 행도 정리한다.
       .onChange(of: screens.picked.date) { _, _ in
         selection = nil

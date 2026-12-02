@@ -8,6 +8,8 @@ import ThinkTodoCore
 @MainActor
 @Suite struct JobsModelTests {
   private let stale = JobsModel.staleInterval
+  /// 틀린 키 쪽 요청을 가르려고 쓰는 지어낸 값.
+  private static let wrongKey = "wrong-key-not-real"
 
   // 시각들(모두 KST 2026-12-02 기준).
   private var todayOpen: Double { feedNow.timeIntervalSince1970 - 3600 }  // 09:00
@@ -130,6 +132,151 @@ import ThinkTodoCore
     await model.refresh(now: feedNow.addingTimeInterval(20))
     #expect(model.status == .loaded)
     #expect(model.groups.map(\.label) == ["오늘 시작", "어제"])
+  }
+
+  @Test func networkFailureAfterBadKeyKeepsTheBadKeyMarkAndHidesTheList() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    try cacheJobs(folder, [todayOpen], at: feedNow.addingTimeInterval(-60))
+    let fetcher = FakeFeedFetcher()
+    await fetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 1))
+    let model = makeModel(fetcher, folder)
+    await model.refresh(now: feedNow)
+    #expect(model.status == .badKey)
+
+    // 받기 오류도, 해석할 수 없는 답도 키가 틀렸다는 표시를 지우지 못한다.
+    await fetcher.fail(SaraminAPI.endpoint, with: URLError(.notConnectedToInternet))
+    await model.refresh(now: feedNow.addingTimeInterval(10))
+    #expect(model.status == .badKey)
+    #expect(model.groups.isEmpty)
+
+    await fetcher.reply(SaraminAPI.endpoint, data: Data("<html>점검 중</html>".utf8))
+    await model.refresh(now: feedNow.addingTimeInterval(20))
+    #expect(model.status == .badKey)
+    #expect(model.groups.isEmpty)
+
+    // 키가 통하면 풀린다.
+    await fetcher.reply(SaraminAPI.endpoint, data: body([todayOpen]))
+    await model.refresh(now: feedNow.addingTimeInterval(30))
+    #expect(model.status == .loaded)
+  }
+
+  @Test func freshCacheWithoutKeyStaysHiddenAndSendsNothing() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    try cacheJobs(folder, [todayOpen], at: feedNow)
+    let fetcher = FakeFeedFetcher()
+    let model = makeModel(fetcher, folder, key: nil)
+
+    // 캐시가 신선해서 받을 일은 없지만, 키가 없으면 지난 목록을 보이지 않는다.
+    await model.refreshIfStale(now: feedNow.addingTimeInterval(60))
+
+    #expect(model.status == .noKey)
+    #expect(model.groups.isEmpty)
+    #expect(await fetcher.requests.isEmpty)
+  }
+
+  @Test func freshCacheWithKeyIsStillShownWithoutRequest() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    try cacheJobs(folder, [todayOpen], at: feedNow)
+    let fetcher = FakeFeedFetcher()
+    let model = makeModel(fetcher, folder)
+
+    await model.refreshIfStale(now: feedNow.addingTimeInterval(60))
+
+    #expect(model.status == .loaded)
+    #expect(model.groups.map(\.label) == ["오늘 시작"])
+    #expect(await fetcher.requests.isEmpty)
+  }
+
+  // MARK: 키가 바뀜
+
+  @Test func keyClearedWhileLoadingEndsAsNoKeyAndTheLateAnswerIsDropped() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let fetcher = FakeFeedFetcher()
+    await fetcher.reply(SaraminAPI.endpoint, data: body([todayOpen]))
+    await fetcher.hold(SaraminAPI.endpoint)
+    let keyStore = InMemoryAPIKeyStore("test-key")
+    let model = JobsModel(fetcher: fetcher, keyStore: keyStore, cache: folder.cache, now: feedNow)
+
+    let late = Task { await model.refresh(now: feedNow) }
+    #expect(await fetcher.waitForRequests(1))
+    await keyStore.save(nil)
+    await model.keyChanged(now: feedNow.addingTimeInterval(1))
+    #expect(model.status == .noKey)
+    #expect(model.state.isLoading == false)
+
+    // 지운 키로 보낸 요청의 답이 뒤늦게 와도 목록은 숨긴 채이고 캐시에 저장하지 않는다.
+    await fetcher.release(SaraminAPI.endpoint)
+    await late.value
+
+    #expect(model.status == .noKey)
+    #expect(model.groups.isEmpty)
+    #expect(model.state.isLoading == false)
+    #expect(model.state.value == nil)
+    #expect(folder.fileNames().isEmpty)
+    #expect(await fetcher.requests.count == 1)
+  }
+
+  @Test func rightKeySavedWhileTheWrongKeyIsPendingEndsLoadedNotBadKey() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let fetcher = KeyedSaraminFetcher()
+    await fetcher.reply(key: Self.wrongKey, data: FeedFixtures.saraminError(code: 1))
+    await fetcher.reply(key: "test-key", data: body([todayOpen, yesterdayOpen]))
+    await fetcher.hold(key: Self.wrongKey)
+    let keyStore = InMemoryAPIKeyStore(Self.wrongKey)
+    let model = JobsModel(fetcher: fetcher, keyStore: keyStore, cache: folder.cache, now: feedNow)
+
+    let late = Task { await model.refresh(now: feedNow) }
+    #expect(await fetcher.waitForRequests(1))
+    await keyStore.save("test-key")
+    await model.keyChanged(now: feedNow.addingTimeInterval(1))
+    #expect(model.status == .loaded)
+    #expect(model.groups.map(\.label) == ["오늘 시작", "어제"])
+
+    // 틀린 키의 답(code 1)이 뒤늦게 와도 지금 상태를 바꾸지 못한다.
+    await fetcher.release(key: Self.wrongKey)
+    await late.value
+
+    #expect(model.status == .loaded)
+    #expect(model.groups.map(\.label) == ["오늘 시작", "어제"])
+    #expect(model.state.isLoading == false)
+    #expect(model.state.refreshFailed == false)
+    #expect(await fetcher.requestedKeys == [Self.wrongKey, "test-key"])
+    let cached: (value: [JobPosting], savedAt: Date)? = folder.cache.load(FeedCache.Name.saramin)
+    #expect(try #require(cached).savedAt == feedNow.addingTimeInterval(1))
+  }
+
+  @Test func lateAnswerOfTheOldKeyDoesNotEndTheNewRequestsLoading() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let fetcher = KeyedSaraminFetcher()
+    await fetcher.reply(key: Self.wrongKey, data: FeedFixtures.saraminError(code: 1))
+    await fetcher.reply(key: "test-key", data: body([todayOpen]))
+    await fetcher.hold(key: Self.wrongKey)
+    await fetcher.hold(key: "test-key")
+    let keyStore = InMemoryAPIKeyStore(Self.wrongKey)
+    let model = JobsModel(fetcher: fetcher, keyStore: keyStore, cache: folder.cache, now: feedNow)
+
+    let old = Task { await model.refresh(now: feedNow) }
+    #expect(await fetcher.waitForRequests(1))
+    await keyStore.save("test-key")
+    let new = Task { await model.keyChanged(now: feedNow.addingTimeInterval(1)) }
+    #expect(await fetcher.waitForRequests(2))
+
+    // 옛 요청이 먼저 끝나도 새 요청은 아직 받는 중이다.
+    await fetcher.release(key: Self.wrongKey)
+    await old.value
+    #expect(model.state.isLoading)
+    #expect(model.status == .loading)
+
+    await fetcher.release(key: "test-key")
+    await new.value
+    #expect(model.state.isLoading == false)
+    #expect(model.status == .loaded)
   }
 
   // MARK: 받기
@@ -474,5 +621,45 @@ import ThinkTodoCore
     #expect(!folder.allText().contains("test-key"))
     #expect(!folder.allText().contains("access-key"))
     for name in folder.fileNames() { #expect(!name.contains("test-key")) }
+  }
+}
+
+/// 사람인 요청을 접근 키별로 답하는 가짜. `hold`한 키의 요청은 `release`할 때까지 답을 미룬다.
+/// 키가 바뀐 사이에 옛 키의 요청과 새 키의 요청이 서로 다른 답을 받는 순서를 보려고 쓴다(`FakeFeedFetcher`는 질의를 떼고 주소로만 가른다).
+private actor KeyedSaraminFetcher: FeedFetching {
+  private var replies: [String: Data] = [:]
+  private var held: Set<String> = []
+  private var waiting: [String: [CheckedContinuation<Void, Never>]] = [:]
+  private(set) var requestedKeys: [String] = []
+
+  func reply(key: String, data: Data) { replies[key] = data }
+
+  func hold(key: String) { held.insert(key) }
+
+  func release(key: String) {
+    held.remove(key)
+    for continuation in waiting.removeValue(forKey: key) ?? [] { continuation.resume() }
+  }
+
+  /// 요청이 `count`건 이상 들어올 때까지 기다린다. 5초 안에 안 오면 false.
+  func waitForRequests(_ count: Int) async -> Bool {
+    for _ in 0..<1000 {
+      if requestedKeys.count >= count { return true }
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    return requestedKeys.count >= count
+  }
+
+  func data(for request: URLRequest) async throws -> Data {
+    let key =
+      request.url
+      .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+      .queryItems?.first { $0.name == "access-key" }?.value ?? ""
+    requestedKeys.append(key)
+    if held.contains(key) {
+      await withCheckedContinuation { waiting[key, default: []].append($0) }
+    }
+    guard let data = replies[key] else { throw URLError(.fileDoesNotExist) }
+    return data
   }
 }

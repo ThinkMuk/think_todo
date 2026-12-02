@@ -37,6 +37,8 @@ final class JobsModel {
   private var asOf: Date
   /// 한도에 걸린 KST 날짜. 이 날에는 자동으로 부르지 않는다. 성공하면 지운다(앱을 끄면 사라진다).
   @ObservationIgnored private var quotaDay: CalendarDate?
+  /// 키가 바뀔 때마다 올린다. 받는 동안 키가 바뀌었으면 그 받기의 결과는 옛 키의 것이라 버린다.
+  @ObservationIgnored private var generation = 0
 
   private let fetcher: any FeedFetching
   private let keyStore: any APIKeyStore
@@ -84,8 +86,12 @@ final class JobsModel {
     guard !state.isLoading else { return }
     state.isLoading = true
     asOf = now
+    let gen = generation
 
-    guard let key = AppEnvironment.normalizedKey(await keyStore.load()) else {
+    let stored = await keyStore.load()
+    // 키를 읽는 사이에 키가 바뀌었으면 `keyChanged`가 새로 받는다. 이 받기는 상태를 건드리지 않는다(`isLoading`도 그쪽 것이다).
+    guard gen == generation else { return }
+    guard let key = AppEnvironment.normalizedKey(stored) else {
       state.isLoading = false
       notice = .noKey
       return
@@ -98,6 +104,8 @@ final class JobsModel {
     } catch {
       data = nil
     }
+    // 받는 사이에 키가 바뀌었으면 옛 키의 답이다: 목록·알림·캐시·`isLoading` 어느 것도 건드리지 않는다.
+    guard gen == generation else { return }
     state.isLoading = false
     // 취소된 받기는 실패로 치지 않는다(화면이 사라지며 끊긴 것).
     guard !Task.isCancelled else { return }
@@ -126,12 +134,28 @@ final class JobsModel {
     }
   }
 
+  /// 키를 저장하거나 지웠다. 받는 중이던 것은 옛 키의 요청이라 버리고(그 답은 상태에 닿지 않는다) 새로 받는다.
+  func keyChanged(now: Date) async {
+    generation += 1
+    state.isLoading = false
+    await refresh(now: now)
+  }
+
   /// 6시간을 넘었거나 받은 적이 없을 때만 받는다.
+  /// 키가 없으면 캐시가 신선해도 요청 없이 "키 없음"이다(저장해 둔 목록을 키 없이 보이지 않는다).
   /// 한도에 걸린 KST 날짜에는 부르지 않고, 날짜가 바뀌었으면 6시간이 안 지났어도 다시 부른다.
   /// 받지 않는 경우에도 묶음은 지금 날짜로 다시 센다(자정을 넘기면 "오늘 시작"이 "어제"가 된다).
   func refreshIfStale(now: Date) async {
     guard !state.isLoading else { return }
     asOf = now
+    let gen = generation
+    let stored = await keyStore.load()
+    // 키를 읽는 사이에 키가 바뀌었으면 `keyChanged`가 맡는다.
+    guard gen == generation else { return }
+    guard AppEnvironment.normalizedKey(stored) != nil else {
+      notice = .noKey
+      return
+    }
     if let quotaDay {
       guard quotaDay != Self.kstDay(now) else { return }
       await refresh(now: now)
@@ -142,9 +166,10 @@ final class JobsModel {
   }
 
   /// 키를 받았는데 받기나 해석이 실패했다. 지난 목록과 받은 시각은 그대로 둔다.
+  /// 키가 틀렸다는 표시(`badKey`)는 네트워크 오류로 지우지 않는다: 키가 맞다고 확인된 것이 아니라서 캐시 목록을 다시 보이면 안 된다.
   private func fail() {
     state.refreshFailed = true
-    notice = nil
+    if notice != .badKey { notice = nil }
   }
 
   /// 코어의 `KST`는 모듈 밖에서 못 쓴다. 같은 UTC+9로 날짜를 센다.

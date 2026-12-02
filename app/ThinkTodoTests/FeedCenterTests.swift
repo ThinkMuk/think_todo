@@ -98,6 +98,43 @@ import ThinkTodoCore
     #expect(await fetcher.requestCount(for: MaeilTrack.backend.tocURL) == 2)
   }
 
+  /// 화면이 날이 바뀌면(`MacRoot`) 부르는 길. 30분도 6시간도 안 지났는데 날만 바뀐 때다.
+  /// 요청 없이 질문이 그날 것으로 바뀌고, 채용 묶음 이름이 새 날짜로 다시 센다.
+  @Test func refreshIfStaleOnANewDayMovesTheQuestionAndRegroupsJobsWithoutRequests() async throws {
+    let folder = FeedTestFolder()
+    defer { folder.remove() }
+    let saved = Date(timeIntervalSince1970: feedKSTMidnight + 23 * 3600 + 50 * 60)  // 23:50 KST
+    let opened = feedKSTMidnight + 22 * 3600
+    folder.cache.save(
+      try SaraminAPI.parse(FeedFixtures.saraminBody([FeedFixtures.saraminJob(1, opens: opened)])),
+      as: FeedCache.Name.saramin, at: saved)
+    let questions = MaeilMail.parseTOC(FeedFixtures.maeilTOC(.backend, count: 5), track: .backend)
+    folder.cache.save(questions, as: FeedCache.Name.maeilTOC(.backend), at: saved)
+    let nextDay = today.adding(days: 1)
+    let first = FeedFixtures.question(.backend, count: 5, on: today)
+    let next = FeedFixtures.question(.backend, count: 5, on: nextDay)
+    #expect(first != next)
+    for question in [first, next] {
+      folder.cache.save(
+        MaeilMail.parseBody(FeedFixtures.maeilBody("예시 답변 \(question.number)")),
+        as: FeedCache.Name.maeilBody(.backend, number: question.number), at: saved)
+    }
+    let fetcher = FakeFeedFetcher()
+    let center = FeedCenter(dependencies: dependencies(fetcher, folder), today: today, now: saved)
+    #expect(center.maeil.question == first)
+    #expect(center.jobs.groups.map(\.label) == ["오늘 시작"])
+
+    await center.refreshIfStale(now: saved.addingTimeInterval(15 * 60), today: nextDay)  // 00:05 KST
+
+    #expect(center.maeil.question == next)
+    #expect(center.maeil.blocks == MaeilMail.parseBody(FeedFixtures.maeilBody("예시 답변 \(next.number)")))
+    #expect(center.maeil.status == .loaded)
+    #expect(center.jobs.status == .loaded)
+    #expect(center.jobs.groups.map(\.label) == ["어제"])
+    #expect(await fetcher.requestCount(for: MaeilTrack.backend.tocURL) == 0)
+    #expect(await fetcher.requestCount(for: SaraminAPI.endpoint) == 0)
+  }
+
   @Test func oneFailingSourceDoesNotStopTheOthers() async {
     let folder = FeedTestFolder()
     defer { folder.remove() }
@@ -155,6 +192,35 @@ import ThinkTodoCore
       #expect(screens.feeds.maeil.question == nil)
       // 아직 아무도 새로 받기를 부르지 않는다.
       #expect(await fetcher.requests.isEmpty)
+    }
+
+    /// 설정에서 키를 지우면(`SaraminKeyModel` → `onKeyChange`) 받는 중이던 채용 칸이 요청을 버리고 "키 없음"이 된다.
+    @Test func clearingTheSaraminKeyWhileJobsAreLoadingSettlesOnNoKey() async throws {
+      let folder = FeedTestFolder()
+      defer { folder.remove() }
+      let fetcher = FakeFeedFetcher()
+      await fetcher.reply(
+        SaraminAPI.endpoint,
+        data: FeedFixtures.saraminBody([FeedFixtures.saraminJob(1, opens: feedNow.timeIntervalSince1970 - 3600)]))
+      await fetcher.hold(SaraminAPI.endpoint)
+      let keyStore = InMemoryAPIKeyStore("test-key")
+      let feeds = FeedDependencies(
+        fetcher: fetcher, saraminKeyStore: keyStore, cacheDirectory: folder.url, defaults: throwawayDefaults())
+      let environment = try AppEnvironment(mode: .test, feeds: feeds)
+      let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
+      let screens = AppScreens(environment: environment, scheduler: scheduler, now: { today }, clock: { feedNow })
+
+      let late = Task { await screens.feeds.jobs.refresh(now: feedNow) }
+      #expect(await fetcher.waitForRequests(1))
+      await screens.settings.saramin.clear()
+      #expect(screens.feeds.jobs.status == .noKey)
+
+      await fetcher.release(SaraminAPI.endpoint)
+      await late.value
+
+      #expect(screens.feeds.jobs.status == .noKey)
+      #expect(screens.feeds.jobs.groups.isEmpty)
+      #expect(folder.fileNames().isEmpty)
     }
   #endif
 }
