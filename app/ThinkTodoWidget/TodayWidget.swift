@@ -47,7 +47,7 @@ enum WidgetStore {
   /// 저장소와 그 위의 서비스. 인텐트가 서비스를 부르기 전에 현재 상태를 읽을 때 같은 저장소를 쓰려고 둘 다 돌려준다.
   static func open() throws -> (store: SwiftDataStore, service: TodoService) {
     guard let container = SharedStoreLocation.groupContainerURL else {
-      logger.error("앱 그룹 컨테이너를 얻을 수 없다: \(SharedStoreLocation.appGroupID, privacy: .public)")
+      logger.error("앱 그룹 컨테이너를 얻을 수 없다: \(SharedStoreLocation.appGroupID ?? "(그룹 ID 없음)", privacy: .public)")
       throw OpenError.noAppGroupContainer
     }
     let store = try SwiftDataStore(url: container.appending(path: SharedStoreLocation.fileName))
