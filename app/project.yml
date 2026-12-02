@@ -7,15 +7,21 @@ options:
     iOS: "17.0"
     macOS: "14.0"
 
-# 개발 팀 없이 빌드·실행한다(iOS 시뮬레이터, macOS "Sign to Run Locally"). 실기기 서명은 묶음 3 직전에 다룬다.
+# 서명 값은 변수다. 기본은 개발 팀 없이 빌드·실행한다(iOS 시뮬레이터, macOS "Sign to Run Locally").
+# 기본값은 Config/Signing.xcconfig에 있고, 내 팀은 gitignore된 Config/Local.xcconfig에 적는다(거기 예시가 있다).
+# Xcode 화면에서 고른 팀은 `xcodegen generate` 때 지워지므로 이 방식으로 둔다.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: "-"
-    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: $(THINKTODO_SIGN_STYLE)
+    CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
+    DEVELOPMENT_TEAM: $(THINKTODO_TEAM)
 
 packages:
   ThinkTodoCore:
@@ -54,7 +60,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo
         PRODUCT_NAME: ThinkTodo
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
@@ -89,7 +95,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo.widget
         PRODUCT_NAME: ThinkTodoWidget
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
         CODE_SIGN_ENTITLEMENTS: ThinkTodoWidget/ThinkTodoWidget.entitlements
@@ -107,7 +113,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo.tests
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         # 멀티플랫폼 앱의 실행 파일 위치: iOS는 ThinkTodo.app/ThinkTodo, macOS는 ThinkTodo.app/Contents/MacOS/ThinkTodo.
         "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/ThinkTodo.app/Contents/MacOS/ThinkTodo"
         GENERATE_INFOPLIST_FILE: YES

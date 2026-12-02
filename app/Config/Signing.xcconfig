@@ -1,0 +1,16 @@
+// 서명 구성의 기본값: 개발 팀 없이 ad-hoc 서명(iOS 시뮬레이터, macOS "Sign to Run Locally").
+// project.yml이 이 변수들을 읽는다. 팀 ID는 저장소에 두지 않는다.
+//
+// 내 팀으로 서명하려면 같은 폴더에 `Local.xcconfig`를 만들어 아래처럼 적는다(gitignore 대상이고, `xcodegen generate`를 다시 해도 남는다).
+//
+//   THINKTODO_TEAM = XXXXXXXXXX
+//   THINKTODO_SIGN_STYLE = Automatic
+//   THINKTODO_SIGN_IDENTITY = Apple Development
+//
+// 맥의 앱 그룹은 `$(THINKTODO_TEAM).com.thinkmuk.thinktodo`로 풀리므로 팀이 비어 있으면 그룹을 쓰지 않는다.
+
+THINKTODO_TEAM =
+THINKTODO_SIGN_STYLE = Manual
+THINKTODO_SIGN_IDENTITY = -
+
+#include? "Local.xcconfig"
