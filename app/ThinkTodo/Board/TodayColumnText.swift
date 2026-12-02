@@ -8,6 +8,12 @@ enum TodayColumnText {
     date == today ? "오늘" : fullDay(date)
   }
 
+  /// 날짜 제목 옆 단추의 글. 오늘을 보는 중이면 "오늘"(눌리지 않는다), 다른 날이면 "오늘로".
+  /// 다른 날의 제목 옆에 "오늘"만 있으면 그 날짜가 오늘이라는 표시로 읽힌다.
+  static func returnButtonTitle(date: CalendarDate, today: CalendarDate) -> String {
+    date == today ? "오늘" : "오늘로"
+  }
+
   /// 앞부분과 개수를 " · "로 잇는다: 오늘은 "12월 2일 수요일 · 2 / 9", 어제·그제·내일·모레는 "모레 · 1 / 4", 그 밖의 날은 "1 / 4".
   /// 할 일이 없으면 개수 자리에 "할 일 없음"을 쓴다(말이 없는 먼 날도 부제가 비지 않는다).
   static func subtitle(date: CalendarDate, today: CalendarDate, done: Int, total: Int) -> String {

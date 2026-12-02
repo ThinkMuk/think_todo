@@ -29,6 +29,13 @@ private final class DayClock {
     return (screens, environment, clock)
   }
 
+  /// 새로 켜면 고른 날은 오늘이다(저장해 둔 날을 되살리지 않는다).
+  @Test func startsWithTodayPicked() throws {
+    let (screens, _, _) = try makeScreens()
+    #expect(screens.todayDate == dec3)
+    #expect(screens.picked.date == dec3)
+  }
+
   @Test func writeOnTodayReachesPickedAndMonth() async throws {
     let (screens, _, _) = try makeScreens()
     await screens.reloadAll()

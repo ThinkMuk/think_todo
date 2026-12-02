@@ -30,6 +30,14 @@ import ThinkTodoCore
     #expect(TodayColumnText.title(date: date(month, day, year: year), today: today) == expected)
   }
 
+  // MARK: 오늘로 돌아가는 단추
+
+  /// 단추는 날짜 제목 바로 옆에 있다. 다른 날을 보는 중에 "오늘"이라고만 쓰면 그 날짜가 오늘이라는 말로 읽힌다.
+  @Test(arguments: [(12, 2, "오늘"), (12, 3, "오늘로"), (12, 1, "오늘로"), (12, 9, "오늘로")])
+  func returnButtonNamesTheMoveWhenAnotherDayIsShown(month: Int, day: Int, expected: String) {
+    #expect(TodayColumnText.returnButtonTitle(date: date(month, day), today: today) == expected)
+  }
+
   // MARK: 부제
 
   /// 오늘은 날짜 글을, 가까운 날은 말을, 먼 날은 개수만 쓴다.
