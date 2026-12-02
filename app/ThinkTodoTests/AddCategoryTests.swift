@@ -26,6 +26,26 @@ import ThinkTodoCore
     #expect(AddCategory.options(from: []) == [AddCategory.Option(id: nil, name: "미분류", colorHex: nil)])
   }
 
+  /// 맥 칩 메뉴: 항목은 `options`와 같은 순서이고, 고른 항목 하나에만 체크가 붙는다.
+  @Test func menuItemsFollowOptionsAndCheckOnlyTheChosenOne() {
+    let study = category("공부", sortOrder: 0)
+    let workout = category("운동", sortOrder: 1)
+    let categories = [study, workout]
+    let items = AddCategory.menuItems(from: categories, selection: workout.id)
+
+    #expect(items.map(\.option) == AddCategory.options(from: categories))
+    #expect(items.map(\.isChecked) == [false, false, true])
+    #expect(AddCategory.menuItems(from: categories, selection: study.id).map(\.isChecked) == [false, true, false])
+  }
+
+  /// 아무것도 고르지 않았거나 지워진 카테고리를 고른 채면 미분류에 체크가 붙는다(칩이 "미분류"로 보이는 것과 같다).
+  @Test func menuItemsCheckUncategorizedWhenNothingOrAnUnknownCategoryIsChosen() {
+    let study = category("공부")
+    #expect(AddCategory.menuItems(from: [study], selection: nil).map(\.isChecked) == [true, false])
+    #expect(AddCategory.menuItems(from: [study], selection: UUID()).map(\.isChecked) == [true, false])
+    #expect(AddCategory.menuItems(from: [], selection: UUID()).map(\.isChecked) == [true])
+  }
+
   @Test func resolvedKeepsKnownCategoryAndFallsBackToUncategorized() {
     let study = category("공부")
     #expect(AddCategory.resolved(nil, in: [study]) == nil)

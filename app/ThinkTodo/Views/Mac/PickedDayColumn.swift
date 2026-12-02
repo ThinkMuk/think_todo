@@ -85,13 +85,25 @@
       QuickAddField(text: $text, focus: $isFocused, onSubmit: submit) {
         CategoryChip(categories: model.categories, selection: chipBinding)
       }
-      .padding(.horizontal, DesignTokens.Space.md)
-      .padding(.bottom, DesignTokens.Space.xs)
+      .padding(Self.inputInsets)
+    }
+
+    /// 입력 줄 바깥 여백: 가로 16, 위 4, 아래 12.
+    static var inputInsets: EdgeInsets {
+      EdgeInsets(
+        top: DesignTokens.Space.xxs, leading: DesignTokens.Space.md, bottom: DesignTokens.Space.sm,
+        trailing: DesignTokens.Space.md)
     }
 
     /// 칩에서 고른 것만 "직접 고른 값"으로 센다. 거르기가 바꾼 값은 `onChange`가 따로 넣는다.
+    /// 고르고 나면 포커스가 글 입력 칸으로 돌아온다(같은 항목을 다시 골라도 단추 동작은 불린다).
     private var chipBinding: Binding<UUID?> {
-      Binding(get: { chip.selection }, set: { chip.userPicked($0) })
+      Binding(
+        get: { chip.selection },
+        set: {
+          chip.userPicked($0)
+          isFocused = true
+        })
     }
 
     private func submit() {

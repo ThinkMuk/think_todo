@@ -19,6 +19,20 @@ enum AddCategory {
       + categories.map { Option(id: $0.id, name: $0.name, colorHex: $0.color) }
   }
 
+  /// 맥 칩 메뉴의 한 줄: 항목과 체크 표시(고른 항목 하나에만 붙는다).
+  struct MenuItem: Identifiable, Equatable {
+    let option: Option
+    let isChecked: Bool
+
+    var id: UUID? { option.id }
+  }
+
+  /// 맥 칩 메뉴의 줄들. 순서는 `options(from:)`와 같고, 고른 값이 목록에 없으면(지워진 카테고리) 미분류에 체크한다.
+  static func menuItems(from categories: [TodoCategory], selection: UUID?) -> [MenuItem] {
+    let chosen = resolved(selection, in: categories)
+    return options(from: categories).map { MenuItem(option: $0, isChecked: $0.id == chosen) }
+  }
+
   /// 고른 id를 실제로 쓸 값으로 바꾼다. 목록에 없으면(다른 곳에서 지워진 카테고리) 미분류(nil)다.
   /// 없는 카테고리 id로 할 일을 만들지 않도록 추가 직전에 이 값을 쓴다.
   static func resolved(_ id: UUID?, in categories: [TodoCategory]) -> UUID? {
