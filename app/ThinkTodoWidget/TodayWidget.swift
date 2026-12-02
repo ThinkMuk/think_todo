@@ -33,6 +33,9 @@ struct TodayWidget: Widget {
 ///
 /// 앱 그룹 컨테이너를 못 얻으면 `SharedStoreLocation.url`처럼 대체 경로로 빠지지 않고 던진다.
 /// 대체 경로는 앱의 Application Support인데 위젯은 그 폴더를 볼 수 없어서, 빈 저장소를 열어 "오늘 할 일이 없어요"로 보이게 되기 때문이다.
+///
+/// 맥은 그룹에 저장소 파일이 없을 때도 던진다(같은 오류). 위젯이 빈 저장소를 먼저 만들면 앱이 옛 위치에서 옮겨 오는 이전
+/// (`LegacyStoreMigration`)이 "그룹에 저장소가 있다"며 건너뛰기 때문이다. 저장소는 앱이 만든다.
 enum WidgetStore {
   enum OpenError: Error {
     case noAppGroupContainer
@@ -50,7 +53,14 @@ enum WidgetStore {
       logger.error("앱 그룹 컨테이너를 얻을 수 없다: \(SharedStoreLocation.appGroupID ?? "(그룹 ID 없음)", privacy: .public)")
       throw OpenError.noAppGroupContainer
     }
-    let store = try SwiftDataStore(url: container.appending(path: SharedStoreLocation.fileName))
+    let storeURL = container.appending(path: SharedStoreLocation.fileName)
+    #if os(macOS)
+      guard FileManager.default.fileExists(atPath: storeURL.path) else {
+        logger.error("그룹에 저장소 파일이 아직 없다(앱을 먼저 열어야 한다): \(storeURL.lastPathComponent, privacy: .public)")
+        throw OpenError.noAppGroupContainer
+      }
+    #endif
+    let store = try SwiftDataStore(url: storeURL)
     return (store, TodoService(store: store))
   }
 }
