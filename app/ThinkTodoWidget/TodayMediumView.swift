@@ -63,13 +63,21 @@ struct TodayMediumView: View {
   // MARK: 오른쪽
 
   /// "오늘 · 12.2 수"(다 끝냈으면 날짜 대신 "모두 완료")와 추가 단추. 할 일이 없을 때는 단추가 아래의 "할 일 적기"로 옮겨 가 머리에서 뺀다.
+  /// 머리 글을 누르면 앱이 오늘로 열린다(`thinktodo://day/<날짜>`, 대형의 목록 머리와 같다). 추가 단추는 링크 안이 아니라 옆에 둔다.
+  /// 단추의 누름 영역이 바깥으로 `hitExtra`만큼 넓으니, 링크는 그만큼 비켜서 끝나 두 누름 영역이 겹치지 않는다.
   private var header: some View {
     HStack(spacing: 0) {
-      Text(headerText)
-        .font(WidgetFont.text(13, .medium))
-        .foregroundStyle(theme.textPrimary)
-        .lineLimit(1)
-      Spacer(minLength: 0)
+      Link(destination: TodayLink.day(entry.today)) {
+        HStack(spacing: 0) {
+          Text(headerText)
+            .font(WidgetFont.text(13, .medium))
+            .foregroundStyle(theme.textPrimary)
+            .lineLimit(1)
+          Spacer(minLength: 0)
+        }
+        .frame(height: Metrics.headerHeight)
+      }
+      .padding(.trailing, isEmptyDay ? 0 : WidgetAddButton.hitExtra)
       if !isEmptyDay {
         WidgetAddButton(theme: theme)
       }

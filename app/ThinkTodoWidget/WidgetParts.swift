@@ -128,7 +128,7 @@ struct WidgetDial: View {
 /// 보이는 원은 22이고 누름 영역은 44까지 넓힌다(바깥으로 11씩). 넓힌 만큼 자리를 차지하지는 않는다.
 struct WidgetAddButton: View {
   static let size: CGFloat = 22
-  private static let hitExtra: CGFloat = 11
+  static let hitExtra: CGFloat = 11
 
   let theme: WidgetTheme
 
