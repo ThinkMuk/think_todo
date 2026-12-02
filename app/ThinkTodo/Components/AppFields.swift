@@ -330,6 +330,8 @@ struct MemoField: View {
         // 키 처리기 안에서 바로 확정하면(`unmarkText`든 `insertText`든) 조합 글자가 지워지는 것을 시험으로 봤다. 키 처리가 끝난 뒤로 미루면 남는다.
         // 칸에서 글을 확정한 뒤(`unmarkText`) 입력기의 조합 상태를 비운다(`discardMarkedText`).
         DispatchQueue.main.async {
+          // 그 사이 포커스가 다른 곳으로 갔으면(클릭 등) 아무것도 하지 않는다.
+          guard window.firstResponder === editor else { return }
           editor.unmarkText()
           editor.inputContext?.discardMarkedText()
           move()
@@ -383,6 +385,7 @@ struct MemoField: View {
 
     func makeNSView(context: Context) -> NSView {
       let view = NSView()
+      view.setAccessibilityElement(false)
       anchor.view = view
       return view
     }
