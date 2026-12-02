@@ -83,26 +83,32 @@
     }
   }
 
-  /// 시트가 하나만 뜨게 하는 순수 규칙. 빠른 메모와 관리 모달은 한꺼번에 뜨지 않는다.
+  /// 시트가 하나만 뜨게 하는 순수 규칙. 빠른 메모, 할 일 상세, 관리 모달은 한꺼번에 뜨지 않는다.
+  /// 하나가 떠 있으면 나머지를 여는 길(위 막대 아이콘, "새 할 일", 행 누르기)이 막힌다.
   enum MacSheetGate {
     /// 시트가 떠 있는지. 보드 키(`boardKeys`의 `sheetShown`)와 ⌘T가 이 값으로 꺼진다.
-    static func sheetShown(quickMemo: Bool, modal: MacModal?) -> Bool {
-      quickMemo || modal != nil
+    static func sheetShown(quickMemo: Bool, detail: Bool, modal: MacModal?) -> Bool {
+      quickMemo || detail || modal != nil
     }
 
     /// 시트가 없을 때만 보드 단축키(⌘T "오늘로")를 듣는다.
-    static func allowsBoardShortcuts(quickMemo: Bool, modal: MacModal?) -> Bool {
-      !sheetShown(quickMemo: quickMemo, modal: modal)
+    static func allowsBoardShortcuts(quickMemo: Bool, detail: Bool, modal: MacModal?) -> Bool {
+      !sheetShown(quickMemo: quickMemo, detail: detail, modal: modal)
     }
 
-    /// 관리 모달이 떠 있으면 빠른 메모를 올리지 않는다.
-    static func canOpenQuickMemo(modal: MacModal?) -> Bool {
-      modal == nil
+    /// 할 일 상세나 관리 모달이 떠 있으면 빠른 메모를 올리지 않는다.
+    static func canOpenQuickMemo(detail: Bool, modal: MacModal?) -> Bool {
+      !detail && modal == nil
     }
 
-    /// 빠른 메모나 다른 관리 모달이 떠 있으면 관리 모달을 올리지 않는다(시트 위의 시트는 없다).
-    static func canOpenModal(quickMemo: Bool, current: MacModal?) -> Bool {
-      !quickMemo && current == nil
+    /// 다른 시트(빠른 메모, 관리 모달)나 상세가 이미 떠 있으면 할 일 상세를 올리지 않는다(시트 위의 시트는 없다).
+    static func canOpenDetail(quickMemo: Bool, detail: Bool, modal: MacModal?) -> Bool {
+      !sheetShown(quickMemo: quickMemo, detail: detail, modal: modal)
+    }
+
+    /// 빠른 메모, 할 일 상세, 다른 관리 모달이 떠 있으면 관리 모달을 올리지 않는다(시트 위의 시트는 없다).
+    static func canOpenModal(quickMemo: Bool, detail: Bool, current: MacModal?) -> Bool {
+      !sheetShown(quickMemo: quickMemo, detail: detail, modal: current)
     }
   }
 

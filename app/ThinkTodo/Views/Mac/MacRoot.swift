@@ -6,13 +6,15 @@
   /// 맥의 루트: 위 막대, 왼쪽 사이드바, 오른쪽의 칸들(오늘 · 읽을거리 · 채용). 창은 하나다(앱이 `Window`로 연다).
   /// 읽기와 쓰기 신호는 `AppScreens`가 이어 주고, 앞으로 나옴 처리는 `RootView`가 창 전체에 건다.
   /// 카테고리·루틴·설정은 위 막대의 아이콘이 창 위에 모달 시트(`MacModal`)로 연다. 보드는 시트 뒤에 그대로 있다.
+  /// 할 일 상세도 시트다: 오늘 칸의 행을 누르면 고른 할 일(`selection`)이 생기고 상세 시트(`MacDetailSheet`)가 열린다.
+  /// 시트(빠른 메모, 할 일 상세, 관리 모달)는 한꺼번에 하나만 뜬다(`MacSheetGate`).
   ///
-  /// 고른 할 일(`selection`)은 창 전체에서 하나다. 고른 날이 바뀌거나, 그 할 일이 사라지면(삭제, 미루기, 동기화) 지운다.
-  /// 모달을 열어도 선택은 지우지 않는다. 카테고리 거르기(`filter`)는 사이드바가 걸고 보드의 모든 칸이 따른다.
+  /// 고른 할 일(`selection`)은 창 전체에서 하나다. 고른 날이 바뀌거나, 그 할 일이 사라지면(삭제, 미루기, 동기화) 지운다(상세 시트가 내려간다).
+  /// 카테고리 거르기(`filter`)는 사이드바가 걸고 보드의 모든 칸이 따른다.
   struct MacRoot: View {
     let screens: AppScreens
 
-    /// 오른쪽 상세 자리에 열린 할 일. 어느 모델이 들고 있는지까지 담아 상세가 그 모델로 저장한다.
+    /// 상세 시트에 열린 할 일. 어느 모델이 들고 있는지까지 담아 상세가 그 모델로 저장한다.
     @State private var selection: MacSelection?
     @State private var filter = CategoryFilter.all
     /// 떠 있는 관리 모달(카테고리·루틴·설정). 시트는 하나이고, 빠른 메모와 한꺼번에 뜨지 않는다(`MacSheetGate`).
@@ -31,12 +33,8 @@
     @State private var memoOnScreen = false
     /// 관리 모달이 화면에 실제로 떠 있는지. 모달 안의 목록과 편집 화면이 저장 실패를 직접 알리므로 보드의 알림을 미룬다.
     @State private var modalOnScreen = false
-
-    /// `initialSelection`은 렌더 테스트가 할 일이 열린 모습을 그릴 때만 쓴다.
-    init(screens: AppScreens, initialSelection: MacSelection? = nil) {
-      self.screens = screens
-      _selection = State(initialValue: initialSelection)
-    }
+    /// 할 일 상세 시트가 화면에 실제로 떠 있는지. 상세가 자기 모델의 오류를 직접 알리므로 보드의 알림을 미룬다.
+    @State private var detailOnScreen = false
 
     var body: some View {
       VStack(spacing: 0) {
@@ -80,7 +78,7 @@
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { screens.today.settle() }
       }
-      // 고른 할 일이 사라지면 상세 칸을 닫는다.
+      // 고른 할 일이 사라지면 상세 시트를 내린다.
       .onChange(of: selectionIsStale) { _, isStale in
         if isStale { selection = nil }
       }
@@ -118,21 +116,31 @@
 
     // MARK: 본문
 
-    /// 사이드바(300)와 칸들. 칸 구성은 창 폭과 고른 할 일이 있는지로 정한다.
-    /// 관리 모달은 여기에 건다(빠른 메모 시트는 루트에 걸려 있어, 시트 둘이 같은 뷰에 겹치지 않는다).
+    /// 사이드바(300)와 칸들. 칸 구성은 창 폭으로만 정한다(상세는 시트라 칸이 아니다).
+    /// 관리 모달은 여기에, 할 일 상세 시트는 그 안의 칸 줄에 건다(빠른 메모 시트는 루트에 걸려 있어, 시트들이 같은 뷰에 겹치지 않는다).
     private var board: some View {
       GeometryReader { proxy in
-        let layout = MacLayout.make(width: proxy.size.width, hasSelection: selection != nil)
+        let layout = MacLayout.make(width: proxy.size.width)
         HStack(alignment: .top, spacing: 0) {
           MacSidebar(screens: screens, filter: $filter, onPick: pick)
             .frame(width: MacLayout.sidebarWidth)
           MacBoardPanel(
-            screens: screens, layout: layout, windowWidth: proxy.size.width, filter: filter, selection: $selection,
+            screens: screens, layout: layout, windowWidth: proxy.size.width, filter: filter, selection: detailSelection,
             onOpenSettings: { show(.settings(focus: .jobs)) }
           )
           .padding(.top, MacLayout.panelMargin)
           .padding(.trailing, MacLayout.panelMargin)
           .padding(.bottom, MacLayout.panelMargin)
+        }
+        // 닫는 길은 머리의 ×, "완료", esc뿐이다(바깥을 눌러도 닫히지 않는다). 모두 저장한 뒤 닫는다(`TodoDetailView`).
+        // 닫히면 상세를 여는 동안 바뀐 오늘 목록의 제자리 행을 정리한다.
+        .sheet(item: $selection, onDismiss: { screens.today.settle() }) { open in
+          MacDetailSheet(screens: screens, selection: open, onClose: { selection = nil })
+            .presentationBackground(DesignTokens.Palette.surface)
+            .presentationCornerRadius(DesignTokens.Radius.sheet)
+            .interactiveDismissDisabled()
+            .onAppear { detailOnScreen = true }
+            .onDisappear { detailOnScreen = false }
         }
       }
       // 닫는 길은 머리의 ×와 esc뿐이다(바깥을 눌러도 닫히지 않는다). 닫히면 보드를 떠나 있는 동안 바뀐 오늘 목록의 제자리 행을 정리한다.
@@ -156,26 +164,42 @@
     }
 
     /// 열 때마다 토큰을 올려(이미 열려 있어도 입력이 다시 포커스를 받게) 빠른 메모 시트를 연다.
-    /// 관리 모달이 떠 있으면 올리지 않는다(시트는 하나만 뜬다).
+    /// 할 일 상세나 관리 모달이 떠 있으면 올리지 않는다(시트는 하나만 뜬다).
     private func openQuickMemo() {
-      guard MacSheetGate.canOpenQuickMemo(modal: modal) else { return }
+      guard MacSheetGate.canOpenQuickMemo(detail: selection != nil, modal: modal) else { return }
       memoFocusToken += 1
       showsQuickMemo = true
     }
 
-    /// 관리 아이콘: 관리 모달을 연다. 빠른 메모나 다른 모달이 떠 있으면 열지 않는다(시트 위의 시트는 없다).
+    /// 관리 아이콘: 관리 모달을 연다. 빠른 메모, 할 일 상세, 다른 모달이 떠 있으면 열지 않는다(시트 위의 시트는 없다).
     private func show(_ next: MacModal) {
-      guard MacSheetGate.canOpenModal(quickMemo: showsQuickMemo, current: modal) else { return }
+      guard MacSheetGate.canOpenModal(quickMemo: showsQuickMemo, detail: selection != nil, current: modal) else { return }
       modal = next
     }
 
-    /// 시트(빠른 메모나 관리 모달)가 하나라도 떠 있는지. 날짜 키와 ⌘T가 이 값으로 꺼진다.
+    /// 열기를 시트 규칙(`MacSheetGate.canOpenDetail`)에 거는 선택 바인딩. 칸들은 이 값을 읽고 쓴다.
+    /// 지우는 것(nil)은 늘 통과하고, 할 일을 고르는 것은 다른 시트(빠른 메모, 관리 모달)나 상세가 이미 떠 있지 않을 때만 통과한다.
+    /// 상세가 이미 떠 있으면 행을 눌러도 다른 할 일로 바뀌지 않는다.
+    private var detailSelection: Binding<MacSelection?> {
+      Binding(
+        get: { selection },
+        set: { next in
+          guard next != nil else {
+            selection = nil
+            return
+          }
+          guard MacSheetGate.canOpenDetail(quickMemo: showsQuickMemo, detail: selection != nil, modal: modal) else { return }
+          selection = next
+        })
+    }
+
+    /// 시트(빠른 메모, 할 일 상세, 관리 모달)가 하나라도 떠 있는지. 날짜 키와 ⌘T가 이 값으로 꺼진다.
     private var sheetShown: Bool {
-      MacSheetGate.sheetShown(quickMemo: showsQuickMemo, modal: modal)
+      MacSheetGate.sheetShown(quickMemo: showsQuickMemo, detail: selection != nil, modal: modal)
     }
 
     /// 시트가 화면에 실제로 떠 있는 동안 보드의 오류 알림을 미룬다.
-    private var alertsDeferred: Bool { memoOnScreen || modalOnScreen }
+    private var alertsDeferred: Bool { memoOnScreen || modalOnScreen || detailOnScreen }
 
     // MARK: 정합성
 
@@ -208,22 +232,18 @@
     // MARK: 단축키
 
     /// 고른 날을 `BoardShortcut`이 정한 만큼 옮긴다(⌘← → 하루, ⌥⌘← → 한 주). 키는 `boardKeys`가 받는다.
-    /// 글 칸에 포커스가 있거나 시트(빠른 메모·관리 모달)가 떠 있으면 키가 여기까지 오지 않는다.
+    /// 글 칸에 포커스가 있거나 시트(빠른 메모·할 일 상세·관리 모달)가 떠 있으면 키가 여기까지 오지 않는다.
     /// `boardKeys`가 나타날 때의 클로저를 계속 쓰므로 `screens`(참조)만 건드린다.
     private func move(_ shortcut: BoardShortcut) {
       pick(screens.picked.date.adding(days: shortcut.dayOffset))
     }
 
-    /// 보이지 않는 단축키 버튼들. ⌘T 오늘, esc는 상세가 열려 있을 때만 닫는다.
+    /// 보이지 않는 단축키 버튼. ⌘T 오늘(시트가 떠 있으면 듣지 않는다). esc는 상세 시트가 스스로 받는다(`TodoDetailView`의 ×).
     private var shortcuts: some View {
       Group {
         Button("오늘로") { pick(screens.todayDate) }
           .keyboardShortcut("t", modifiers: .command)
-          .disabled(!MacSheetGate.allowsBoardShortcuts(quickMemo: showsQuickMemo, modal: modal))
-        if selection != nil {
-          Button("상세 닫기") { selection = nil }
-            .keyboardShortcut(.cancelAction)
-        }
+          .disabled(!MacSheetGate.allowsBoardShortcuts(quickMemo: showsQuickMemo, detail: selection != nil, modal: modal))
       }
       .opacity(0)
       .frame(width: 0, height: 0)

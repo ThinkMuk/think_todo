@@ -9,10 +9,15 @@ struct CategoryChip: View {
 
   private let categories: [TodoCategory]
   @Binding private var selection: UUID?
+  /// 점이 놓이는 면의 색(점 색을 이 면 기준으로 보정한다). 기본은 입력 캡슐의 `raised`, 카드·시트 면(`surface`) 위에 놓으면 그 면을 넘긴다.
+  private let dotBackground: UInt32
 
-  init(categories: [TodoCategory], selection: Binding<UUID?>) {
+  init(
+    categories: [TodoCategory], selection: Binding<UUID?>, dotBackground: UInt32 = DesignTokens.Palette.Hex.raised
+  ) {
     self.categories = categories
     _selection = selection
+    self.dotBackground = dotBackground
   }
 
   private var chosen: AddCategory.Option { AddCategory.option(for: selection, in: categories) }
@@ -93,7 +98,7 @@ struct CategoryChip: View {
   private var label: some View {
     HStack(spacing: DesignTokens.Space.xs) {
       Circle()
-        .fill(DesignTokens.categoryMarkColor(forHex: chosen.colorHex, on: DesignTokens.Palette.Hex.raised))
+        .fill(DesignTokens.categoryMarkColor(forHex: chosen.colorHex, on: dotBackground))
         .frame(width: Self.dotSize, height: Self.dotSize)
       Text(chosen.name)
         .font(DesignTokens.Typography.fixedOnMac(.subheadline, size: 13))

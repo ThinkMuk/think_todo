@@ -181,37 +181,110 @@
       #expect(board.screens.picked.date == AXBoard.today)
     }
 
-    /// 날을 옮기면 앞 날의 상세는 닫힌다(마우스로 옮길 때와 같다).
+    /// 날을 옮겨 할 일이 그 날에 없으면 열려 있던 상세 시트는 닫힌다(고른 할 일이 사라진 것과 같다).
     @Test func movingTheDayClosesTheDetail() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
 
       let next = try #require(board.find(role: button, label: "다음 날"))
       #expect(board.press(next))
-      await board.settle()
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
       #expect(!board.contains(label: detail))
     }
 
     // MARK: 행
 
-    /// 오늘 칸의 행: 행을 누르면 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).
-    @Test func pickedRowPressOpensAndClosesTheDetail() async throws {
+    /// 오늘 칸의 행: 행을 누르면 상세가 시트로 열리고, 시트의 "닫기"가 닫는다(마우스와 같다).
+    @Test func pickedRowPressOpensTheDetailSheetAndCloseDismissesIt() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
+      #expect(!board.hasSheet)
       #expect(!board.contains(label: detail))
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+      #expect(board.contains(label: detail))
+
+      #expect(board.press(try #require(lastButton(board, "닫기"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+      #expect(!board.contains(label: detail))
+    }
+
+    /// 시트 머리에는 그 날짜가, 아래 줄에는 삭제·미루기·완료가 있고, "완료"도 시트를 닫는다.
+    @Test func detailSheetHasDateHeaderAndABottomRow() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let dateText = MacText.fullDay(AXBoard.today)
+      let before = board.nodes.filter { $0.value == dateText || $0.label == dateText }.count
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+      // 시트 머리의 날짜 글이 보드에 이미 있던 것에 더해진다.
+      #expect(board.nodes.filter { $0.value == dateText || $0.label == dateText }.count > before)
+      #expect(lastButton(board, "삭제") != nil)
+      #expect(lastButton(board, "날짜 골라 미루기") != nil)
+
+      #expect(board.press(try #require(lastButton(board, "완료"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+    }
+
+    /// 시트의 삭제는 할 일을 지우고 시트를 닫는다.
+    @Test func deletingFromTheDetailSheetClosesIt() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+      #expect(board.find(role: button, label: "운영체제 복습", under: "고른 날") == nil)
+    }
+
+    /// 상세가 떠 있으면 시트 위의 시트는 없다: 위 막대의 아이콘도, "새 할 일"도 다른 시트를 올리지 못한다.
+    @Test func noOtherSheetOpensOverTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
       #expect(board.contains(label: detail))
 
-      let again = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
-      #expect(board.press(again))
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      #expect(board.press(try #require(board.find(role: button, label: "새 할 일"))))
+      await board.settle()
+      #expect(board.contains(label: detail))
+      #expect(board.find(role: "AXHeading", label: "카테고리") == nil)
+      #expect(board.find(role: "AXHeading", label: "루틴") == nil)
+      #expect(board.find(role: "AXHeading", label: "빠른 메모") == nil)
+    }
+
+    /// 관리 모달이 떠 있으면 행을 눌러도 상세는 열리지 않는다.
+    @Test func rowPressDoesNotOpenTheDetailWhileAModalIsUp() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      _ = board.press(row)
       await board.settle()
       #expect(!board.contains(label: detail))
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
     }
 
     /// 밀린 일은 창 폭과 상관없이 오늘 칸 안에 그려진다(좁은 창과 넓은 창 모두).
@@ -222,6 +295,7 @@
       let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
     }
 
@@ -256,15 +330,16 @@
       #expect(!(try #require(board.find(role: button, label: "채용")).isSelected))
     }
 
-    /// 넓은 창에서 할 일을 고르면 상세가 읽을거리 자리를 대신하고 채용은 남는다.
-    @Test func detailReplacesTheReadingColumnInAWideWindow() async throws {
+    /// 넓은 창에서 할 일을 골라도 칸 구성은 그대로다: 상세는 시트로 뜨고 읽을거리와 채용은 시트 뒤에 남는다.
+    @Test func detailSheetKeepsTheReadingAndJobsColumnsInAWideWindow() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
-      #expect(!board.contains(label: "읽을거리"))
+      #expect(board.contains(label: "읽을거리"))
       #expect(board.contains(label: "채용공고"))
     }
 

@@ -309,16 +309,31 @@
       #expect(BoardRenderer.fileSize(url) > 0)
     }
 
-    @Test func macRootWithTodoSelectedIsDrawn() async throws {
+    /// 할 일 상세 시트: 날짜 머리와 ×, 제목, 카테고리 줄, 메모, 아래 줄(삭제·미루기·완료). 시트 틀(폭 480, 높이 520까지)로 그린다.
+    @Test func detailSheetIsDrawn() async throws {
       let screens = try await seededScreens()
       let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
       let selection = MacSelection(id: todo.id, origin: .day(screens.picked.date))
-      for (width, height) in [(1000, 700), (1280, 800), (1440, 900), (1512, 950)] {
-        let url = try BoardRenderer.render(
-          MacRoot(screens: screens, initialSelection: selection).frame(width: CGFloat(width), height: CGFloat(height)),
-          size: CGSize(width: width, height: height), name: "macroot-\(width)-selected", settle: 1.0)
-        #expect(BoardRenderer.fileSize(url) > 0)
-      }
+      let url = try BoardRenderer.render(
+        MacDetailSheet(screens: screens, selection: selection, onClose: {}),
+        size: CGSize(width: TodoDetailView.macSheetWidth, height: TodoDetailView.macSheetMaxHeight),
+        name: "detail-sheet", settle: 1.0)
+      #expect(BoardRenderer.fileSize(url) > 0)
+    }
+
+    /// 메모가 10줄을 넘으면 메모 칸 안에서 스크롤하고 시트는 520을 넘지 않는다.
+    @Test func detailSheetWithALongMemoIsDrawn() async throws {
+      let screens = try await seededScreens()
+      let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
+      var edited = todo
+      edited.memo = (1...16).map { "메모 \($0)줄" }.joined(separator: "\n")
+      #expect(await screens.picked.save(from: todo, to: edited))
+      let selection = MacSelection(id: todo.id, origin: .day(screens.picked.date))
+      let url = try BoardRenderer.render(
+        MacDetailSheet(screens: screens, selection: selection, onClose: {}),
+        size: CGSize(width: TodoDetailView.macSheetWidth, height: TodoDetailView.macSheetMaxHeight),
+        name: "detail-sheet-long-memo", settle: 1.0)
+      #expect(BoardRenderer.fileSize(url) > 0)
     }
   }
 #endif

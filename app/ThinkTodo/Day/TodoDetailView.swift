@@ -2,13 +2,14 @@ import SwiftUI
 import ThinkTodoCore
 
 /// 할 일 상세: 카드 한 장에 제목, 카테고리, 메모, 그 아래 내일로·미루기·삭제. 따로 저장 버튼을 두지 않고 화면을 떠나거나 앱이 비활성이 될 때 저장한다.
+/// 맥은 모달 시트(`MacDetailSheet`)로 열리고, 그 안에서는 ×·"완료"·esc가 저장하고 닫는다(아래 `closeAfterSaving`).
 ///
 /// 저장은 사용자가 바꾼 필드(`baseline`과 다른 것)만 저장소의 현재 기록에 반영한다. 화면을 여는 사이 낡아 버린 사본으로
 /// 기록 전체를 덮어쓰면 다른 기기의 변경(완료, 날짜)을 되돌리기 때문이다.
 struct TodoDetailView: View {
   let model: DayViewModel
   let todo: Todo
-  /// 화면을 닫는다. 어떻게 닫을지(스택에서 빼기, 칸 접기)는 쓰는 쪽이 정한다.
+  /// 화면을 닫는다. 어떻게 닫을지(스택에서 빼기, 시트 내리기)는 쓰는 쪽이 정한다.
   let onClose: () -> Void
 
   /// 화면이 열렸을 때(또는 마지막으로 저장했을 때) 사용자가 본 값. 이것과 입력값의 차이가 사용자가 바꾼 것이다.
@@ -19,6 +20,12 @@ struct TodoDetailView: View {
   /// 삭제를 시작했는가. 켜져 있으면 저장하지 않는다(삭제 뒤 `onDisappear`가 도는 저장이 "이미 삭제된 할 일" 알림을 띄우지 않게).
   @State private var isDeleting = false
   @Environment(\.scenePhase) private var scenePhase
+  #if os(macOS)
+    /// 시트가 열릴 때 제목 칸에 포커스를 준다.
+    @FocusState private var titleFocused: Bool
+    /// 저장하고 닫는 길(×, "완료", esc, 제목에서 return, ⌘return)이 이미 시작됐는가. 한 번만 돈다.
+    @State private var isClosing = false
+  #endif
 
   init(model: DayViewModel, todo: Todo, onClose: @escaping () -> Void) {
     self.model = model
@@ -38,16 +45,12 @@ struct TodoDetailView: View {
       }
   }
 
-  /// iOS는 내비게이션 바에 제목만 둔다. 맥은 오른쪽 칸 안이라 바가 없어, 내용 위쪽에 이름과 닫기 버튼이 있는 머리(`InspectorHeader`)를 둔다.
-  /// 내일로·미루기·삭제는 두 플랫폼 모두 카드 아래 한 줄에 있다.
+  /// iOS는 내비게이션 바에 제목만 둔다. 맥은 시트라 바가 없어, 맨 위에 날짜와 닫기(×)를 둔다(`macSheet`).
+  /// 내일로·미루기·삭제는 두 플랫폼 모두 카드(맥은 시트) 아래 한 줄에 있다.
   @ViewBuilder
   private var content: some View {
     #if os(macOS)
-      VStack(spacing: 0) {
-        InspectorHeader(onClose: onClose)
-        form
-      }
-      .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
+      macSheet
     #else
       form
         .navigationTitle("상세")
@@ -56,29 +59,112 @@ struct TodoDetailView: View {
     #endif
   }
 
-  private var form: some View {
-    ScrollView {
-      VStack(spacing: DesignTokens.Space.md) {
-        SurfaceCard {
-          VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-            UnderlineField("제목", text: $title)
-            CategoryPickerRow(categories: categoryChoices, selection: categorySelection)
-            MemoField(text: $memo)
+  #if os(iOS)
+    private var form: some View {
+      ScrollView {
+        VStack(spacing: DesignTokens.Space.md) {
+          SurfaceCard {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+              UnderlineField("제목", text: $title)
+              CategoryPickerRow(categories: categoryChoices, selection: categorySelection)
+              MemoField(text: $memo)
+            }
+          }
+          HStack(spacing: DesignTokens.Space.xs) {
+            PostponeMenu(date: todo.date, today: CalendarDate.today()) { target in Task { await postpone(to: target) } }
+            Spacer(minLength: 0)
+            IconButton(.delete, tone: .danger) { Task { await deleteTodo() } }
           }
         }
-        HStack(spacing: DesignTokens.Space.xs) {
-          PostponeMenu(date: todo.date, today: CalendarDate.today()) { target in Task { await postpone(to: target) } }
-          Spacer(minLength: 0)
-          IconButton(.delete, tone: .danger) { Task { await deleteTodo() } }
-        }
+        .padding(DesignTokens.Space.md)
       }
-      .padding(DesignTokens.Space.md)
-    }
-    #if os(iOS)
       .scrollDismissesKeyboard(.interactively)
-    #endif
-    .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
-  }
+      .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
+    }
+  #endif
+
+  #if os(macOS)
+    /// 맥의 시트: 폭 480, 높이는 내용에 맞추되 520까지, `surface` 바탕(둥근 모서리와 시트 바탕은 `MacRoot`의 `.sheet`가 건다).
+    /// 바깥 여백 20, 블록 사이 16. 위에서 아래로 머리(날짜·×), 제목, 카테고리, 메모, 아래 줄(삭제·미루기·완료).
+    private var macSheet: some View {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+        macHeader
+        UnderlineField("제목", text: $title, focus: $titleFocused, font: DesignTokens.Typography.leadStrong)
+          // 제목에서 return은 저장하고 닫는다(메모에서는 줄바꿈이다).
+          .onSubmit { Task { await closeAfterSaving() } }
+        CategoryPickerRow(categories: categoryChoices, selection: categorySelection)
+        MemoField(text: $memo, minLines: 4, maxLines: 10)
+        macBottomRow
+      }
+      .padding(DesignTokens.Space.lg)
+      .frame(width: Self.macSheetWidth)
+      .frame(maxHeight: Self.macSheetMaxHeight)
+      .background { DesignTokens.Palette.surface.ignoresSafeArea() }
+      // ⌘return은 어디에서든(메모 안에서도) 저장하고 닫는다.
+      .background {
+        Button("저장") { Task { await closeAfterSaving() } }
+          .keyboardShortcut(.return, modifiers: .command)
+          .opacity(0)
+          .frame(width: 0, height: 0)
+          .accessibilityHidden(true)
+      }
+      .task {
+        // 시트가 올라와 키 창이 된 뒤에 제목 칸에 포커스를 주고, 커서는 글 끝에 둔다(전체 선택이 아니다).
+        try? await Task.sleep(for: MacEditFocus.sheetDelay)
+        titleFocused = true
+        await Task.yield()
+        MacEditFocus.moveCaretToEnd()
+      }
+      // 시트가 떠 있는 동안 보드의 알림은 미뤄져 있어, 이 시트의 모델이 낸 오류는 여기서 알린다.
+      .alert(
+        "문제가 생겼어요",
+        isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.dismissError() } })
+      ) {
+        Button("확인", role: .cancel) {}
+      } message: {
+        Text(model.errorMessage ?? "")
+      }
+    }
+
+    /// 시트 폭. 빠른 메모 시트와 같은 틀이다.
+    static let macSheetWidth: CGFloat = 480
+    /// 시트 높이의 상한. 메모가 10줄을 넘으면 메모 칸 안에서 스크롤한다.
+    static let macSheetMaxHeight: CGFloat = 520
+
+    /// 머리: 왼쪽에 그 할 일의 날짜, 오른쪽에 ×(esc도 같다). "할 일" 같은 제목은 두지 않는다.
+    private var macHeader: some View {
+      HStack(spacing: DesignTokens.Space.xs) {
+        Text(MacText.fullDay(todo.date))
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Palette.textMuted)
+        Spacer(minLength: DesignTokens.Space.md)
+        IconButton(.close) { Task { await closeAfterSaving() } }
+          .keyboardShortcut(.cancelAction)
+          // 클릭 영역이 글리프 밖으로 번진 만큼 오른쪽으로 내어, 아이콘 글리프가 오른쪽 20에 앉게 한다.
+          .padding(.trailing, -DesignTokens.Density.current.iconTrailingBleed)
+      }
+    }
+
+    /// 아래 줄: 왼쪽부터 삭제, 미루기(빠른 아이콘 + "미루기"), 맨 오른쪽에 "완료"(return).
+    private var macBottomRow: some View {
+      HStack(spacing: DesignTokens.Space.xs) {
+        IconButton(.delete, tone: .danger) { Task { await deleteTodo() } }
+        PostponeMenu(date: todo.date, today: CalendarDate.today()) { target in Task { await postpone(to: target) } }
+        Spacer(minLength: DesignTokens.Space.md)
+        Button("완료") { Task { await closeAfterSaving() } }
+          .buttonStyle(.app(.primary, size: .medium))
+          .keyboardShortcut(.defaultAction)
+      }
+    }
+
+    /// 저장하고 닫는다. ×·"완료"·esc·제목의 return·⌘return이 모두 이 길로 온다. 두 번 눌려도 한 번만 돈다.
+    private func closeAfterSaving() async {
+      guard !isClosing else { return }
+      isClosing = true
+      await save()
+      onClose()
+    }
+  #endif
 
   /// 삭제되지 않은 카테고리 전부(그날 할 일이 없는 것도 포함).
   private var categoryChoices: [TodoCategory] { model.categories }

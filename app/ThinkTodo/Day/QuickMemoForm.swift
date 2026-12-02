@@ -116,7 +116,7 @@ struct QuickMemoForm: View {
       .buttonStyle(.plain)
     }
   #else
-    /// 아이콘 버튼의 터치 영역이 글리프 밖으로 번진 만큼 줄여, 아이콘 글리프가 오른쪽 16에 앉게 한다(`InspectorHeader`와 같다).
+    /// 아이콘 버튼의 터치 영역이 글리프 밖으로 번진 만큼 줄여, 아이콘 글리프가 오른쪽 16에 앉게 한다(할 일 상세 시트의 머리와 같다).
     private var headerTrailingInset: CGFloat {
       DesignTokens.Space.md - DesignTokens.Density.current.iconTrailingBleed
     }

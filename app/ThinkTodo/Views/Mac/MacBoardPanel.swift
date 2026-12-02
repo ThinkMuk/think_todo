@@ -2,7 +2,7 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 사이드바 오른쪽의 칸들. 넓은 창은 오늘 · 읽을거리 · 채용, 좁은 창은 오늘 · 곁 칸이고, 할 일을 고르면 상세가 읽을거리(곁 칸) 자리를 대신한다.
+  /// 사이드바 오른쪽의 칸들. 넓은 창은 오늘 · 읽을거리 · 채용, 좁은 창은 오늘 · 곁 칸이다. 할 일을 골라도 칸 구성은 그대로고, 상세는 시트로 뜬다(`MacRoot`).
   /// 칸은 각자 상자(면, 테두리, 둥근 모서리)이고 칸 사이는 비어 있다. 폭은 `MacLayout`이 정한다(오늘 칸이 나머지를 받는다).
   struct MacBoardPanel: View {
     let screens: AppScreens
@@ -41,11 +41,6 @@
         JobsColumn(screens: screens, onOpenSettings: onOpenSettings)
       case .aside:
         MacAsideSwitch(screens: screens, onOpenSettings: onOpenSettings)
-      case .detail:
-        MacDetailSlot(screens: screens, selection: $selection, layout: layout)
-          .macBox()
-          .accessibilityElement(children: .contain)
-          .accessibilityLabel("할 일 상세")
       }
     }
   }

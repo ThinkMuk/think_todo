@@ -170,20 +170,26 @@ extension QuickAddField where Leading == EmptyView {
 /// 밑줄형 한 줄 입력(제목·이름용). 밑줄 lineStrong 1pt, 포커스면 brandBright 2pt.
 /// `isSecure`면 입력을 점으로 가린다(키·비밀번호용). 키보드 종류·자동 대문자·자동 고침·`onSubmit`은 쓰는 쪽이 바깥에서 건다.
 /// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(맥 모달이 열 때 포커스를 주는 데 쓴다). 안 주면 포커스는 입력칸이 스스로 갖는다.
+/// `font`는 입력 글자 모양이다(기본은 본문). 맥 할 일 상세가 제목을 한 단계 키울 때 쓴다.
 struct UnderlineField: View {
   private let placeholder: String
   @Binding private var text: String
   /// 입력을 점으로 가리는지(테스트가 확인한다).
   let isSecure: Bool
   private let focus: FocusState<Bool>.Binding?
+  private let font: Font
 
   @FocusState private var ownFocus: Bool
 
-  init(_ placeholder: String, text: Binding<String>, isSecure: Bool = false, focus: FocusState<Bool>.Binding? = nil) {
+  init(
+    _ placeholder: String, text: Binding<String>, isSecure: Bool = false, focus: FocusState<Bool>.Binding? = nil,
+    font: Font = DesignTokens.Typography.body
+  ) {
     self.placeholder = placeholder
     _text = text
     self.isSecure = isSecure
     self.focus = focus
+    self.font = font
   }
 
   private var isFocused: Bool { focus?.wrappedValue ?? ownFocus }
@@ -192,7 +198,7 @@ struct UnderlineField: View {
     VStack(spacing: 0) {
       input
         .textFieldStyle(.plain)
-        .font(DesignTokens.Typography.body)
+        .font(font)
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
         .focused(focus ?? $ownFocus)
@@ -223,17 +229,20 @@ struct UnderlineField: View {
 }
 
 /// 여러 줄 입력(메모). raised 면, 최소 `minLines`줄, 모서리 Radius.control.
+/// `maxLines`를 주면 그 줄까지만 자라고 그 뒤로는 안에서 스크롤한다. 안 주면 끝없이 자란다.
 struct MemoField: View {
   private let placeholder: String
   @Binding private var text: String
   private let minLines: Int
+  private let maxLines: Int?
 
   @FocusState private var isFocused: Bool
 
-  init(_ placeholder: String = "메모", text: Binding<String>, minLines: Int = 3) {
+  init(_ placeholder: String = "메모", text: Binding<String>, minLines: Int = 3, maxLines: Int? = nil) {
     self.placeholder = placeholder
     _text = text
     self.minLines = minLines
+    self.maxLines = maxLines
   }
 
   var body: some View {
@@ -242,7 +251,7 @@ struct MemoField: View {
       .font(DesignTokens.Typography.body)
       .foregroundStyle(DesignTokens.Palette.textPrimary)
       .tint(DesignTokens.Palette.brandBright)
-      .lineLimit(minLines...)
+      .modifier(MemoLineLimit(min: minLines, max: maxLines))
       .focused($isFocused)
       .padding(DesignTokens.Space.md)
       .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -253,6 +262,21 @@ struct MemoField: View {
           .contentShape(Rectangle())
           .onTapGesture { isFocused = true }
       }
+  }
+}
+
+/// 메모 칸의 줄 수 한도: `max`가 없으면 `min`줄부터 끝없이, 있으면 `min...max`줄(그 뒤로는 안에서 스크롤).
+private struct MemoLineLimit: ViewModifier {
+  let min: Int
+  let max: Int?
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let max {
+      content.lineLimit(min...Swift.max(min, max))
+    } else {
+      content.lineLimit(min...)
+    }
   }
 }
 

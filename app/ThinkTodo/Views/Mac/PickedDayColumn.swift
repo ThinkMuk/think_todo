@@ -4,7 +4,7 @@
 
   /// 오늘 칸(고른 날): 머리(제목, 부제, 날 이동 `‹ 오늘 ›`, 다른 날이면 `‹ 오늘로 ›`), 입력 줄, 목록.
   /// 목록은 밀린 일(고른 날이 오늘일 때만), 카테고리별 할 일, 루틴 후보 순이다.
-  /// 행을 누르면 `selection`이 그 행으로 옮겨 가고(같은 행을 다시 누르면 닫힘) 오른쪽 상세 칸이 열린다. 목록 선택(`List(selection:)`)은 쓰지 않는다.
+  /// 행을 누르면 `selection`이 그 행으로 옮겨 가고 할 일 상세 시트가 열린다(시트가 떠 있으면 `MacRoot`가 막는다). 목록 선택(`List(selection:)`)은 쓰지 않는다.
   struct PickedDayColumn: View {
     let screens: AppScreens
     let filter: CategoryFilter

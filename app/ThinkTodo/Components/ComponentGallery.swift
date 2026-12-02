@@ -1032,7 +1032,6 @@ private struct MacPointerSection: View {
       buttonSizes
       iconButtons
       inputs
-      inspectorHeader
       buttonRow
     }
   }
@@ -1107,14 +1106,6 @@ private struct MacPointerSection: View {
       GalleryCaption("입력 · 키보드 포커스 (brandBright 1.5 테두리) / 포커스 없음")
       QuickAddField(text: $focusedText, onSubmit: {}).focusBorderPreview()
       QuickAddField(text: $idleText, onSubmit: {})
-    }
-  }
-
-  private var inspectorHeader: some View {
-    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-      GalleryCaption("인스펙터 머리 · 작은 \"할 일\" + 닫기, 아래 선 1")
-      InspectorHeader {}
-        .frame(width: 280)
     }
   }
 

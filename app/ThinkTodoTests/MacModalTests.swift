@@ -60,50 +60,77 @@
       #expect(MacModal.iconTone(open: .settings(focus: .jobs), target: .categories) == .neutral)
     }
 
-    // MARK: 시트는 하나만, 모달이 떠 있으면 날짜 키는 듣지 않는다
+    // MARK: 시트는 하나만, 시트가 떠 있으면 날짜 키는 듣지 않는다
 
-    @Test func sheetShownCoversQuickMemoAndEveryModal() {
-      #expect(MacSheetGate.sheetShown(quickMemo: false, modal: nil) == false)
-      #expect(MacSheetGate.sheetShown(quickMemo: true, modal: nil))
-      #expect(MacSheetGate.sheetShown(quickMemo: false, modal: .categories))
-      #expect(MacSheetGate.sheetShown(quickMemo: false, modal: .routines))
-      #expect(MacSheetGate.sheetShown(quickMemo: false, modal: .settings(focus: .jobs)))
+    private static let everyModal: [MacModal?] = [nil, .categories, .routines, .settings(focus: nil), .settings(focus: .jobs)]
+
+    @Test func sheetShownCoversQuickMemoDetailAndEveryModal() {
+      #expect(MacSheetGate.sheetShown(quickMemo: false, detail: false, modal: nil) == false)
+      #expect(MacSheetGate.sheetShown(quickMemo: true, detail: false, modal: nil))
+      #expect(MacSheetGate.sheetShown(quickMemo: false, detail: true, modal: nil))
+      #expect(MacSheetGate.sheetShown(quickMemo: false, detail: false, modal: .categories))
+      #expect(MacSheetGate.sheetShown(quickMemo: false, detail: false, modal: .routines))
+      #expect(MacSheetGate.sheetShown(quickMemo: false, detail: false, modal: .settings(focus: .jobs)))
     }
 
-    @Test func quickMemoAndManageModalNeverShowAtOnce() {
-      #expect(MacSheetGate.canOpenQuickMemo(modal: nil))
-      #expect(MacSheetGate.canOpenQuickMemo(modal: .categories) == false)
-      #expect(MacSheetGate.canOpenQuickMemo(modal: .settings(focus: nil)) == false)
-      #expect(MacSheetGate.canOpenModal(quickMemo: false, current: nil))
-      #expect(MacSheetGate.canOpenModal(quickMemo: true, current: nil) == false)
-      #expect(MacSheetGate.canOpenModal(quickMemo: false, current: .routines) == false)
+    /// 빠른 메모, 할 일 상세, 관리 모달은 한꺼번에 뜨지 않는다: 하나가 떠 있으면 나머지를 여는 길은 막힌다.
+    @Test func quickMemoDetailAndManageModalNeverShowAtOnce() {
+      #expect(MacSheetGate.canOpenQuickMemo(detail: false, modal: nil))
+      #expect(MacSheetGate.canOpenQuickMemo(detail: true, modal: nil) == false)
+      #expect(MacSheetGate.canOpenQuickMemo(detail: false, modal: .categories) == false)
+      #expect(MacSheetGate.canOpenQuickMemo(detail: false, modal: .settings(focus: nil)) == false)
+
+      #expect(MacSheetGate.canOpenDetail(quickMemo: false, detail: false, modal: nil))
+      #expect(MacSheetGate.canOpenDetail(quickMemo: true, detail: false, modal: nil) == false)
+      #expect(MacSheetGate.canOpenDetail(quickMemo: false, detail: true, modal: nil) == false)
+      #expect(MacSheetGate.canOpenDetail(quickMemo: false, detail: false, modal: .routines) == false)
+
+      #expect(MacSheetGate.canOpenModal(quickMemo: false, detail: false, current: nil))
+      #expect(MacSheetGate.canOpenModal(quickMemo: true, detail: false, current: nil) == false)
+      #expect(MacSheetGate.canOpenModal(quickMemo: false, detail: true, current: nil) == false)
+      #expect(MacSheetGate.canOpenModal(quickMemo: false, detail: false, current: .routines) == false)
     }
 
-    /// 날짜 이동 키(⌘←/→, ⌥⌘←/→)는 모달이 떠 있는 동안 보드가 듣지 않는다. `sheetShown`에 넘기는 값으로 확인한다.
+    /// 어느 조합에서도 상세와 관리 모달은 "시트가 하나도 없을 때만" 열린다(시트 위의 시트는 없다). 빠른 메모는 이미 떠 있는 자기 자신에 한해 다시 열어도 된다.
+    @Test func openingIsAllowedOnlyWhenNoSheetIsUp() {
+      for quickMemo in [false, true] {
+        for detail in [false, true] {
+          for modal in Self.everyModal {
+            let none = !MacSheetGate.sheetShown(quickMemo: quickMemo, detail: detail, modal: modal)
+            #expect(MacSheetGate.canOpenDetail(quickMemo: quickMemo, detail: detail, modal: modal) == none)
+            #expect(MacSheetGate.canOpenModal(quickMemo: quickMemo, detail: detail, current: modal) == none)
+          }
+        }
+      }
+    }
+
+    /// 날짜 이동 키(⌘←/→, ⌥⌘←/→)는 시트(빠른 메모, 할 일 상세, 관리 모달)가 떠 있는 동안 보드가 듣지 않는다. `sheetShown`에 넘기는 값으로 확인한다.
     @Test(arguments: [
       (BoardShortcut.leftArrowKeyCode, BoardShortcut.Modifiers([.command])),
       (BoardShortcut.rightArrowKeyCode, BoardShortcut.Modifiers([.command])),
       (BoardShortcut.leftArrowKeyCode, BoardShortcut.Modifiers([.command, .option])),
       (BoardShortcut.rightArrowKeyCode, BoardShortcut.Modifiers([.command, .option])),
     ])
-    func dateKeysAreNotHeardWhileAModalIsUp(keyCode: UInt16, modifiers: BoardShortcut.Modifiers) {
-      func action(modal: MacModal?, quickMemo: Bool) -> BoardShortcut? {
+    func dateKeysAreNotHeardWhileASheetIsUp(keyCode: UInt16, modifiers: BoardShortcut.Modifiers) {
+      func action(modal: MacModal? = nil, quickMemo: Bool = false, detail: Bool = false) -> BoardShortcut? {
         BoardShortcut.action(
           keyCode: keyCode, modifiers: modifiers, isBoard: true, isEditingText: false,
-          sheetShown: MacSheetGate.sheetShown(quickMemo: quickMemo, modal: modal))
+          sheetShown: MacSheetGate.sheetShown(quickMemo: quickMemo, detail: detail, modal: modal))
       }
-      #expect(action(modal: nil, quickMemo: false) != nil)
-      #expect(action(modal: .categories, quickMemo: false) == nil)
-      #expect(action(modal: .routines, quickMemo: false) == nil)
-      #expect(action(modal: .settings(focus: nil), quickMemo: false) == nil)
-      #expect(action(modal: nil, quickMemo: true) == nil)
+      #expect(action() != nil)
+      #expect(action(modal: .categories) == nil)
+      #expect(action(modal: .routines) == nil)
+      #expect(action(modal: .settings(focus: nil)) == nil)
+      #expect(action(quickMemo: true) == nil)
+      #expect(action(detail: true) == nil)
     }
 
     /// 보이지 않는 ⌘T("오늘로")도 시트가 떠 있으면 꺼 둔다.
     @Test func todayShortcutFollowsTheSameGate() {
-      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: false, modal: nil))
-      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: true, modal: nil) == false)
-      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: false, modal: .settings(focus: .jobs)) == false)
+      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: false, detail: false, modal: nil))
+      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: true, detail: false, modal: nil) == false)
+      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: false, detail: true, modal: nil) == false)
+      #expect(MacSheetGate.allowsBoardShortcuts(quickMemo: false, detail: false, modal: .settings(focus: .jobs)) == false)
     }
 
     // MARK: 편집 화면 머리(3.2)
