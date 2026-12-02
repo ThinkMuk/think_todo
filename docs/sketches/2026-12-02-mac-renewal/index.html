@@ -363,6 +363,7 @@ const sections = [
     <div class="board">
       ${piece("채용공고 칸 (시작한 날로 묶음 · 오늘 먼저 · 마감까지 남은 날)", jobsCol({n: 6}), 300)}
       ${piece("빈 목록", emptyJobs, 300)}
+      ${piece("출처가 정해지기 전 (제안 · 지어낸 공고를 보이지 않는다)", `<div class="col" style="height:150px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT/SW/DX·AX</span></div><div class="state">아직 공고 출처가 정해지지 않았어요.</div></div>`, 300)}
       ${piece("좁은 창의 곁 칸 전환", `<div class="col"><div class="tabs" style="margin:10px 12px"><span class="on">읽을거리</span><span>채용</span></div></div>`, 300)}
     </div>`],
   ["widths", `<h2>10. 폭 규칙</h2>

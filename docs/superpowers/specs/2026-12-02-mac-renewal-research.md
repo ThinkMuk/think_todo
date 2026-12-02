@@ -27,7 +27,7 @@
 실제 호출(2026-12-02):
 
 - `topstories.json`이 `[50722317,50718402,50698717,…]`를 돌려줬다. 응답 헤더는 `200`, `application/json`, `access-control-allow-origin: *`, `Cache-Control: no-cache`였다.
-- `item/50722317.json`의 요지는 `{"type":"story","title":"Warren Buffett has died","url":"https://www.cnbc.com/…","score":658,"descendants":246,"time":1796166252,"by":"…","kids":[…]}`다. `time`은 2026-12-01 23:04:12 UTC다.
+- `item/50722317.json`의 요지는 `{"type":"story","title":"…","url":"https://www.cnbc.com/…","score":658,"descendants":246,"time":1796166252,"by":"…","kids":[…]}`다. `time`은 2026-12-01 23:04:12 UTC다.
 
 **N+1 문제**: 목록 1번에 글마다 1번씩 요청해야 하므로, 상위 10건이면 11번이 든다. 동시 요청으로 시간은 줄일 수 있어도 횟수는 그대로다. README도 내부 데이터 구조를 그대로 노출한 API라 네트워크로 쓰기에는 불편하다는 취지로 이 점을 인정한다(의역).
 
