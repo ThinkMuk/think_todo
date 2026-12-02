@@ -310,7 +310,7 @@ function wide(o = {}) {
 function compact(o = {}) {
   let aside;
   if (o.sel) aside = detailCol(300);
-  else if (o.tab === "jobs") aside = `<div class="col" style="width:300px;flex:none"><div class="tabs"><span>읽을거리</span><span class="on">채용</span></div><div class="items">${jobsInner(8)}</div><div class="src">사람인 제공</div></div>`;
+  else if (o.tab === "jobs") aside = `<div class="col" style="width:300px;flex:none"><div class="tabs"><span>읽을거리</span><span class="on">채용</span></div><div class="items">${jobsInner(9)}</div><div class="src">사람인 제공</div></div>`;
   else aside = `<div class="stack" style="width:300px"><div class="tabs" style="margin:0"><span class="on">읽을거리</span><span>채용</span></div>${newsCard("GeekNews", GN, 2)}${newsCard("Hacker News", HN, 2)}${maeil("be")}</div>`;
   return `<div class="win" style="width:1000px;height:640px">${topbar("")}
     <div class="body">${sidebar({sel: 2, fade: true})}<div class="panel">${todayCol({short: true, sel: o.sel})}${aside}</div></div></div>`;

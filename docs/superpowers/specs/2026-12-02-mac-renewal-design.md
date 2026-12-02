@@ -109,7 +109,7 @@
 
 ### 7.1 보이는 것
 
-- 머리: "채용공고", "최근 3일 · IT", 새로 고침. 처음 요청의 "IT/SW/DX·AX"는 "IT"로 적는다. 사람인 직무 표에 DX·AX라는 항목이 없고, 가까운 직무가 모두 IT개발·데이터 안에 있기 때문이다(7.2절).
+- 머리: "채용공고", "최근 3일 · IT", 새로 고침. 처음 요청의 "IT/SW/DX·AX"를 "IT"로 줄이는 것은 제안이다(결정 ⑪). 사람인 직무 표에 DX·AX라는 항목이 없고, 가까운 직무가 모두 IT개발·데이터 안에 있기 때문이다(7.2절).
 - 시작한 날로 묶는다: "오늘 시작", "어제", "그제". 오늘 시작한 것이 맨 위다. 날은 한국 시간으로 가른다.
 - 항목은 짧은 줄 하나다: 회사(`company.detail.name`), 공고 제목(`position.title`), 딱지 둘(직무 `position.job-code.name`의 첫 이름, 경력 `position.experience-level.name`), 오른쪽에 마감까지 남은 날(D-12). 공고 본문은 가져오지도 보이지도 않는다.
 - 마감 표시는 `close-type.code`로 먼저 가른다. 1(접수 마감일)이면 `expiration-timestamp`로 D-일을 세고, 2·3·4면 "채용 시", "상시", "수시"라고 적는다. 마감일이 없는 공고의 `expiration-timestamp`에는 먼 미래 값이 들어 있는 것을 샘플에서 봤다.
@@ -176,7 +176,7 @@
 ### 7.6 2단계에서 결정 ⑩ 없이 만드는 것과 기다리는 것
 
 - 만든다: 요청 만들기, 응답과 에러 해석, "최근 3일" 거르기와 날로 묶기, 마감 표시, 상태 모델, 캐시, 채용 칸 뷰, 설정의 키 입력 구역.
-- 기다린다: 기업을 좁히는 한 군데(요청의 `stock` 값, 또는 기업 이름으로 거르는 순수 함수와 목록 관리 화면). 결정 전에는 좁히지 않은 IT 공고가 보인다.
+- 기다린다: 기업을 좁히는 한 군데(요청의 `stock` 값, 또는 기업 이름으로 거르는 순수 함수와 목록 관리 화면). 결정 전에 좁히지 않은 IT 공고를 보일지는 결정 ⑫다(제안: 보인다).
 
 ## 8. 가져오기 구조 (2단계 구현 방향)
 
@@ -199,7 +199,7 @@
 - **어디에 두나**: Keychain에만 둔다. 이미 있는 `app/ThinkTodo/KeychainAPIKeyStore.swift`(`KeychainAPIKeyStore`, 프로토콜은 `app/Packages/ThinkTodoCore/Sources/ThinkTodoCore/Network/APIKeyStore.swift`의 `APIKeyStore`)를 그대로 쓰고, 서버 키와 섞이지 않게 `service`와 `account`만 다른 값을 준다(예: `com.thinkmuk.thinktodo.saramin`, `access-key`). 새 저장 코드를 만들지 않는다. `UserDefaults`, SwiftData, 캐시 파일에는 넣지 않는다. 기기 사이에 동기화하지 않는다(기존 코드가 이 기기 전용으로 저장한다).
 - **넣는 자리**: 설정 화면(`app/ThinkTodo/Settings/SettingsView.swift`)의 "서버" 구역 아래에 "채용공고" 구역을 더한다. 꼴은 `serverSection`을 따른다: `FormCaption("채용공고")`, `SurfaceCard`, 가려지는 입력칸 하나(자리 글은 키가 있으면 "저장된 키가 있어요", 없으면 "사람인 키"), 오른쪽에 "지우기", "연결 확인", "저장". 저장하면 입력칸을 비우고, 저장된 키는 다시 보이지 않는다. 구역 아래 작은 글로 "사람인 Open API에서 직접 발급한 키를 넣어요. 키는 이 맥의 키체인에만 저장돼요."를 둔다. 맥에만 보인다(`#if os(macOS)`). 채용 칸이 맥에만 있기 때문이다.
 - **연결 확인**: `count=1`로 한 번 불러 본문 `code`를 본다. 결과는 구역 안에 한 줄로 적는다("연결됐어요", "키가 맞지 않아요", "오늘 요청 한도를 다 썼어요", "확인하지 못했어요").
-- **채용 칸에서 가는 길**: 키 없음·키 틀림 상태의 "설정 열기"는 맥 관리 화면의 설정을 연다(지금 사이드바에서 설정으로 가는 것과 같은 길).
+- **채용 칸에서 가는 길**: 키 없음·키 틀림 상태의 "설정 열기"는 맥의 설정 화면을 연다. 지금 설정은 `app/ThinkTodo/Views/Mac/MacRoot.swift`가 `SettingsView`를 띄운다. 칸에서 그 화면으로 넘어가는 연결은 2단계에서 그 코드를 보고 정한다.
 - **키가 새지 않게**: 키가 쿼리에 들어가므로 요청 주소 전체가 비밀이다.
   - 키가 없으면 요청을 만들지 않는다.
   - 주소를 로그, 캐시 파일 이름, 캐시 내용, 화면의 오류 글에 쓰지 않는다. 캐시 파일 이름은 고정된 이름이다.
@@ -233,7 +233,7 @@
 ## 10. 지우는 것과 테스트 영향 (2단계 범위)
 
 - 지우는 뷰: `WeekStrip`, `SideDayColumn`, `MacAsideColumn`, `MiniMonthView`, `FillingCircle`, `WeekDayCell`. 딸린 계산 `WeekTicks`, `FillLevel`, `FillState`.
-- 고치는 것: `MacLayout`(단계와 칸), `MacBoardPanel`, `MacSidebar`, `PickedDayColumn`(머리, 폭에 따른 분기 제거), `MacRoot`(한 주 띠 제거), `MonthView`(칸 높이 인자), `ComponentGallery`(새 컴포넌트 추가, 지운 것 제거). `SettingsView`와 `SettingsViewModel`(사람인 키 구역, 8.2절), `FeedFetching`을 쓰는 곳(요청을 받게 바뀐다).
+- 고치는 것: `MacLayout`(단계와 칸), `MacBoardPanel`, `MacSidebar`, `PickedDayColumn`(머리, 폭에 따른 분기 제거), `MacRoot`(한 주 띠 제거), `MonthView`(칸 높이 인자), `ComponentGallery`(새 컴포넌트 추가, 지운 것 제거). `SettingsView`와 `SettingsViewModel`(사람인 키 구역, 8.2절).
 - 남기는 것: 주 모델(4절), `BoardShortcut`·`BoardKeyMonitor`, `MacDetailSlot`, `CategoryFilter`, `ChipChoice`, `MacManagePane`.
 - 테스트: `WeekTicksTests`, `FillLevelTests`, `FillStateTests`는 지운다. `MacLayoutTests`는 새 표(2절)로 다시 쓴다. `MacBoardRenderTests`, `AXPressTests`, `BoardComponentTextTests`, `ComponentGalleryTests`는 한 주 띠·옆 칸·곁 칸을 보는 경우를 지우고 새 칸의 경우를 더한다. 새 테스트는 코어(해석, 고르기, 거르기)와 앱(상태 모델, 접근성 누르기, 화면 밖 렌더)에 더한다. 정확한 수는 2단계 계획에서 센다.
 
@@ -251,4 +251,6 @@
 
 아직 정해지지 않은 것
 
-⑩ "대기업·중견기업만"을 어떻게 거를지. 사람인 문서에 기업 규모 파라미터와 필드가 없어서 그대로는 할 수 없다. 대안은 가(상장사 `stock`으로 좁히기), 나(사용자가 관리하는 기업 이름 목록으로 앱에서 거르기), 다(기업 이름을 검색어로 보내기), 라(가 + 나)다(7.3절). 제안은 가로 시작하는 것이다. 2단계는 이 결정 없이 시작할 수 있고, 정해지기 전에는 좁히지 않은 IT 공고가 보인다(7.6절).
+⑩ "대기업·중견기업만"을 어떻게 거를지. 사람인 문서에 기업 규모 파라미터와 필드가 없어서 그대로는 할 수 없다. 대안은 가(상장사 `stock`으로 좁히기), 나(사용자가 관리하는 기업 이름 목록으로 앱에서 거르기), 다(기업 이름을 검색어로 보내기), 라(가 + 나)다(7.3절). 제안은 가로 시작하는 것이다. 2단계는 이 결정 없이 시작할 수 있다(7.6절).
+⑪ 채용 칸 머리의 작은 글. 처음 요청은 "IT/SW/DX·AX"였다. 사람인 직무 표에 DX·AX 항목이 없고 가까운 직무(AI, 머신러닝, 데이터)가 모두 IT개발·데이터 안에 있어서 "최근 3일 · IT"로 줄이기를 제안한다. 대안은 글을 그대로 두는 것이다(받는 공고는 같다).
+⑫ ⑩이 정해지기 전의 채용 칸. 제안은 좁히지 않은 IT 공고를 보이는 것이다(대기업·중견이 아닌 공고도 섞인다). 대안은 ⑩이 정해질 때까지 "기업을 고르는 방법이 정해지지 않았어요" 같은 안내 한 줄만 보이는 것이다.
