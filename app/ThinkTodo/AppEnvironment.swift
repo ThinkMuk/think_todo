@@ -103,7 +103,8 @@ final class AppEnvironment {
     }
     #if os(macOS)
       // 팀 서명으로 그룹 컨테이너를 쓰게 되면 옛 위치(Application Support)의 저장소와 설정을 한 번 옮긴다. 저장소를 열기 전이어야 한다.
-      // 실패하면 던지고(시작 오류 화면), 그룹에는 아무것도 남지 않는다. ad-hoc 서명은 그룹을 쓰지 않으므로 여기를 지나지 않는다.
+      // 실패하면 던지고(시작 오류 화면), 그룹에는 저장소 파일이 남지 않는다(설정은 남을 수 있고 다음 실행에 무해하다). 옛 파일은 지우지 않는다.
+      // ad-hoc 서명은 그룹을 쓰지 않으므로 여기를 지나지 않는다.
       if mode == .persistent, SharedStoreLocation.usesGroupContainer, let groupStoreURL = storeURL {
         try LegacyStoreMigration.run(
           from: SharedStoreLocation.legacyStoreURL, to: groupStoreURL,
