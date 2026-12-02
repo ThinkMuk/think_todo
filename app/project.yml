@@ -82,6 +82,9 @@ targets:
       # 저장소 위치(앱과 같은 경로로 풀려야 한다)와 색 값. 앱 타깃의 파일을 그대로 함께 컴파일한다.
       - path: ThinkTodo/SharedStoreLocation.swift
       - path: ThinkTodo/DesignTokens.swift
+      # 대형·중형·소형의 진행 링(앱 달력과 같은 카테고리 색 그라디언트). 둘 다 SwiftUI, 코어, `DesignTokens`만 쓴다.
+      - path: ThinkTodo/Calendar/RingGradient.swift
+      - path: ThinkTodo/Components/DayProgressRing.swift
     dependencies:
       - package: ThinkTodoCore
         product: ThinkTodoCore

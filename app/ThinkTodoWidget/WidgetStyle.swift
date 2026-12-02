@@ -109,6 +109,9 @@ struct WidgetTheme {
     }
   }
 
+  /// 달력과 할 일 목록 사이 가름선. 링 트랙과 같은 값이다.
+  var divider: Color { ringTrack }
+
   /// 오늘 날짜 숫자. 시스템 모드는 색이 없어 굵기와 밑줄로 가른다(`isSystem`).
   var today: Color {
     isSystem ? .white : Palette.highlight

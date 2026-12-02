@@ -5,17 +5,6 @@ import WidgetKit
 
 private typealias Palette = DesignTokens.Palette
 
-/// 위젯 글꼴. 홈 화면 위젯은 칸 크기가 정해져 있어 고정 크기를 쓰고, 굵기는 보통과 중간만 쓴다.
-private enum WidgetFont {
-  static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-    .system(size: size, weight: weight)
-  }
-
-  static func number(_ size: CGFloat) -> Font {
-    .system(size: size, weight: .regular, design: .rounded)
-  }
-}
-
 /// 크기별 화면. 홈 화면 두 크기는 앱 색(다크 고정, canvas 바탕)으로 그리고, 잠금화면 두 크기는 시스템이 단색으로 그리므로 색 토큰을 쓰지 않는다.
 /// 설정(`TodayWidget`)이 기본 여백을 끄므로 홈 화면 두 크기는 안쪽 여백 16을 여기서 직접 준다.
 struct TodayWidgetView: View {
@@ -151,34 +140,6 @@ private struct TodayRing: View {
           // 수치로는 가운데지만 눈에는 위로 떠 보여서 지름의 2%만큼 내린다(78 지름에서 약 1.5pt).
           .offset(y: diameter * 0.02)
       }
-    }
-  }
-}
-
-/// 링 안에 그리는 체크와 플러스. 좌표는 78 한 변의 정사각형 기준이고 그린 크기에 맞춰 늘고 준다.
-private enum RingGlyph {
-  static let check = Glyph { s in
-    var path = Path()
-    path.move(to: CGPoint(x: 28 * s, y: 40 * s))
-    path.addLine(to: CGPoint(x: 36 * s, y: 48 * s))
-    path.addLine(to: CGPoint(x: 51 * s, y: 31 * s))
-    return path
-  }
-
-  static let plus = Glyph { s in
-    var path = Path()
-    path.move(to: CGPoint(x: 39 * s, y: 30 * s))
-    path.addLine(to: CGPoint(x: 39 * s, y: 48 * s))
-    path.move(to: CGPoint(x: 30 * s, y: 39 * s))
-    path.addLine(to: CGPoint(x: 48 * s, y: 39 * s))
-    return path
-  }
-
-  struct Glyph: Shape {
-    let build: @Sendable (_ scale: CGFloat) -> Path
-
-    func path(in rect: CGRect) -> Path {
-      build(min(rect.width, rect.height) / 78)
     }
   }
 }
