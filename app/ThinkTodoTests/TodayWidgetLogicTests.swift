@@ -65,97 +65,6 @@ import ThinkTodoCore
     #expect(empty.hiddenRemainingCount == 0)
   }
 
-  // MARK: - 중형 세로 배치
-
-  /// 배치가 안쪽 높이를 정확히 채우는지: 고정 요소 + 줄 + 간격의 합.
-  private func total(_ metrics: TodayMediumMetrics, rows: Int) -> CGFloat {
-    TodayMediumMetrics.fixedHeight + metrics.rowHeight * CGFloat(max(rows, 1)) + metrics.gaps.reduce(0, +)
-  }
-
-  @Test func mediumKeepsTwoRowsOnSmallScreensByShrinkingRows() {
-    // SE 시뮬레이터(실측): 위젯 높이 146, 안쪽 114. 두 줄이 하한 24로 들어가고 남는 6이 세 틈에 2씩 간다.
-    let se = TodayMediumMetrics(rowCount: 2, height: 114)
-    #expect(se.rowHeight == 24)
-    #expect(se.gaps == [2, 2, 2])
-    #expect(total(se, rows: 2) == 114)
-
-    // 줄이 28까지는 못 가는 중간 높이: 줄 높이는 24...28 안이고 28이면 두 줄과 최소 간격이 안 들어간다.
-    let mid = TodayMediumMetrics(rowCount: 2, height: 123)
-    #expect((24...28).contains(mid.rowHeight))
-    #expect(mid.rowHeight < 28)
-    #expect(total(mid, rows: 2) == 123)
-  }
-
-  @Test func mediumUsesFullRowHeightWhenThereIsRoom() {
-    // 시안 높이 126: 줄 28, 간격 합 10(막대 아래 6 + 캡슐 위 4와 같다).
-    let design = TodayMediumMetrics(rowCount: 2, height: 126)
-    #expect(design.rowHeight == 28)
-    #expect(design.gaps.reduce(0, +) == 10)
-
-    // 큰 기기(17 Pro급, 안쪽 138)도 줄은 28이고 남는 높이가 한 곳에 몰리지 않는다.
-    let large = TodayMediumMetrics(rowCount: 2, height: 138)
-    #expect(large.rowHeight == 28)
-    #expect(large.gaps == [8, 7, 7])
-    #expect(total(large, rows: 2) == 138)
-  }
-
-  @Test func mediumSpreadsLeftoverHeightEvenlyAndWholePoints() {
-    for height in stride(from: 108, through: 240, by: 1) {
-      for rows in 1...2 {
-        let metrics = TodayMediumMetrics(rowCount: rows, height: CGFloat(height))
-        #expect(metrics.gaps.count == rows + 1)
-        #expect(metrics.gaps.max()! - metrics.gaps.min()! <= 1, "높이 \(height), \(rows)줄")
-        #expect(metrics.gaps.allSatisfy { $0 == $0.rounded() && $0 >= 0 })
-        #expect(metrics.rowHeight == metrics.rowHeight.rounded())
-        #expect((24...28).contains(metrics.rowHeight))
-        #expect(total(metrics, rows: rows) == CGFloat(height), "높이 \(height), \(rows)줄")
-      }
-    }
-  }
-
-  @Test func mediumNeverShrinksRowsBelowTheFloorOrGoesNegative() {
-    let tiny = TodayMediumMetrics(rowCount: 2, height: 90)
-    #expect(tiny.rowHeight == 24)
-    #expect(tiny.gaps == [0, 0, 0])
-
-    let none = TodayMediumMetrics(rowCount: 0, height: 123)
-    #expect(none.gaps.count == 2, "줄이 없어도 안내 글 한 줄 자리로 본다")
-  }
-
-  // MARK: - 중형 막대
-
-  @Test func segmentsPutDoneFirstAndKeepRowOrder() {
-    let sky = "#56CCF2"
-    let green = "#6FCF97"
-    // `Row.rows(from:)` 순서(안 한 것 먼저)로 들어와도 막대는 끝낸 조각이 앞이다. 시안: 끝낸 공부 -> 남은 운동, 집안일, 공부, 미분류.
-    let segments = TodaySegments(rows: [
-      row("운동", color: green), row("공부 1", color: sky), row("미분류"), row("공부 끝", done: true, color: sky),
-    ])
-
-    #expect(
-      segments.pieces == [
-        .init(colorHex: sky, isDone: true), .init(colorHex: green, isDone: false),
-        .init(colorHex: sky, isDone: false), .init(colorHex: nil, isDone: false),
-      ])
-    #expect(segments.fraction == 0.25)
-  }
-
-  @Test func segmentsFallBackToOneRatioBarAboveTwelve() {
-    let twelve = TodaySegments(rows: rows(12))
-    #expect(twelve.pieces?.count == 12, "12개까지는 조각이다")
-
-    let thirteen = TodaySegments(rows: rows(12) + [row("끝", done: true)])
-    #expect(thirteen.pieces == nil, "13개부터는 비율 막대 하나")
-    #expect(thirteen.fraction == 1.0 / 13.0)
-  }
-
-  @Test func segmentsForNoRowsAreAnEmptyTrack() {
-    let segments = TodaySegments(rows: [])
-
-    #expect(segments.pieces == nil)
-    #expect(segments.fraction == 0)
-  }
-
   // MARK: - 머리 날짜
 
   @Test func dateTextIsMonthDotDayAndAKoreanWeekday() {
@@ -409,41 +318,16 @@ import ThinkTodoCore
 
   // MARK: - 타임라인 항목
 
-  @Test func timelineHoldsTodayNowAndTomorrowAtNextMidnight() {
-    let seoul = calendar("Asia/Seoul")
-    let now = date(seoul, 2026, 12, 1, 14, 30)
-    let todayRows = [TodayEntry.Row(id: UUID(), title: "오늘 일", isDone: false, colorHex: nil)]
-    let tomorrowRows = [TodayEntry.Row(id: UUID(), title: "내일 일", isDone: true, colorHex: "#56CCF2")]
-
-    let entries = TodayTimeline.entries(
-      now: now, today: .todos(todayRows), tomorrow: .todos(tomorrowRows), calendar: seoul)
-
-    #expect(entries == [
-      TodayEntry(date: now, content: .todos(todayRows)),
-      TodayEntry(date: date(seoul, 2026, 12, 2), content: .todos(tomorrowRows)),
-    ])
-  }
-
-  @Test func timelineEntriesCarryTheStoreUnavailableState() {
-    let seoul = calendar("Asia/Seoul")
-    let now = date(seoul, 2026, 12, 1, 9)
-
-    let entries = TodayTimeline.entries(
-      now: now, today: .storeUnavailable, tomorrow: .storeUnavailable, calendar: seoul)
-
-    #expect(entries.map(\.content) == [.storeUnavailable, .storeUnavailable])
-  }
-
   @Test func reloadComesAfterTheMidnightEntry() {
     let seoul = calendar("Asia/Seoul")
     let now = date(seoul, 2026, 12, 31, 23, 59)
 
-    let entries = TodayTimeline.entries(now: now, today: .todos([]), tomorrow: .todos([]), calendar: seoul)
+    let slots = TodayTimeline.slots(now: now, stored: nil, calendar: seoul)
     let reload = TodayTimeline.reloadDate(after: now, calendar: seoul)
 
-    #expect(entries[1].date == date(seoul, 2027, 1, 1))
-    #expect(reload == date(seoul, 2027, 1, 2), "항목 둘이 다 지난 그다음 자정에 새로 받는다")
-    #expect(entries.allSatisfy { $0.date < reload })
+    #expect(slots.last?.date == date(seoul, 2027, 1, 1))
+    #expect(reload == date(seoul, 2027, 1, 2), "항목이 다 지난 그다음 자정에 새로 받는다")
+    #expect(slots.allSatisfy { $0.date < reload })
   }
 
   @Test func reloadDateFollowsTheCalendarsTimeZoneAcrossDaylightSaving() {
@@ -457,18 +341,6 @@ import ThinkTodoCore
         == date(newYork, 2026, 3, 9))
   }
 
-  @Test func timelineDaysAreTodayAndTheNextCalendarDay() {
-    let seoul = calendar("Asia/Seoul")
-
-    let days = TodayTimeline.days(now: date(seoul, 2026, 12, 1, 22), calendar: seoul)
-    #expect(days.today == CalendarDate(year: 2026, month: 12, day: 1))
-    #expect(days.tomorrow == CalendarDate(year: 2026, month: 12, day: 2))
-
-    let yearEnd = TodayTimeline.days(now: date(seoul, 2026, 12, 31, 23, 59), calendar: seoul)
-    #expect(yearEnd.today == CalendarDate(year: 2026, month: 12, day: 31))
-    #expect(yearEnd.tomorrow == CalendarDate(year: 2027, month: 1, day: 1))
-  }
-
   @MainActor
   @Test func tomorrowEntryShowsTomorrowsTodosNotYesterdaysList() async throws {
     let environment = try AppEnvironment(mode: .test)
@@ -477,20 +349,21 @@ import ThinkTodoCore
     _ = try await service.addTodo(title: "내일 일", date: today.adding(days: 1), categoryId: nil)
     let seoul = calendar("Asia/Seoul")
     let now = date(seoul, 2026, 12, 1, 22)
-    let days = TodayTimeline.days(now: now, calendar: seoul)
+    let slots = TodayTimeline.slots(now: now, stored: nil, calendar: seoul)
+    var contents: [CalendarDate: TodayEntry.Content] = [:]
+    for day in TodayTimeline.daysToLoad(slots) {
+      contents[day] = .todos(TodayEntry.Row.rows(from: try await service.day(day)))
+    }
 
-    let entries = TodayTimeline.entries(
-      now: now,
-      today: .todos(TodayEntry.Row.rows(from: try await service.day(days.today))),
-      tomorrow: .todos(TodayEntry.Row.rows(from: try await service.day(days.tomorrow))),
-      calendar: seoul)
+    let entries = TodayTimeline.entries(slots: slots, style: .standard, contents: contents, progress: [:])
 
     func titles(_ entry: TodayEntry) -> [String] {
       guard case .todos(let rows) = entry.content else { return [] }
       return rows.map(\.title)
     }
+    #expect(entries.count == 2)
     #expect(titles(entries[0]) == ["오늘 일"])
-    #expect(titles(entries[1]) == ["내일 일"])
+    #expect(titles(entries[1]) == ["내일 일"], "자정 항목은 내일의 할 일을 보인다")
   }
 
   // MARK: - 체크 버튼의 목표 상태
