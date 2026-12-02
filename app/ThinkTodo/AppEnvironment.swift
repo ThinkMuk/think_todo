@@ -8,8 +8,9 @@ typealias TodoCategory = ThinkTodoCore.Category
 
 /// 앱이 쓰는 저장소, 서비스, 서버 연결을 한 번 조립해 들고 있는다.
 ///
-/// `store`와 `service`는 앱 프로세스 안에서 하나다. iOS에서는 위젯 확장이 같은 파일을 자기 프로세스에서 따로
-/// `SwiftDataStore`로 열어 쓴다(그 쓰기가 앱의 다음 읽기에 보이는지는 한 프로세스 안 두 인스턴스로만 확인했다).
+/// `store`와 `service`는 앱 프로세스 안에서 하나다. 위젯 확장은 같은 파일을 자기 프로세스에서 따로
+/// `SwiftDataStore`로 열어 쓴다(iOS, 그리고 팀 서명으로 앱 그룹을 쓰는 맥. 그 쓰기가 앱의 다음 읽기에 보이는지는
+/// 한 프로세스 안 두 인스턴스로만 확인했다).
 /// 서버 주소나 키가 바뀌면 `sync`만 새로 만든다. 그래서 `SyncEngine`을 붙잡고 있는 쪽(A4의
 /// `SyncScheduler`)은 인스턴스를 저장하지 말고 쓸 때마다 `sync`를 읽어야 한다.
 ///
@@ -100,6 +101,15 @@ final class AppEnvironment {
       self.transport = transport ?? UnreachableTransport()
       self.defaults = defaults ?? Self.throwawayDefaults()
     }
+    #if os(macOS)
+      // 팀 서명으로 그룹 컨테이너를 쓰게 되면 옛 위치(Application Support)의 저장소와 설정을 한 번 옮긴다. 저장소를 열기 전이어야 한다.
+      // 실패하면 던지고(시작 오류 화면), 그룹에는 아무것도 남지 않는다. ad-hoc 서명은 그룹을 쓰지 않으므로 여기를 지나지 않는다.
+      if mode == .persistent, SharedStoreLocation.usesGroupContainer, let groupStoreURL = storeURL {
+        try LegacyStoreMigration.run(
+          from: SharedStoreLocation.legacyStoreURL, to: groupStoreURL,
+          legacyDefaults: .standard, groupDefaults: self.defaults)
+      }
+    #endif
     self.feeds = feeds ?? FeedDependencies.make(mode: mode, defaults: self.defaults)
     store = try SwiftDataStore(url: storeURL)
     service = TodoService(store: store)
