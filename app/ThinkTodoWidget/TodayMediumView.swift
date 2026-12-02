@@ -100,7 +100,7 @@ struct TodayMediumView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       } else {
-        let slots = TodoListSlots(todoCount: rows.count, lines: Metrics.rows, more: .extraLine)
+        let slots = TodoListSlots(isDone: rows.map(\.isDone), lines: Metrics.rows, more: .extraLine)
         VStack(alignment: .leading, spacing: 0) {
           surface {
             ForEach(Array(rows.prefix(slots.visibleCount))) { row in

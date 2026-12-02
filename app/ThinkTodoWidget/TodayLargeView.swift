@@ -109,7 +109,7 @@ struct TodayLargeView: View {
             text: entry.selectedDay == entry.today ? "오늘은 비어 있어요." : "이 날은 비어 있어요.",
             height: Metrics.todoRowHeight, theme: theme)
         } else {
-          let slots = TodoListSlots(todoCount: rows.count, lines: lines, more: .replacesLastLine)
+          let slots = TodoListSlots(isDone: rows.map(\.isDone), lines: lines, more: .replacesLastLine)
           ForEach(Array(rows.prefix(slots.visibleCount))) { row in
             WidgetTodoRow(row: row, height: Metrics.todoRowHeight, theme: theme)
           }

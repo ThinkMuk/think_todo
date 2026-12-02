@@ -102,29 +102,43 @@ struct TodoListSlots: Equatable, Sendable {
 
   /// 그릴 할 일 줄 수.
   let visibleCount: Int
-  /// "+n개 더"의 n. 보이지 않는 할 일 전부(끝낸 것도 센다). 0이면 그 줄을 그리지 않는다.
+  /// "+n개 더"의 n. 보이지 않는 줄 가운데 안 끝낸 것만 센다(설계 3.1: 옛 `TodayLayout.hiddenRemainingCount`와 같다). 0이면 그 줄을 그리지 않는다.
   let moreCount: Int
 
   /// - Parameters:
-  ///   - todoCount: 그 날의 할 일 수.
+  ///   - isDone: 그 날의 할 일을 목록 순서대로 늘어놓은 끝냄 여부.
   ///   - lines: 할 일 줄이 들어갈 수 있는 줄 수. 0 이하면 아무것도 그리지 않는다("+n개 더"를 둘 자리도 없다).
-  init(todoCount: Int, lines: Int, more: More) {
-    let count = max(todoCount, 0)
+  ///
+  /// 넘쳐도 숨는 줄이 모두 끝낸 것이면 "+n개 더"는 0이고 그 줄을 그리지 않는다(옛 함수가 그랬다). 대형(`.replacesLastLine`)은
+  /// 그때 마지막 줄 자리를 비우지 않고 줄 수만큼 다 보인다.
+  init(isDone: [Bool], lines: Int, more: More) {
     guard lines > 0 else {
       visibleCount = 0
       moreCount = 0
       return
     }
-    if count <= lines {
-      visibleCount = count
+    if isDone.count <= lines {
+      visibleCount = isDone.count
       moreCount = 0
       return
     }
-    switch more {
-    case .replacesLastLine: visibleCount = lines - 1
-    case .extraLine: visibleCount = lines
+    /// `shown`줄을 보였을 때 그 뒤에 숨는 줄 가운데 안 끝낸 것의 수.
+    func unfinished(after shown: Int) -> Int {
+      isDone.dropFirst(shown).filter { !$0 }.count
     }
-    moreCount = count - visibleCount
+    switch more {
+    case .extraLine:
+      visibleCount = lines
+      moreCount = unfinished(after: lines)
+    case .replacesLastLine:
+      if unfinished(after: lines) == 0 {
+        visibleCount = lines
+        moreCount = 0
+      } else {
+        visibleCount = lines - 1
+        moreCount = unfinished(after: lines - 1)
+      }
+    }
   }
 
   static func moreText(_ count: Int) -> String {

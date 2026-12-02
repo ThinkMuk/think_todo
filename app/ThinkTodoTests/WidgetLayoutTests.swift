@@ -77,72 +77,137 @@ import Testing
 
   // MARK: - 넘칠 때 "+n개 더"
 
+  /// 안 끝낸 할 일 `todo`개 다음에 끝낸 할 일 `done`개(앱이 목록을 보내는 순서).
+  private func rows(todo: Int, done: Int = 0) -> [Bool] {
+    Array(repeating: false, count: todo) + Array(repeating: true, count: done)
+  }
+
   @Test func largeShowsEverythingWhenItFits() {
-    let none = TodoListSlots(todoCount: 0, lines: 3, more: .replacesLastLine)
+    let none = TodoListSlots(isDone: [], lines: 3, more: .replacesLastLine)
     #expect(none.visibleCount == 0)
     #expect(none.moreCount == 0)
 
-    let exact = TodoListSlots(todoCount: 3, lines: 3, more: .replacesLastLine)
+    let exact = TodoListSlots(isDone: rows(todo: 3), lines: 3, more: .replacesLastLine)
     #expect(exact.visibleCount == 3)
     #expect(exact.moreCount == 0, "줄 수와 같으면 넘치지 않는다")
   }
 
   @Test func largeOverflowTurnsTheLastLineIntoTheMoreRow() {
     // 설계 3.1: 넘치는 날 실제로 보이는 할 일은 6주 1개, 5주 2개, 4주 3개.
-    let sixWeeks = TodoListSlots(todoCount: 5, lines: 2, more: .replacesLastLine)
+    let sixWeeks = TodoListSlots(isDone: rows(todo: 5), lines: 2, more: .replacesLastLine)
     #expect(sixWeeks.visibleCount == 1)
     #expect(sixWeeks.moreCount == 4)
 
-    let fiveWeeks = TodoListSlots(todoCount: 6, lines: 3, more: .replacesLastLine)
+    let fiveWeeks = TodoListSlots(isDone: rows(todo: 6), lines: 3, more: .replacesLastLine)
     #expect(fiveWeeks.visibleCount == 2)
     #expect(fiveWeeks.moreCount == 4)
 
-    let fourWeeks = TodoListSlots(todoCount: 4, lines: 4, more: .replacesLastLine)
+    let fourWeeks = TodoListSlots(isDone: rows(todo: 4), lines: 4, more: .replacesLastLine)
     #expect(fourWeeks.visibleCount == 4, "네 개가 네 줄에 들어가면 넘치지 않는다")
     #expect(fourWeeks.moreCount == 0)
-    let fourWeeksOver = TodoListSlots(todoCount: 5, lines: 4, more: .replacesLastLine)
+    let fourWeeksOver = TodoListSlots(isDone: rows(todo: 5), lines: 4, more: .replacesLastLine)
     #expect(fourWeeksOver.visibleCount == 3)
     #expect(fourWeeksOver.moreCount == 2)
   }
 
+  @Test func largeCountsOnlyTheUnfinishedAmongTheHiddenRows() {
+    // 설계 3.1: "+n개 더"는 숨은 줄 가운데 안 끝낸 것만 센다(`TodayLayout.hiddenRemainingCount`와 같다).
+    // 안 끝낸 4 + 끝낸 3, 세 줄: 세 줄 뒤에 안 끝낸 것이 남으니 두 줄만 보이고, 숨은 다섯 줄 가운데 안 끝낸 2개만 센다.
+    let slots = TodoListSlots(isDone: rows(todo: 4, done: 3), lines: 3, more: .replacesLastLine)
+    #expect(slots.visibleCount == 2)
+    #expect(slots.moreCount == 2)
+  }
+
+  @Test func largeWithOnlyFinishedRowsHiddenShowsEveryLineAndNoMoreRow() {
+    // 옛 `hiddenRemainingCount`는 숨은 줄에 안 끝낸 것이 없으면 0이었고 "외 n개"를 그리지 않았다.
+    // 넘쳐도 숨는 것이 끝낸 것뿐이면 줄을 다 보이고 "+n개 더" 줄을 두지 않는다.
+    let slots = TodoListSlots(isDone: rows(todo: 2, done: 3), lines: 3, more: .replacesLastLine)
+    #expect(slots.visibleCount == 3)
+    #expect(slots.moreCount == 0)
+
+    let allDone = TodoListSlots(isDone: rows(todo: 0, done: 6), lines: 2, more: .replacesLastLine)
+    #expect(allDone.visibleCount == 2)
+    #expect(allDone.moreCount == 0)
+  }
+
+  @Test func largeCountsTheActualHiddenRowsNotAnAssumedOrder() {
+    // 끝낸 줄이 가운데 끼어 있어도 숨은 조각에서 센다. 세 줄 뒤에 안 끝낸 것이 있어 두 줄만 보이고,
+    // 숨은 [안 끝낸, 끝낸, 안 끝낸] 가운데 안 끝낸 2개를 센다.
+    let mixed = TodoListSlots(isDone: [false, true, false, true, false], lines: 3, more: .replacesLastLine)
+    #expect(mixed.visibleCount == 2)
+    #expect(mixed.moreCount == 2)
+
+    // 세 줄 뒤가 [끝낸]뿐이면 넘쳐도 줄을 다 보인다.
+    let tailDone = TodoListSlots(isDone: [false, true, false, true], lines: 3, more: .replacesLastLine)
+    #expect(tailDone.visibleCount == 3)
+    #expect(tailDone.moreCount == 0)
+
+    // 두 줄이면: 세 줄째가 안 끝낸 것이라 한 줄만 보이고, 숨은 [끝낸, 안 끝낸] 가운데 안 끝낸 1개.
+    let two = TodoListSlots(isDone: [false, true, false], lines: 2, more: .replacesLastLine)
+    #expect(two.visibleCount == 1)
+    #expect(two.moreCount == 1)
+  }
+
   @Test func largeWithOneLineShowsOnlyTheMoreRowWhenItOverflows() {
-    let fits = TodoListSlots(todoCount: 1, lines: 1, more: .replacesLastLine)
+    let fits = TodoListSlots(isDone: rows(todo: 1), lines: 1, more: .replacesLastLine)
     #expect(fits.visibleCount == 1)
     #expect(fits.moreCount == 0)
 
-    let over = TodoListSlots(todoCount: 3, lines: 1, more: .replacesLastLine)
+    let over = TodoListSlots(isDone: rows(todo: 3), lines: 1, more: .replacesLastLine)
     #expect(over.visibleCount == 0)
     #expect(over.moreCount == 3)
+
+    let overButDone = TodoListSlots(isDone: rows(todo: 1, done: 2), lines: 1, more: .replacesLastLine)
+    #expect(overButDone.visibleCount == 1, "숨는 것이 끝낸 것뿐이면 한 줄을 그대로 보인다")
+    #expect(overButDone.moreCount == 0)
   }
 
   @Test func noLinesShowNothingAndNoMoreRow() {
     // 줄이 하나도 없으면 "+n개 더"를 그릴 자리도 없다.
     for more in [TodoListSlots.More.replacesLastLine, .extraLine] {
-      let zero = TodoListSlots(todoCount: 4, lines: 0, more: more)
+      let zero = TodoListSlots(isDone: rows(todo: 4), lines: 0, more: more)
       #expect(zero.visibleCount == 0)
       #expect(zero.moreCount == 0)
-      let negative = TodoListSlots(todoCount: 4, lines: -2, more: more)
+      let negative = TodoListSlots(isDone: rows(todo: 4), lines: -2, more: more)
       #expect(negative.visibleCount == 0)
       #expect(negative.moreCount == 0)
     }
   }
 
   @Test func mediumKeepsAllThreeLinesAndAddsTheMoreRowBelow() {
-    let fits = TodoListSlots(todoCount: 3, lines: WidgetMetrics.Medium.rows, more: .extraLine)
+    let lines = WidgetMetrics.Medium.rows
+    let fits = TodoListSlots(isDone: rows(todo: 3), lines: lines, more: .extraLine)
     #expect(fits.visibleCount == 3)
     #expect(fits.moreCount == 0)
 
-    let few = TodoListSlots(todoCount: 2, lines: WidgetMetrics.Medium.rows, more: .extraLine)
+    let few = TodoListSlots(isDone: rows(todo: 2), lines: lines, more: .extraLine)
     #expect(few.visibleCount == 2)
     #expect(few.moreCount == 0)
 
-    let over = TodoListSlots(todoCount: 8, lines: WidgetMetrics.Medium.rows, more: .extraLine)
+    let over = TodoListSlots(isDone: rows(todo: 8), lines: lines, more: .extraLine)
     #expect(over.visibleCount == 3, "중형은 세 줄을 다 그리고 그 아래에 줄을 더한다")
     #expect(over.moreCount == 5)
 
-    let justOver = TodoListSlots(todoCount: 4, lines: WidgetMetrics.Medium.rows, more: .extraLine)
+    let justOver = TodoListSlots(isDone: rows(todo: 4), lines: lines, more: .extraLine)
     #expect(justOver.visibleCount == 3)
     #expect(justOver.moreCount == 1)
+  }
+
+  @Test func mediumCountsOnlyTheUnfinishedAmongTheHiddenRows() {
+    let lines = WidgetMetrics.Medium.rows
+    // 안 끝낸 4 + 끝낸 4: 세 줄은 모두 안 끝낸 것, 숨은 다섯 줄 가운데 안 끝낸 1개.
+    let some = TodoListSlots(isDone: rows(todo: 4, done: 4), lines: lines, more: .extraLine)
+    #expect(some.visibleCount == 3)
+    #expect(some.moreCount == 1)
+
+    // 숨는 것이 끝낸 것뿐이면 "+n개 더" 줄을 두지 않는다.
+    let onlyDoneHidden = TodoListSlots(isDone: rows(todo: 2, done: 5), lines: lines, more: .extraLine)
+    #expect(onlyDoneHidden.visibleCount == 3)
+    #expect(onlyDoneHidden.moreCount == 0)
+
+    let allDone = TodoListSlots(isDone: rows(todo: 0, done: 8), lines: lines, more: .extraLine)
+    #expect(allDone.visibleCount == 3)
+    #expect(allDone.moreCount == 0)
   }
 
   @Test func moreRowTextIsPlusNAndMore() {
