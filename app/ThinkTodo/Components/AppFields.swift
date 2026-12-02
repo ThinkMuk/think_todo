@@ -230,19 +230,25 @@ struct UnderlineField: View {
 
 /// 여러 줄 입력(메모). raised 면, 최소 `minLines`줄, 모서리 Radius.control.
 /// `maxLines`를 주면 그 줄까지만 자라고 그 뒤로는 안에서 스크롤한다. 안 주면 끝없이 자란다.
+/// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽는다(맥 모달이 열 때 다른 칸에 이미 포커스가 있는지 보는 데 쓴다). 안 주면 포커스는 입력칸이 스스로 갖는다.
 struct MemoField: View {
   private let placeholder: String
   @Binding private var text: String
   private let minLines: Int
   private let maxLines: Int?
+  private let focus: FocusState<Bool>.Binding?
 
-  @FocusState private var isFocused: Bool
+  @FocusState private var ownFocus: Bool
 
-  init(_ placeholder: String = "메모", text: Binding<String>, minLines: Int = 3, maxLines: Int? = nil) {
+  init(
+    _ placeholder: String = "메모", text: Binding<String>, minLines: Int = 3, maxLines: Int? = nil,
+    focus: FocusState<Bool>.Binding? = nil
+  ) {
     self.placeholder = placeholder
     _text = text
     self.minLines = minLines
     self.maxLines = maxLines
+    self.focus = focus
   }
 
   var body: some View {
@@ -252,7 +258,7 @@ struct MemoField: View {
       .foregroundStyle(DesignTokens.Palette.textPrimary)
       .tint(DesignTokens.Palette.brandBright)
       .modifier(MemoLineLimit(min: minLines, max: maxLines))
-      .focused($isFocused)
+      .focused(focus ?? $ownFocus)
       .padding(DesignTokens.Space.md)
       .frame(maxWidth: .infinity, alignment: .topLeading)
       // 안쪽 여백 같은 빈 자리를 눌러도 포커스가 가도록 면에만 탭을 받는다. 입력칸은 앞에 있어 커서 위치를 그대로 받는다.
@@ -260,7 +266,7 @@ struct MemoField: View {
         RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
           .fill(DesignTokens.Palette.raised)
           .contentShape(Rectangle())
-          .onTapGesture { isFocused = true }
+          .onTapGesture { (focus ?? $ownFocus).wrappedValue = true }
       }
   }
 }

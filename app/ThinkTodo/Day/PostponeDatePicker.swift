@@ -50,8 +50,9 @@
       .background(DesignTokens.Palette.surface)
       .task { await month.load() }
       .task {
-        // 팝오버가 올라와 키 창이 된 뒤에 초점을 준다.
+        // 팝오버가 올라와 키 창이 된 뒤에 초점을 준다. 기다리는 사이 닫혔으면(취소) 주지 않는다.
         try? await Task.sleep(for: MacEditFocus.delay)
+        guard !Task.isCancelled else { return }
         gridFocused = true
       }
     }

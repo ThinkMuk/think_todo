@@ -23,6 +23,8 @@ struct TodoDetailView: View {
   #if os(macOS)
     /// 시트가 열릴 때 제목 칸에 포커스를 준다.
     @FocusState private var titleFocused: Bool
+    /// 메모 칸에 포커스가 있는가. 시트가 올라오는 사이 사용자가 메모를 먼저 눌렀으면 제목으로 포커스를 끌어오지 않는 데 쓴다.
+    @FocusState private var memoFocused: Bool
     /// 저장하고 닫는 길(×, "완료", esc, 제목에서 return, ⌘return)이 이미 시작됐는가. 한 번만 돈다.
     @State private var isClosing = false
     /// 미루기 날짜 고르기 팝오버가 읽을 달 모델을 만든다(받은 날이 속한 달을 보여 준다). 사이드바의 달과 따로다.
@@ -111,7 +113,7 @@ struct TodoDetailView: View {
           // 제목에서 return은 저장하고 닫는다(메모에서는 줄바꿈이다).
           .onSubmit { Task { await closeAfterSaving() } }
         CategoryPickerRow(categories: categoryChoices, selection: categorySelection)
-        MemoField(text: $memo, minLines: 4, maxLines: 10)
+        MemoField(text: $memo, minLines: 4, maxLines: 10, focus: $memoFocused)
         macBottomRow
       }
       .padding(DesignTokens.Space.lg)
@@ -128,9 +130,14 @@ struct TodoDetailView: View {
       }
       .task {
         // 시트가 올라와 키 창이 된 뒤에 제목 칸에 포커스를 주고, 커서는 글 끝에 둔다(전체 선택이 아니다).
+        // 기다리는 사이 시트가 닫혔거나(취소) 사용자가 메모에 먼저 포커스를 줬으면 아무것도 하지 않는다.
         try? await Task.sleep(for: MacEditFocus.sheetDelay)
+        guard
+          MacEditFocus.shouldGrabFocus(isCancelled: Task.isCancelled, otherFieldFocused: memoFocused)
+        else { return }
         titleFocused = true
         await Task.yield()
+        guard !Task.isCancelled else { return }
         MacEditFocus.moveCaretToEnd()
       }
       // 시트가 떠 있는 동안 보드의 알림은 미뤄져 있어, 이 시트의 모델이 낸 오류는 여기서 알린다.

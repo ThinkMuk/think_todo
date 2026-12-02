@@ -200,5 +200,13 @@
       #expect(MacEditFocus.placesCaretAtEnd(isNew: true) == false)
       #expect(MacEditFocus.placesCaretAtEnd(isNew: false))
     }
+
+    /// 지연이 끝났을 때 취소됐거나(화면이 이미 닫혔다) 다른 칸에 이미 포커스가 있으면 포커스를 주지 않는다.
+    @Test func focusIsGrabbedOnlyWhenNotCancelledAndNoOtherFieldIsFocused() {
+      #expect(MacEditFocus.shouldGrabFocus(isCancelled: false, otherFieldFocused: false))
+      #expect(MacEditFocus.shouldGrabFocus(isCancelled: true, otherFieldFocused: false) == false)
+      #expect(MacEditFocus.shouldGrabFocus(isCancelled: false, otherFieldFocused: true) == false)
+      #expect(MacEditFocus.shouldGrabFocus(isCancelled: true, otherFieldFocused: true) == false)
+    }
   }
 #endif

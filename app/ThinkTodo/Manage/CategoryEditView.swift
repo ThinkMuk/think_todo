@@ -59,10 +59,13 @@ struct CategoryEditView: View {
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .task {
         // 들어올 때 이름 칸에 포커스를 준다. 새 항목은 빈 칸이고, 기존 항목은 커서가 글 끝에 있다.
+        // 기다리는 사이 화면이 닫혔으면(취소) 아무것도 하지 않는다. 이 화면에는 이름 말고 글 칸이 없다.
         try? await Task.sleep(for: MacEditFocus.delay)
+        guard !Task.isCancelled else { return }
         nameFocused = true
         if MacEditFocus.placesCaretAtEnd(isNew: !existedWhenOpened) {
           await Task.yield()
+          guard !Task.isCancelled else { return }
           MacEditFocus.moveCaretToEnd()
         }
       }

@@ -150,6 +150,12 @@
     /// 새 항목은 빈 칸이라 옮길 것이 없고, 기존 항목은 커서를 글 끝에 둔다.
     static func placesCaretAtEnd(isNew: Bool) -> Bool { !isNew }
 
+    /// 지연이 끝난 뒤 처음 칸에 포커스를 줘도 되는가. 그 사이 화면이 사라져 `.task`가 취소됐으면(닫힌 뒤 메인 창 입력 칸의 커서를 건드리지 않게),
+    /// 또는 사용자가 이미 다른 칸에 포커스를 줬으면(그 칸에서 끌어오지 않게) 주지 않는다.
+    static func shouldGrabFocus(isCancelled: Bool, otherFieldFocused: Bool) -> Bool {
+      !isCancelled && !otherFieldFocused
+    }
+
     /// 지금 포커스를 가진 글 칸의 커서를 글 끝으로 옮긴다(`TextSelection`은 맥 15부터라 AppKit으로 한다).
     @MainActor
     static func moveCaretToEnd() {

@@ -70,6 +70,8 @@
           await Task.yield()
           proxy.scrollTo(SettingsSection.jobs, anchor: .top)
           try? await Task.sleep(for: MacEditFocus.sheetDelay)
+          // 기다리는 사이 설정이 닫혔으면(취소) 포커스를 주지 않는다.
+          guard !Task.isCancelled else { return }
           focused.wrappedValue = true
         }
       }

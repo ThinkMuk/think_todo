@@ -17,6 +17,8 @@ struct RoutineEditView: View {
     /// 저장했거나 뒤로 갈 때 목록으로 돌아간다(맥 모달이 정한다).
     let onClose: () -> Void
     @FocusState private var titleFocused: Bool
+    /// 메모 칸에 포커스가 있는가. 화면이 들어오는 사이 사용자가 메모를 먼저 눌렀으면 제목으로 포커스를 끌어오지 않는 데 쓴다.
+    @FocusState private var memoFocused: Bool
     /// 저장이 끝나기 전에 return과 저장 단추가 겹쳐 눌려도 한 번만 저장한다.
     @State private var isSaving = false
   #else
@@ -61,10 +63,15 @@ struct RoutineEditView: View {
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .task {
         // 들어올 때 제목 칸에 포커스를 준다. 새 항목은 빈 칸이고, 기존 항목은 커서가 글 끝에 있다.
+        // 기다리는 사이 화면이 닫혔거나(취소) 사용자가 메모에 먼저 포커스를 줬으면 아무것도 하지 않는다.
         try? await Task.sleep(for: MacEditFocus.delay)
+        guard
+          MacEditFocus.shouldGrabFocus(isCancelled: Task.isCancelled, otherFieldFocused: memoFocused)
+        else { return }
         titleFocused = true
         if MacEditFocus.placesCaretAtEnd(isNew: !existedWhenOpened) {
           await Task.yield()
+          guard !Task.isCancelled else { return }
           MacEditFocus.moveCaretToEnd()
         }
       }
@@ -125,7 +132,7 @@ struct RoutineEditView: View {
     SurfaceCard {
       VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
         titleField
-        MemoField(text: $memo)
+        memoField
         CategoryPickerRow(categories: model.categories, selection: categorySelection)
         Hairline()
         weekdayChoices
@@ -150,6 +157,15 @@ struct RoutineEditView: View {
         .onSubmit(saveAndClose)
     #else
       UnderlineField("제목", text: $draft.title)
+    #endif
+  }
+
+  @ViewBuilder
+  private var memoField: some View {
+    #if os(macOS)
+      MemoField(text: $memo, focus: $memoFocused)
+    #else
+      MemoField(text: $memo)
     #endif
   }
 
