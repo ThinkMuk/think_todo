@@ -134,3 +134,16 @@
 
 - (a) 코어 순수 함수 끝. 코어 346개 통과(새 85개). 더한 것: `FeedParseError.malformed`, `FeedLink.openable`은 host도 본다. `published_min`은 Unix 초로 보낸다(문서상 datetime·Unix 둘 다 가능, **실제 키로 확인 필요**). 성공 본문에 `code`가 섞여 오면 오류로 읽는다(**확인 필요**). `SaraminAPI.request`의 `count`는 1...110.
 - (b) fetcher·모델·캐시 끝. 맥 640개 통과(새 118개), iOS 빌드 성공. `ThinkTodo/Feeds/`: `FeedFetchers`, `FeedCache`, `FeedState`(+`FeedStatus`), `FeedDependencies`(`defaults` 필드 추가), `NewsFeedModel`, `MaeilMailModel`, `JobsModel`, `SaraminCheck`, `FeedCenter`. `AppEnvironment.feeds`, `AppScreens.feeds`(맥만). 아직 아무도 자동으로 refresh를 부르지 않는다. 테스트 가짜는 `ThinkTodoTests/FeedTestSupport.swift`. xcodebuild 출력 거르기는 `grep -E "^/.*error:|Test run with|TEST (SUCCEEDED|FAILED)|✘"`.
+
+### (c)(d)(e) 결과 — 커밋 `10502b2`, `4fc5d5e`, `f8fa39b`
+- 맥 테스트 644개 통과(직접 재확인), iOS 빌드 성공(하위 에이전트 보고).
+- `MonthView` 날짜 버튼: 맥에서 AXPress 실패 확인 → `#if !os(macOS)`로 `.ignore`를 iOS에만 남김. `cellHeight` 기본 54, 맥 46.
+- 읽을거리·채용·곁 칸은 자리표시(`ReadingColumn`, `JobsColumn`, `MacAsideSwitch`).
+- 판단: 할 일 0개일 때 부제 "… · 할 일 없음", 큰 날짜 접근성 "오늘 날짜, 12월 1일 화요일", 카테고리로 거르는 중 0개면 "할 일 없음"(그대로 둠), `BoardComponentTextTests` 삭제.
+- 눈으로 본 것: 1000/1280/1440(선택)/1512 렌더. 달력 상자 아래 빈 공간은 그대로.
+
+### (f)(g)(h) 결과 — 커밋 `760bc3a`, `51abdfd`, `4895641`
+- 맥 테스트 711개(하위 에이전트 보고, 아래에서 직접 재확인), iOS 빌드 성공(보고).
+- 설계와 다른 곳: 카드 순서 긱뉴스→해커뉴스→매일메일(스케치 따름), 곁 칸 전환을 두 쪽 모두 상자 바깥 위에 둠, 한도 초과 글에 "저장해 둔 목록이에요" 덧붙임, 연결 확인은 입력한 키로만(저장 안 함).
+- 알려진 한계: `JobsModel.refresh`가 받는 중이면 건너뛰어, 받는 도중 키를 바꾸면 옛 키 응답이 닿을 수 있음(리뷰에서 판단).
+- 못 본 것: 채용 빈 목록 PNG.
