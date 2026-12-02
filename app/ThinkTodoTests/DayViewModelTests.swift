@@ -572,7 +572,7 @@ private final class ChangeCounter {
   }
 
   @Test func detailPostponeOfAPastTodoToTodayClosesTheDetailSource() async throws {
-    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(폰의 `TodoDetailHost`, 맥의 `TodoInspectorContent`).
+    // 상세는 `todo(id:)`가 nil이 되면 스스로 닫힌다(폰의 `TodoDetailHost`, 맥의 `MacRoot`가 선택을 지운다).
     // 달력에서 어제를 고른 모델(지난 할 일 읽기 없음)에서 지난 날짜 할 일을 오늘로 미루면 그 모델에서 할 일이 사라져 그 근거가 생긴다.
     let (calendarModel, service) = try makeModel(date: yesterday, includesPast: false)
     let past = try await service.addTodo(title: "어제 일", date: yesterday, categoryId: nil)

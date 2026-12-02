@@ -19,6 +19,7 @@ enum GallerySection: String, CaseIterable {
   case actions
   case navigation
   case macPointer
+  case macBoard, macReading, macJobs
 
   var title: String {
     switch self {
@@ -39,6 +40,9 @@ enum GallerySection: String, CaseIterable {
     case .actions: "아이콘 동작"
     case .navigation: "내비게이션"
     case .macPointer: "맥 포인터"
+    case .macBoard: "맥 보드"
+    case .macReading: "맥 보드 · 읽을거리"
+    case .macJobs: "맥 보드 · 채용"
     }
   }
 }
@@ -170,6 +174,9 @@ private struct GallerySectionView: View {
     case .actions: ActionsSection()
     case .navigation: NavigationSection()
     case .macPointer: MacPointerSection()
+    case .macBoard: MacBoardSection()
+    case .macReading: MacReadingSection()
+    case .macJobs: MacJobsSection()
     }
   }
 }
@@ -1125,4 +1132,275 @@ private struct MacPointerSection: View {
     }
   }
 }
+
+// MARK: - 맥 보드
+
+/// 맥 보드의 부품 견본(사이드바 쪽): 진행 링 다섯 상태와 사이드바 진행 상자.
+/// 링은 플랫폼을 가리지 않아 어느 기기에서 열어도 같다. 진행 상자는 맥 보드의 상자(`macBox`)라 맥에서만 그린다.
+private struct MacBoardSection: View {
+  private static let rings: [(progress: DayProgress?, done: Int, name: String)] = [
+    (nil, 0, "없음"),
+    (DayProgress(total: 7, segments: []), 0, "0 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 2)]), 2, "2 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 4), .init(colorHex: "#6FCF97", done: 2)]), 6, "6 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 4), .init(colorHex: "#6FCF97", done: 3)]), 7, "7 / 7"),
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+        GalleryCaption("링 진행 · 지름 56, 선 5, surface 위 (없음 / 0 / 2 / 6 / 모두)")
+        SurfaceCard(.surface) {
+          HStack(spacing: DesignTokens.Space.md) {
+            ForEach(Array(Self.rings.enumerated()), id: \.offset) { _, sample in
+              VStack(spacing: DesignTokens.Space.xxs) {
+                ZStack {
+                  DayProgressRing(
+                    progress: sample.progress, lineWidth: 5, background: DesignTokens.Palette.Hex.surface)
+                  Text("\(sample.done)")
+                    .font(DesignTokens.Typography.heading)
+                    .monospacedDigit()
+                    .foregroundStyle(DesignTokens.Palette.textPrimary)
+                }
+                .frame(width: 56, height: 56)
+                Text(sample.name)
+                  .font(DesignTokens.Typography.micro)
+                  .foregroundStyle(DesignTokens.Palette.textSecondary)
+              }
+              .frame(maxWidth: .infinity)
+            }
+          }
+        }
+      }
+      #if os(macOS)
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption("사이드바 진행 상자 · 폭 276 (진행 중 / 할 일 없음 / 모두 끝)")
+          VStack(spacing: DesignTokens.Space.sm) {
+            SidebarProgressBox(
+              progress: Self.rings[2].progress, doneCount: 2, totalCount: 7, message: "예시 안내: 5개가 남았어요.")
+            SidebarProgressBox(progress: nil, doneCount: 0, totalCount: 0, message: "예시 안내: 오늘은 비었어요.")
+            SidebarProgressBox(
+              progress: Self.rings[4].progress, doneCount: 7, totalCount: 7, message: "예시 안내: 모두 끝냈어요.")
+          }
+          .frame(width: MacLayout.sidebarWidth - 2 * DesignTokens.Space.sm)
+        }
+      #endif
+    }
+  }
+}
+
+// MARK: - 맥 보드 · 읽을거리
+
+/// 읽을거리 칸의 부품 견본: 뉴스 카드의 다섯 상태와 매일메일 카드의 두 갈래 색조. 모두 지어낸 글이고, 단추는 아무것도 하지 않는다.
+/// 맥 보드의 상자(`macBox`)라 맥에서만 그린다.
+private struct MacReadingSection: View {
+  var body: some View {
+    #if os(macOS)
+      MacReadingSamples()
+    #else
+      GalleryCaption("맥에서 열면 보입니다. 이 견본은 맥 보드의 상자(macBox)를 쓰므로 맥에서만 그립니다.")
+    #endif
+  }
+}
+
+// MARK: - 맥 보드 · 채용
+
+/// 채용 칸의 부품 견본: 묶음 머리와 공고 줄, 키 없음 안내, 한도 안내와 저장해 둔 목록. 모두 지어낸 글이다.
+private struct MacJobsSection: View {
+  var body: some View {
+    #if os(macOS)
+      MacJobsSamples()
+    #else
+      GalleryCaption("맥에서 열면 보입니다. 이 견본은 맥 보드의 상자(macBox)를 쓰므로 맥에서만 그립니다.")
+    #endif
+  }
+}
+
+#if os(macOS)
+  /// 견본이 쓰는 기준 시각(2026-12-02 10:00 KST)과 닫지 않는 주소 열기. 누르는 견본이 브라우저를 띄우지 않게 한다.
+  private enum MacSampleClock {
+    static let now = Date(timeIntervalSince1970: 1_796_173_200)
+    /// `now` 기준 D-9로 읽히는 마감.
+    static let closingDate = Date(timeIntervalSince1970: 1_797_000_000)
+  }
+
+  private struct MacReadingSamples: View {
+    private static let cardHeight: CGFloat = 190
+    private static let columns = [
+      GridItem(.adaptive(minimum: MacLayout.readingWidth), spacing: DesignTokens.Space.md, alignment: .top)
+    ]
+
+    private static let items: [FeedItem] = [
+      FeedItem(
+        id: "g1", title: "예시 글: 두 줄까지 보이는 긴 제목은 이렇게 줄을 바꿔 그려지고 그 뒤는 말줄임표로 잘립니다",
+        url: URL(string: "https://example.com/a")!, score: 128, comments: 34,
+        publishedAt: MacSampleClock.now.addingTimeInterval(-3_600)),
+      FeedItem(
+        id: "g2", title: "예시 글 둘", url: URL(string: "https://example.com/b")!, score: 45, comments: 7,
+        publishedAt: MacSampleClock.now.addingTimeInterval(-86_400)),
+      FeedItem(
+        id: "g3", title: "예시 글 셋", url: URL(string: "https://example.com/c")!,
+        publishedAt: MacSampleClock.now.addingTimeInterval(-90_000)),
+    ]
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption("뉴스 카드 · 폭 320 (받는 중 / 받음 / 새로 못 받음 / 실패 / 빈 목록)")
+          LazyVGrid(columns: Self.columns, alignment: .leading, spacing: DesignTokens.Space.md) {
+            newsCard(detail: "불러오는 중", refreshDisabled: true) { FeedPlaceholderLines() }
+            newsCard(detail: "10분 전") { rows }
+            newsCard(detail: "1시간 전") {
+              FeedStaleBanner(
+                text: FeedCardText.message(for: .staleFailed, empty: "") ?? "", retryName: "해커뉴스 다시 시도", onRetry: {})
+              rows
+            }
+            newsCard(detail: "") {
+              FeedCardMessage(
+                text: FeedCardText.message(for: .failed, empty: "") ?? "", actionName: "해커뉴스 다시 시도", onAction: {})
+            }
+            newsCard(detail: "방금") {
+              FeedCardMessage(text: FeedCardText.emptyNews, actionName: nil, onAction: {})
+            }
+          }
+        }
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption("매일메일 카드 · 백엔드 / 프론트엔드 색조 (바탕·테두리·강조 글)")
+          LazyVGrid(columns: Self.columns, alignment: .leading, spacing: DesignTokens.Space.md) {
+            ForEach(MaeilTrack.allCases, id: \.self) { track in
+              maeilCard(track)
+            }
+          }
+        }
+      }
+      .environment(\.openURL, OpenURLAction { _ in .handled })
+    }
+
+    private var rows: some View {
+      VStack(spacing: 0) {
+        ForEach(Self.items) { item in
+          NewsRow(item: item, now: MacSampleClock.now)
+        }
+      }
+    }
+
+    private func newsCard<Content: View>(
+      detail: String, refreshDisabled: Bool = false, @ViewBuilder content: () -> Content
+    ) -> some View {
+      VStack(spacing: 0) {
+        FeedCardHeader(name: FeedCardText.name(.hackerNews), detail: detail) {
+          IconButton(systemName: "arrow.clockwise", accessibilityLabel: "해커뉴스 새로 고침") {}
+            .disabled(refreshDisabled)
+          FeedLinkButton(title: "열기", symbol: "arrow.up.right", accessibilityName: "해커뉴스 열기") {}
+        }
+        content()
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .macBox()
+      .frame(width: MacLayout.readingWidth, height: Self.cardHeight)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 매일메일 카드의 접힌 모양(갈래 스위치, 질문, 답 보기·원문 열기). 갈래마다 바탕·테두리·강조색이 다르다.
+    private func maeilCard(_ track: MaeilTrack) -> some View {
+      let tint = MaeilTint(track)
+      return VStack(spacing: 0) {
+        FeedCardHeader(name: FeedCardText.maeilName, detail: "10분 전") {
+          FeedSegmentedSwitch(options: MaeilTrack.allCases, selection: track, title: \.label) { _ in }
+        }
+        VStack(alignment: .leading, spacing: 0) {
+          Text(FeedCardText.maeilKicker(track))
+            .font(DesignTokens.Typography.micro)
+            .foregroundStyle(tint.accent)
+            .padding(.horizontal, DesignTokens.Space.sm)
+          Text("예시 질문: 이 갈래의 오늘의 질문은 이렇게 큰 글자로 놓입니다")
+            .font(DesignTokens.Typography.leadStrong)
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+            .lineLimit(4)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, DesignTokens.Space.sm)
+            .padding(.top, DesignTokens.Space.xxs)
+          Spacer(minLength: 0)
+          HStack(spacing: DesignTokens.Space.sm) {
+            FeedLinkButton(
+              title: FeedCardText.answerToggle(isOpen: false), symbol: "chevron.down", accent: tint.accent,
+              accessibilityName: FeedCardText.answerToggle(isOpen: false)
+            ) {}
+            FeedLinkButton(
+              title: FeedCardText.openSource, symbol: "arrow.up.right", accent: tint.accent,
+              accessibilityName: FeedCardText.openSource
+            ) {}
+            Spacer(minLength: 0)
+            IconButton(systemName: "arrow.clockwise", accessibilityLabel: "매일메일 새로 고침") {}
+          }
+          .padding(.leading, DesignTokens.Space.sm)
+          .padding(.trailing, DesignTokens.Space.xs)
+          .padding(.bottom, 2)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .macBox(fill: tint.fill, line: tint.line)
+      .frame(width: MacLayout.readingWidth, height: Self.cardHeight)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private struct MacJobsSamples: View {
+    private static let postings: [JobPosting] = [
+      JobPosting(
+        id: "g1", company: "예시기업 하나", title: "예시 백엔드 개발자 채용", jobCode: "예시직무", experience: "신입·경력",
+        opensAt: MacSampleClock.now, closing: .date(MacSampleClock.closingDate), url: URL(string: "https://example.com/j1")!),
+      JobPosting(
+        id: "g2", company: "예시기업 둘", title: "예시 공고 제목", opensAt: MacSampleClock.now, closing: .always,
+        url: URL(string: "https://example.com/j2")!),
+      JobPosting(
+        id: "g3", company: "아주 긴 이름을 가진 예시기업 주식회사 세 번째",
+        title: "아주 긴 공고 제목은 두 줄까지만 보이고 그 뒤는 말줄임표로 잘려서 그려집니다 길게 더 길게",
+        jobCode: "아주 긴 예시직무 이름", experience: "신입·경력", opensAt: MacSampleClock.now, closing: .onHire,
+        url: URL(string: "https://example.com/j3")!),
+    ]
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption("채용 칸 · 폭 300 (묶음 머리, 공고 줄: 딱지·D-9 / 상시 / 긴 글)")
+          box {
+            FeedCardHeader(name: JobsColumnText.name, detail: JobsColumnText.subtitle) {
+              IconButton(systemName: "arrow.clockwise", accessibilityLabel: "채용공고 새로 고침") {}
+            }
+            JobGroupHeader(label: "오늘 시작", count: Self.postings.count)
+            ForEach(Self.postings) { posting in
+              JobRow(posting: posting, now: MacSampleClock.now)
+            }
+          }
+        }
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          GalleryCaption("채용 칸 안내 · 키 없음 (설정 열기) / 한도에 걸렸지만 저장해 둔 목록이 있을 때")
+          box(height: 150) {
+            FeedCardHeader(name: JobsColumnText.name, detail: JobsColumnText.subtitle) {}
+            FeedCardMessage(
+              text: JobsColumnText.message(for: .noKey) ?? "", actionName: JobsColumnText.openSettings,
+              actionTitle: JobsColumnText.openSettings, onAction: {})
+          }
+          box {
+            FeedCardHeader(name: JobsColumnText.name, detail: JobsColumnText.subtitle) {}
+            FeedStaleBanner(text: JobsColumnText.banner(for: .quotaExceeded) ?? "", retryName: nil, onRetry: {})
+            JobGroupHeader(label: "어제 시작", count: 1)
+            JobRow(posting: Self.postings[1], now: MacSampleClock.now)
+          }
+        }
+      }
+      .environment(\.openURL, OpenURLAction { _ in .handled })
+    }
+
+    /// 칸의 틀(폭 300, 상자). `height`를 주면 그 높이로 고정한다.
+    private func box<Content: View>(height: CGFloat? = nil, @ViewBuilder content: () -> Content) -> some View {
+      VStack(spacing: 0) { content() }
+        .frame(maxWidth: .infinity, maxHeight: height == nil ? nil : .infinity, alignment: .top)
+        .macBox()
+        .frame(width: MacLayout.jobsWidth, height: height)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+#endif
 #endif

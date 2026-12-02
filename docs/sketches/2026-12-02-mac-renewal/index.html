@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>맥 화면 리뉴얼 스케치 (2026-12-02)</title>
+<style>
+  :root {
+    --canvas:#161816; --surface:#1F2320; --raised:#2A2F2B; --line:#363C37; --line-strong:#76827A;
+    --text:#F2F4F1; --sec:#A8B0AA; --muted:#909992;
+    --brand:#43654B; --brand-bright:#8FCB9C; --brand-soft:#243127; --selected:#2A372D;
+    --highlight:#F2C94C; --danger:#FF6F66; --danger-soft:#452624;
+    --c-study:#6FA8DC; --c-move:#E8956B; --c-home:#B58FD9; --c-none:#8E8E93;
+    /* 매일메일 색조(제안): 백엔드 푸른빛 / 프론트엔드 코랄빛 */
+    --be-bg:#1D2430; --be-line:#2E3B4F; --be-ink:#9DBDF0;
+    --fe-bg:#2A211F; --fe-line:#4A3530; --fe-ink:#F2A88E;
+    /* 사용자 예시: 노랑 / 초록 */
+    --ye-bg:#2A2718; --ye-line:#4A4424; --ye-ink:#F2C94C;
+    --gr-bg:#1F2A22; --gr-line:#33473A; --gr-ink:#8FCB9C;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; word-break:keep-all; background:#0E0F0E; color:var(--text); font:13px/1.45 -apple-system,"SF Pro Text","Apple SD Gothic Neo",sans-serif; }
+  .page { padding:28px 32px 80px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:17px; margin:44px 0 6px; }
+  h3 { font-size:13px; margin:0 0 8px; color:var(--sec); font-weight:600; }
+  p.note { color:var(--sec); margin:0 0 14px; max-width:920px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:6px; background:var(--raised); color:var(--sec); margin-right:6px; }
+  .tag.alt { background:#3A3320; color:var(--highlight); }
+  .scroll { overflow-x:auto; padding-bottom:8px; }
+  .num { font-variant-numeric:tabular-nums; }
+
+  /* ---------- 창 틀 ---------- */
+  .win { background:var(--canvas); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; flex:none; }
+  .topbar { height:44px; flex:none; display:flex; align-items:center; padding:0 14px 0 78px; position:relative; border-bottom:1px solid #222622; }
+  .topbar::before { content:""; position:absolute; left:16px; top:16px; width:12px; height:12px; border-radius:50%; background:#5A5F5B; box-shadow:20px 0 0 #5A5F5B, 40px 0 0 #5A5F5B; }
+  .topbar .app { font-weight:700; }
+  .topbar .gap { flex:1; text-align:center; color:#4A504B; font-size:11px; }
+  .icon { width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; color:var(--sec); font-size:14px; }
+  .pill { background:var(--brand); color:#F4F8F3; font-weight:600; border-radius:999px; padding:5px 12px; margin-left:8px; }
+  .body { flex:1; display:flex; min-height:0; }
+  .dim { position:absolute; font-size:10px; color:#6E766F; letter-spacing:.02em; }
+
+  /* ---------- 사이드바 ---------- */
+  .sidebar { width:300px; flex:none; padding:12px; display:flex; flex-direction:column; gap:12px; overflow:hidden; position:relative; }
+  .box { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  .datehead { display:flex; align-items:center; gap:12px; padding:2px 6px 0; }
+  .datehead .big { font:300 56px/1 "SF Pro Rounded",-apple-system,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-1px; }
+  .datehead .wd { font-weight:700; font-size:15px; }
+  .datehead .ym { color:var(--sec); font-size:12px; }
+  .progress { display:flex; align-items:center; gap:12px; }
+  .ring { --p:0; --c:var(--brand-bright); --bg:var(--surface); --w:5px; width:56px; height:56px; border-radius:50%; flex:none;
+          background:conic-gradient(var(--c) calc(var(--p)*1%), var(--line) 0); position:relative; display:flex; align-items:center; justify-content:center; }
+  .ring::before { content:""; position:absolute; inset:var(--w); border-radius:50%; background:var(--bg); }
+  .ring > span { position:relative; font-weight:700; font-variant-numeric:tabular-nums; }
+  .ring.big > span { font:700 20px/1 "SF Pro Rounded",-apple-system,sans-serif; }
+  .progress .count { font-weight:600; font-size:14px; }
+  .progress .msg { color:var(--sec); font-size:12px; }
+
+  .cal .head { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  .cal .head b { font-size:13px; }
+  .cal .head span { color:var(--sec); width:24px; text-align:center; }
+  .cal .grid { display:grid; grid-template-columns:repeat(7,1fr); }
+  .cal .wk { text-align:center; font-size:10px; font-weight:600; color:var(--muted); padding-bottom:2px; }
+  .cell { height:46px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border-radius:10px; }
+  .cell .ring { width:25px; height:25px; --w:2.5px; }
+  .cell .ring > span { font-size:10.5px; font-weight:600; }
+  .cell .plain { width:25px; height:25px; display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:600; color:var(--sec); }
+  .cell small { font-size:9.5px; font-weight:600; color:var(--muted); height:12px; line-height:12px; font-variant-numeric:tabular-nums; }
+  .cell.today .ring > span, .cell.today .plain { color:var(--highlight); }
+  .cell.sel { background:var(--selected); }
+  .cell.sel .ring { --bg:var(--selected); }
+
+  .cats h4 { margin:0 0 6px; font-size:10px; font-weight:600; color:var(--sec); }
+  .catrow { display:flex; align-items:center; gap:8px; height:28px; padding:0 10px; border-radius:10px; }
+  .catrow.on { background:var(--selected); }
+  .catrow i { width:8px; height:8px; border-radius:50%; flex:none; }
+  .catrow span { flex:1; }
+  .catrow em { font-style:normal; color:var(--sec); font-size:12px; font-variant-numeric:tabular-nums; }
+  .fade { position:absolute; left:0; right:0; bottom:0; height:46px; background:linear-gradient(transparent, var(--canvas)); pointer-events:none; }
+
+  /* ---------- 패널(칸) ---------- */
+  .panel { flex:1; display:flex; gap:12px; padding:12px 12px 12px 0; min-width:0; }
+  .col { background:var(--surface); border:1px solid var(--line); border-radius:14px; display:flex; flex-direction:column; min-width:0; overflow:hidden; }
+  .col.today { flex:1; }
+  .stack { display:flex; flex-direction:column; gap:12px; flex:none; min-height:0; }
+  .stack > .col { flex:1; }
+
+  .thead { display:flex; align-items:center; padding:14px 16px 8px; gap:10px; }
+  .thead .t { font-size:22px; font-weight:700; line-height:1.15; }
+  .thead .s { color:var(--sec); font-size:12px; }
+  .thead .sp { flex:1; }
+  .nav { display:flex; align-items:center; gap:2px; background:var(--raised); border-radius:10px; padding:2px; }
+  .nav span { min-width:26px; height:24px; padding:0 6px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--sec); }
+  .nav span.now { color:var(--text); font-weight:600; padding:0 10px; }
+  .nav span.now.off { color:#5F6660; }
+  .theadB { display:flex; align-items:center; justify-content:space-between; padding:12px 12px 6px; }
+  .theadB .mid { text-align:center; }
+  .theadB .mid b { font-size:17px; }
+  .theadB .mid div { color:var(--sec); font-size:12px; }
+  .theadB > span { width:28px; text-align:center; color:var(--sec); font-size:16px; }
+
+  .input { margin:4px 16px 8px; display:flex; align-items:center; gap:8px; background:var(--raised); border-radius:12px; padding:6px 8px; }
+  .chip { display:inline-flex; align-items:center; gap:5px; background:var(--surface); border-radius:8px; padding:2px 8px; font-size:12px; color:var(--sec); }
+  .chip i { width:7px; height:7px; border-radius:50%; background:var(--c-none); }
+  .input .ph { flex:1; color:var(--muted); }
+  .input .plus { width:22px; height:22px; border-radius:50%; background:var(--brand); display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .list { flex:1; overflow:hidden; padding:0 16px 12px; }
+  .sec { display:flex; align-items:center; gap:7px; padding:12px 0 4px; font-size:12px; font-weight:600; color:var(--sec); }
+  .sec i { width:8px; height:8px; border-radius:50%; }
+  .sec em { font-style:normal; color:var(--muted); font-weight:500; font-variant-numeric:tabular-nums; }
+  .sec.warn { color:var(--highlight); }
+  .row { display:flex; align-items:center; gap:10px; min-height:32px; border-bottom:1px solid #2A2E2B; margin:0 -8px; padding:0 8px; border-radius:8px; }
+  .row.sel { background:var(--selected); border-bottom-color:transparent; }
+  .row:last-child { border-bottom:none; }
+  .ck { width:16px; height:16px; border-radius:50%; border:1.5px solid var(--line-strong); flex:none; }
+  .ck.on { border:none; background:var(--brand-bright); color:#161816; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .row .tt { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row.done .tt { color:var(--muted); text-decoration:line-through; }
+  .row .meta { color:var(--muted); font-size:11px; }
+  .btn { font-size:11px; font-weight:600; border-radius:8px; padding:2px 9px; background:var(--brand-soft); color:var(--brand-bright); }
+  .btn.ghost { background:transparent; color:var(--sec); }
+  .rt { width:16px; text-align:center; color:var(--muted); flex:none; }
+
+  /* ---------- 읽을거리 / 채용 ---------- */
+  .chead { display:flex; align-items:center; gap:8px; padding:10px 12px 6px; }
+  .chead b { font-size:13px; }
+  .chead .sp { flex:1; }
+  .chead .when { color:var(--muted); font-size:10.5px; }
+  .chead .open { color:var(--brand-bright); font-size:11px; font-weight:600; }
+  .item { padding:6px 12px; border-top:1px solid #2A2E2B; }
+  .item .ti { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.35; }
+  .item .me { color:var(--muted); font-size:11px; margin-top:1px; }
+  .items { flex:1; overflow:hidden; }
+  .state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--sec); padding:14px; text-align:center; font-size:12px; }
+  .sk { height:10px; border-radius:5px; background:var(--raised); margin:10px 12px; }
+  .banner { margin:0 12px 6px; padding:5px 8px; border-radius:8px; background:var(--raised); color:var(--sec); font-size:11px; display:flex; gap:6px; }
+  .banner b { color:var(--brand-bright); margin-left:auto; }
+
+  .seg { display:inline-flex; background:rgba(255,255,255,.07); border-radius:8px; padding:2px; font-size:11px; }
+  .seg span { padding:2px 8px; border-radius:6px; color:var(--sec); }
+  .seg span.on { background:rgba(255,255,255,.14); color:var(--text); font-weight:600; }
+  .mm { transition:background .2s; }
+  .mm.be { background:var(--be-bg); border-color:var(--be-line); } .mm.be .ink { color:var(--be-ink); }
+  .mm.fe { background:var(--fe-bg); border-color:var(--fe-line); } .mm.fe .ink { color:var(--fe-ink); }
+  .mm.ye { background:var(--ye-bg); border-color:var(--ye-line); } .mm.ye .ink { color:var(--ye-ink); }
+  .mm.gr { background:var(--gr-bg); border-color:var(--gr-line); } .mm.gr .ink { color:var(--gr-ink); }
+  .mm .q { padding:4px 12px 0; font-size:15px; font-weight:700; line-height:1.4; }
+  .mm .k { padding:0 12px; font-size:10.5px; font-weight:700; letter-spacing:.03em; }
+  .mm .foot { margin-top:auto; padding:8px 12px 10px; display:flex; gap:12px; font-size:11px; font-weight:600; }
+  .mm .ans { margin:8px 12px 0; padding-top:8px; border-top:1px solid rgba(255,255,255,.1); color:#D5DAD6; font-size:12px; overflow:hidden; flex:1; }
+  .mm .ans code { display:block; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,.28); font:11px/1.4 "SF Mono",Menlo,monospace; color:#C9D2CB; }
+
+  .src { padding:6px 12px 8px; font-size:10px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; border-top:1px solid #2A2E2B; }
+  .src .jl { color:var(--brand-bright); font-size:11px; font-weight:600; }
+  .setbox { padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .setbox .cap { font-size:11px; font-weight:700; color:var(--sec); }
+  .setbox .uf { border-bottom:1px solid var(--line); padding:6px 2px; color:var(--muted); font-size:12px; }
+  .setbox .btns { display:flex; gap:6px; justify-content:flex-end; align-items:center; }
+  .setbox .res { margin-right:auto; font-size:11px; color:var(--sec); }
+  .setbox .foot { font-size:10.5px; color:var(--muted); line-height:1.45; }
+  .jgroup { padding:10px 12px 2px; font-size:11px; font-weight:700; color:var(--sec); display:flex; gap:6px; }
+  .jgroup em { font-style:normal; color:var(--muted); font-weight:500; }
+  .job { padding:7px 12px; border-top:1px solid #2A2E2B; }
+  .job .co { color:var(--sec); font-size:11px; }
+  .job .ti { font-weight:600; line-height:1.35; }
+  .job .me { display:flex; gap:6px; align-items:center; margin-top:3px; font-size:10.5px; color:var(--muted); }
+  .job .me u { text-decoration:none; background:var(--raised); color:var(--sec); border-radius:5px; padding:0 5px; }
+  .job .me .dd { margin-left:auto; color:var(--highlight); font-weight:600; }
+  .tabs { display:flex; gap:2px; margin:10px 12px 4px; background:var(--raised); border-radius:10px; padding:2px; }
+  .tabs span { flex:1; text-align:center; padding:3px 0; border-radius:8px; color:var(--sec); font-size:12px; }
+  .tabs span.on { background:var(--surface); color:var(--text); font-weight:600; }
+
+  /* ---------- 상세 ---------- */
+  .detail { padding:12px 14px; gap:10px; }
+  .detail .dh { display:flex; align-items:center; gap:8px; }
+  .detail .dh b { flex:1; font-size:12px; color:var(--sec); }
+  .field { background:var(--raised); border-radius:10px; padding:7px 10px; }
+  .field small { display:block; color:var(--muted); font-size:10.5px; }
+  .field.memo { flex:1; color:var(--muted); }
+  .del { color:var(--danger); background:var(--danger-soft); border-radius:10px; padding:6px 10px; text-align:center; font-weight:600; }
+
+  /* ---------- 컴포넌트 판 ---------- */
+  .board { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; }
+  .piece { background:var(--canvas); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .piece > .col { height:auto; }
+  table.t { border-collapse:collapse; font-size:12px; }
+  table.t th, table.t td { border:1px solid var(--line); padding:5px 10px; text-align:left; }
+  table.t th { color:var(--sec); font-weight:600; background:var(--surface); }
+  body.only .page > * { display:none; }
+  body.only .page > .show { display:block; }
+</style>
+</head>
+<body>
+<div class="page" id="page"></div>
+<script>
+// 이 파일의 글(할 일, 뉴스 제목, 질문, 공고)은 모두 지어낸 예시다. 실제 자료를 옮겨 적지 않았다.
+const ring = (p, label, cls = "", color = "") =>
+  `<div class="ring ${cls}" style="--p:${p};${color ? `--c:${color};` : ""}"><span>${label}</span></div>`;
+
+function calendar(sel) {
+  // 2026년 12월: 1일이 화요일. [완료, 전체]
+  const prog = {1:[3,3,"#8FCB9C"],2:[2,9,"#E8956B"],3:[0,2,"#6FA8DC"],4:[1,4,"#6FA8DC"],7:[0,1,"#B58FD9"],9:[0,3,"#6FA8DC"],12:[0,1,"#E8956B"]};
+  let cells = `<div></div><div></div>`;
+  for (let d = 1; d <= 31; d++) {
+    const p = prog[d];
+    const cls = `cell${d === 2 ? " today" : ""}${d === sel ? " sel" : ""}`;
+    cells += p
+      ? `<div class="${cls}">${ring(Math.round(p[0] / p[1] * 100), d, "", p[2])}<small>${p[0]}/${p[1]}</small></div>`
+      : `<div class="${cls}"><div class="plain">${d}</div><small></small></div>`;
+  }
+  return `<div class="box cal">
+    <div class="head"><span>‹</span><b>2026년 12월</b><span>›</span></div>
+    <div class="grid">${["일","월","화","수","목","금","토"].map(n => `<div class="wk">${n}</div>`).join("")}</div>
+    <div class="grid">${cells}</div>
+  </div>`;
+}
+
+const dateHead = () => `<div class="datehead"><div class="big">02</div><div><div class="wd">수요일</div><div class="ym">2026년 12월</div></div></div>`;
+const progressBox = () => `<div class="box progress">${ring(22, 2, "big", "#8FCB9C")}<div><div class="count num">2 / 9 완료</div><div class="msg">오늘 7개 남았고, 밀린 일이 1개 있어요.</div></div></div>`;
+const catsBox = (on = 0) => {
+  const rows = [["전체","#F2F4F1",23],["공부","var(--c-study)",11],["운동","var(--c-move)",5],["집안일","var(--c-home)",4],["미분류","var(--c-none)",3]];
+  return `<div class="box cats"><h4>이번 주 카테고리</h4>${rows.map((r, i) =>
+    `<div class="catrow${i === on ? " on" : ""}"><i style="background:${r[1]}"></i><span>${r[0]}</span><em>${r[2]}</em></div>`).join("")}</div>`;
+};
+const sidebar = (o = {}) => `<div class="sidebar">${dateHead()}${progressBox()}${calendar(o.sel ?? 2)}${catsBox()}${o.fade ? `<div class="fade"></div>` : ""}</div>`;
+
+const todo = (t, o = {}) => `<div class="row${o.done ? " done" : ""}${o.sel ? " sel" : ""}"><div class="ck${o.done ? " on" : ""}">${o.done ? "✓" : ""}</div><div class="tt">${t}</div>${o.meta ? `<div class="meta">${o.meta}</div>` : ""}</div>`;
+const cand = t => `<div class="row"><div class="rt">↻</div><div class="tt">${t}</div><span class="btn">추가</span><span class="btn ghost">건너뛰기</span></div>`;
+
+const headA = (o = {}) => `<div class="thead"><div><div class="t">${o.title ?? "오늘"}</div><div class="s num">${o.sub ?? "12월 2일 수요일 · 2 / 9"}</div></div><div class="sp"></div>
+  <div class="nav"><span>‹</span><span class="now${o.other ? "" : " off"}">오늘</span><span>›</span></div></div>`;
+const headB = () => `<div class="theadB"><span>‹</span><div class="mid"><b>오늘 · 12월 2일 수요일</b><div class="num">2 / 9 완료</div></div><span>›</span></div>`;
+function todayCol(o = {}) {
+  const head = o.headB ? headB() : headA(o);
+  const short = o.short;
+  return `<div class="col today">${head}
+    <div class="input"><span class="chip"><i></i>미분류 ▾</span><span class="ph">할 일 추가</span><span class="plus">+</span></div>
+    <div class="list">
+      <div class="sec warn">밀린 일 <em>1</em></div>
+      ${todo("도서관 책 반납", {meta: "11월 30일 · 집안일"})}
+      <div class="sec"><i style="background:var(--c-study)"></i>공부 <em>1/4</em></div>
+      ${todo("자료구조 과제 3번 풀기", {sel: o.sel})}${todo("운영체제 5장 읽기")}${short ? "" : todo("영어 단어 30개")}${todo("알고리즘 스터디 발제 준비", {done: true})}
+      <div class="sec"><i style="background:var(--c-move)"></i>운동 <em>1/2</em></div>
+      ${todo("저녁 달리기 5km")}${todo("스트레칭", {done: true})}
+      ${short ? "" : `<div class="sec"><i style="background:var(--c-home)"></i>집안일 <em>0/3</em></div>
+      ${todo("빨래 돌리기")}${todo("분리수거")}${todo("장보기 목록 정리")}`}
+      <div class="sec">루틴 후보 <em>2</em></div>
+      ${cand("물 2L 마시기")}${cand("일기 쓰기")}
+    </div></div>`;
+}
+
+const newsItem = (t, m) => `<div class="item"><div class="ti">${t}</div><div class="me">${m}</div></div>`;
+const GN = [["러스트로 다시 쓴 터미널 다중화 도구 공개","32분 전"],["작은 팀이 모놀리스를 유지하기로 한 이유","1시간 전"],["SQLite로 운영 서비스를 3년 돌린 회고","2시간 전"],["개발자를 위한 글쓰기 연습법","4시간 전"]];
+const HN = [["Show HN: A tiny offline-first notes app in 2k lines","412점 · 댓글 96 · 3시간 전"],["Why our build got 4x faster after removing one cache","267점 · 댓글 58 · 5시간 전"],["An illustrated guide to B-tree splits","198점 · 댓글 31 · 6시간 전"],["Ask HN: What do you run on your home server?","154점 · 댓글 203 · 8시간 전"]];
+const newsCard = (name, items, n = 4, when = "10분 전") => `<div class="col">
+  <div class="chead"><b>${name}</b><span class="when">${when}</span><span class="sp"></span><span class="icon" style="width:20px;height:20px">↻</span><span class="open">열기 ↗</span></div>
+  <div class="items">${items.slice(0, n).map(i => newsItem(i[0], i[1])).join("")}</div></div>`;
+
+function maeil(track = "be", o = {}) {
+  const fe = track === "fe" || track === "gr";
+  const q = fe ? "브라우저가 주소를 받아 화면을 그리기까지의 과정을 설명해주세요." : "인덱스가 있는데도 전체 탐색이 일어나는 경우를 설명해주세요.";
+  return `<div class="col mm ${track}" style="${o.h ? `height:${o.h}px` : ""}">
+    <div class="chead"><b>매일메일</b><span class="when">12월 2일</span><span class="sp"></span>
+      <span class="seg"><span class="${fe ? "" : "on"}">백엔드</span><span class="${fe ? "on" : ""}">프론트엔드</span></span></div>
+    <div class="k ink">${fe ? "프론트엔드" : "백엔드"} · 오늘의 질문</div>
+    <div class="q">${q}</div>
+    ${o.open ? `<div class="ans">조건 열을 함수로 감싸거나 형이 달라 변환이 일어나면 인덱스를 쓰지 못합니다. 읽을 행이 전체의 큰 부분이면 옵티마이저가 전체 탐색을 고르기도 합니다.<code>WHERE DATE(created_at) = '2026-12-02'</code></div>` : ""}
+    <div class="foot"><span class="ink">${o.open ? "답 접기 ▴" : "답 보기 ▾"}</span><span class="ink">원문 열기 ↗</span></div></div>`;
+}
+
+const job = (co, ti, tags, dd) => `<div class="job"><div class="co">${co}</div><div class="ti">${ti}</div><div class="me">${tags.map(t => `<u>${t}</u>`).join("")}<span class="dd">${dd}</span></div></div>`;
+const jobsInner = (n = 9) => {
+  const all = [
+    `<div class="jgroup">오늘 시작 <em>3</em></div>`,
+    job("가나다소프트", "2027 상반기 신입 백엔드 개발자", ["백엔드/서버개발", "신입"], "D-12"),
+    job("새벽물류", "물류 플랫폼 서버 개발 인턴", ["백엔드/서버개발", "신입"], "D-9"),
+    job("한빛페이", "AX 추진팀 데이터 엔지니어", ["데이터엔지니어", "신입/경력"], "D-14"),
+    `<div class="jgroup">어제 <em>2</em></div>`,
+    job("모래시계게임즈", "클라이언트 프로그래머 채용연계형 인턴", ["게임개발", "신입"], "상시"),
+    job("푸른전자", "DX 부문 소프트웨어 개발 신입", ["AI(인공지능)", "신입"], "D-10"),
+    `<div class="jgroup">그제 <em>2</em></div>`,
+    job("달빛은행", "디지털 IT 신입 행원", ["웹개발", "신입"], "D-4"),
+    job("오름모빌리티", "앱 개발자(iOS) 신입", ["iOS", "신입"], "D-8"),
+  ];
+  return all.slice(0, n).join("");
+};
+const jobsCol = (o = {}) => `<div class="col" style="${o.w ? `width:${o.w}px;flex:none` : ""}">
+  <div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span><span class="sp"></span><span class="icon" style="width:20px;height:20px">↻</span></div>
+  <div class="items">${jobsInner(o.n)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`;
+
+const detailCol = w => `<div class="col detail" style="width:${w}px;flex:none">
+  <div class="dh"><b>할 일</b><span class="icon" style="width:22px;height:22px">✕</span></div>
+  <div class="field"><small>제목</small>자료구조 과제 3번 풀기</div>
+  <div class="field"><small>카테고리</small><span style="color:var(--c-study)">●</span> 공부</div>
+  <div class="field"><small>날짜</small>12월 2일 수요일</div>
+  <div style="display:flex;gap:6px"><span class="btn">내일로</span><span class="btn">다음 주로</span><span class="btn ghost">날짜 고르기</span></div>
+  <div class="field memo"><small>메모</small>교재 4.3절 예제 먼저 보기</div>
+  <div class="del">삭제</div></div>`;
+
+const topbar = (label = "") => `<div class="topbar"><span class="app">ThinkTodo</span><span class="gap">${label}</span>
+  <span class="icon">▤</span><span class="icon">↻</span><span class="icon">⚙</span><span class="pill">＋ 새 할 일</span></div>`;
+
+const readingStack = w => `<div class="stack" style="width:${w}px">${newsCard("GeekNews", GN, 4)}${newsCard("Hacker News", HN, 4)}${maeil("be")}</div>`;
+
+function wide(o = {}) {
+  const mid = o.sel ? detailCol(320) : readingStack(320);
+  return `<div class="win" style="width:1440px;height:860px">${topbar("(한 주 띠가 있던 자리 · 비움)")}
+    <div class="body">${sidebar({sel: 2})}<div class="panel">${todayCol({sel: o.sel})}${mid}${jobsCol({w: 300})}</div></div></div>`;
+}
+function compact(o = {}) {
+  let aside;
+  if (o.sel) aside = detailCol(300);
+  else if (o.tab === "jobs") aside = `<div class="col" style="width:300px;flex:none"><div class="tabs"><span>읽을거리</span><span class="on">채용</span></div><div class="items">${jobsInner(9)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`;
+  else aside = `<div class="stack" style="width:300px"><div class="tabs" style="margin:0"><span class="on">읽을거리</span><span>채용</span></div>${newsCard("GeekNews", GN, 2)}${newsCard("Hacker News", HN, 2)}${maeil("be")}</div>`;
+  return `<div class="win" style="width:1000px;height:640px">${topbar("")}
+    <div class="body">${sidebar({sel: 2, fade: true})}<div class="panel">${todayCol({short: true, sel: o.sel})}${aside}</div></div></div>`;
+}
+
+const piece = (title, html, w) => `<div><h3>${title}</h3><div class="piece" style="${w ? `width:${w}px` : ""}">${html}</div></div>`;
+const loadingCard = `<div class="col" style="height:150px"><div class="chead"><b>Hacker News</b><span class="when">불러오는 중</span></div><div class="sk" style="width:80%"></div><div class="sk" style="width:55%"></div><div class="sk" style="width:70%"></div></div>`;
+const staleCard = `<div class="col"><div class="chead"><b>GeekNews</b><span class="when">어제 23:40</span><span class="sp"></span><span class="open">열기 ↗</span></div><div class="banner">새로 가져오지 못했어요. 저장해 둔 목록이에요.<b>다시 시도</b></div><div class="items">${GN.slice(0, 2).map(i => newsItem(i[0], i[1])).join("")}</div></div>`;
+const failCard = `<div class="col" style="height:150px"><div class="chead"><b>Hacker News</b></div><div class="state">가져오지 못했어요.<span class="btn">다시 시도</span></div></div>`;
+const emptyJobs = `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">최근 3일 사이에 시작한 공고가 없어요.</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`;
+
+const sections = [
+  ["intro", `<h1>맥 화면 리뉴얼 스케치</h1>
+    <p class="note">2026-12-02 · 설계 문서 <code>docs/superpowers/specs/2026-12-02-mac-renewal-design.md</code>와 한 쌍이다. 치수는 pt 그대로(1pt = 1px)이고 색은 <code>DesignTokens</code> 값이다. 할 일, 뉴스 제목, 질문, 공고는 모두 지어낸 예시다.</p>`],
+  ["wide", `<h2>1. 넓은 창 (1440 × 860) · 네 칸</h2>
+    <p class="note">사이드바 300 · 오늘 칸(남는 폭, 여기서는 484) · 읽을거리 320(세로 3등분) · 채용공고 300. 맨 위 줄의 한 주 띠 자리는 비운다. 날짜 이동은 오늘 칸 머리 오른쪽의 ‹ 오늘 ›.</p>
+    <div class="scroll">${wide()}</div>`],
+  ["wide-sel", `<h2>2. 넓은 창 · 할 일을 골랐을 때</h2>
+    <p class="note">상세(320)가 오늘 칸 바로 오른쪽 자리(읽을거리 칸)를 대신한다. 채용 칸은 그대로 남는다. 상세를 닫으면 읽을거리가 돌아온다.</p>
+    <div class="scroll">${wide({sel: true})}</div>`],
+  ["compact", `<h2>3. 좁은 창 (1000 × 640, 최소 크기) · 세 칸</h2>
+    <p class="note">폭 1440 미만에서는 읽을거리와 채용이 곁 칸 하나(300)로 접히고, 맨 위의 [읽을거리 | 채용]으로 바꿔 본다(고른 쪽을 기억한다). 사이드바는 높이가 모자라면 세로로 스크롤한다(달력까지는 항상 보이고 이번 주 카테고리가 아래로 밀린다).</p>
+    <div class="scroll">${compact()}</div>`],
+  ["compact-jobs", `<h2>4. 좁은 창 · 채용 쪽 / 할 일을 골랐을 때</h2>
+    <p class="note">왼쪽: 곁 칸을 채용으로 바꾼 모습. 오른쪽: 할 일을 고르면 상세(300)가 곁 칸을 대신한다.</p>
+    <div class="scroll"><div style="display:flex;gap:24px">${compact({tab: "jobs"})}${compact({sel: true})}</div></div>`],
+  ["parts-side", `<h2>5. 사이드바 컴포넌트</h2>
+    <div class="board">
+      ${piece("큰 날짜 머리 (항상 오늘 · 누르면 오늘로)", dateHead(), 300)}
+      ${piece("오늘 진행 상자 (면이 아니라 링, 링 안은 끝낸 수)", progressBox(), 300)}
+      ${piece("달력 상자 (iOS MonthView 재사용 · 칸 33 × 46, 링 25) — 4일을 고른 상태", calendar(4), 300)}
+      ${piece("이번 주 카테고리 상자 (누르면 오늘 칸을 거른다) — 공부를 고른 상태", catsBox(1), 300)}
+    </div>`],
+  ["parts-head", `<h2>6. 오늘 칸 머리 · 날짜 이동</h2>
+    <div class="board">
+      ${piece(`<span class="tag">기본안 A</span>제목 왼쪽, ‹ 오늘 › 오른쪽. 오늘을 볼 때 "오늘" 단추는 흐리다`, `<div class="col">${headA()}</div>`, 480)}
+      ${piece(`<span class="tag">기본안 A</span>다른 날을 볼 때: 제목이 날짜로 바뀌고 "오늘"이 켜진다`, `<div class="col">${headA({title: "12월 4일 금요일", sub: "모레 · 1 / 4", other: true})}</div>`, 480)}
+      ${piece(`<span class="tag alt">대안 B</span>달력 머리(‹ 2026년 12월 ›)와 같은 꼴. 가운데를 누르면 오늘로`, `<div class="col">${headB()}</div>`, 480)}
+    </div>`],
+  ["parts-read", `<h2>7. 읽을거리 카드와 상태</h2>
+    <div class="board">
+      ${piece("뉴스 카드 (제목 두 줄까지 · 누르면 기본 브라우저)", newsCard("Hacker News", HN, 3), 320)}
+      ${piece("불러오는 중", loadingCard, 320)}
+      ${piece("새로 못 가져옴 · 저장해 둔 목록 있음", staleCard, 320)}
+      ${piece("못 가져옴 · 저장해 둔 것도 없음", failCard, 320)}
+    </div>`],
+  ["parts-maeil", `<h2>8. 매일메일 카드 · 백엔드/프론트엔드 색조</h2>
+    <p class="note">하루 한 질문. 오른쪽 위에서 바꾸면 카드 바탕이 은은하게 바뀐다. 노랑은 "오늘" 표시색, 초록은 앱의 브랜드색과 겹쳐서 푸른빛/코랄빛을 기본으로 제안한다.</p>
+    <div class="board">
+      ${piece(`<span class="tag">제안</span>백엔드 · 푸른빛`, maeil("be", {h: 190}), 320)}
+      ${piece(`<span class="tag">제안</span>프론트엔드 · 코랄빛`, maeil("fe", {h: 190}), 320)}
+      ${piece(`<span class="tag">제안</span>답을 카드 안에서 펼친 모습`, maeil("be", {h: 290, open: true}), 320)}
+      ${piece(`<span class="tag alt">사용자 예시</span>백엔드 · 노랑`, maeil("ye", {h: 190}), 320)}
+      ${piece(`<span class="tag alt">사용자 예시</span>프론트엔드 · 초록`, maeil("gr", {h: 190}), 320)}
+    </div>`],
+  ["parts-jobs", `<h2>9. 채용공고 칸, 키 상태, 곁 칸 전환</h2>
+    <p class="note">출처는 사람인 Open API. 공고와 회사 이름은 모두 지어낸 예시다. 키 글자는 어디에도 그리지 않는다. 맨 아랫줄의 "자소설닷컴 열기"는 브라우저로 첫 화면을 여는 링크일 뿐이고 모든 상태에서 보인다.</p>
+    <div class="board">
+      ${piece("채용공고 칸 (시작한 날로 묶음 · 오늘 먼저 · 마감까지 남은 날)", jobsCol({n: 6}), 300)}
+      ${piece("빈 목록", emptyJobs, 300)}
+      ${piece("키 없음 (요청을 보내지 않는다 · 예시 공고를 보이지 않는다)", `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키를 넣으면 공고가 보여요.<span class="btn">설정 열기</span></div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`, 300)}
+      ${piece("키 틀림", `<div class="col" style="height:180px"><div class="chead"><b>채용공고</b><span class="when">최근 3일 · IT</span></div><div class="state">사람인 키가 맞지 않아요.<span class="btn">설정 열기</span></div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span></div></div>`, 300)}
+      ${piece("한도 초과 (저장해 둔 목록이 있을 때)", `<div class="col"><div class="chead"><b>채용공고</b><span class="when">오늘 09:10</span></div><div class="banner">오늘 요청 한도를 다 썼어요. 저장해 둔 목록이에요.</div><div class="items">${jobsInner(3)}</div><div class="src"><span class="jl">자소설닷컴 열기 ↗</span><span>사람인 제공</span></div></div>`, 300)}
+      ${piece("설정 화면의 키 입력 구역 (서버 구역 아래 · 맥에만)", `<div class="col"><div class="setbox"><div class="cap">채용공고</div><div class="uf">사람인 키</div><div class="btns"><span class="res">연결됐어요</span><span class="btn ghost">지우기</span><span class="btn ghost">연결 확인</span><span class="btn">저장</span></div><div class="foot">사람인 Open API에서 직접 발급한 키를 넣어요. 키는 이 맥의 키체인에만 저장돼요. 저장한 키는 다시 보이지 않아요.</div></div></div>`, 420)}
+      ${piece("좁은 창의 곁 칸 전환", `<div class="col"><div class="tabs" style="margin:10px 12px"><span class="on">읽을거리</span><span>채용</span></div></div>`, 300)}
+    </div>`],
+  ["widths", `<h2>10. 폭 규칙</h2>
+    <table class="t">
+      <tr><th>창 내용 폭</th><th>할 일을 안 골랐을 때</th><th>할 일을 골랐을 때</th><th>오늘 칸 폭</th></tr>
+      <tr><td>1440 이상 (넓은 창)</td><td>오늘 · 읽을거리 320 · 채용 300</td><td>오늘 · 상세 320 · 채용 300</td><td>484 이상</td></tr>
+      <tr><td>1000 ~ 1439 (좁은 창)</td><td>오늘 · 곁 칸 300 (읽을거리 | 채용)</td><td>오늘 · 상세 300</td><td>376 ~ 815</td></tr>
+    </table>
+    <p class="note" style="margin-top:10px">사이드바 300, 패널 여백 12, 칸 사이 12. 최소 창 1000 × 600. 넓은 창: 1440 − 300 − 12 − 12×2 − 320 − 300 = 484. 좁은 창: 1000 − 300 − 12 − 12 − 300 = 376.</p>`],
+];
+
+const only = new URLSearchParams(location.search).get("only");
+document.getElementById("page").innerHTML = sections.map(([id, html]) =>
+  `<section id="${id}" class="${!only || only === id ? "show" : ""}">${html}</section>`).join("");
+if (only) document.body.classList.add("only");
+</script>
+</body>
+</html>

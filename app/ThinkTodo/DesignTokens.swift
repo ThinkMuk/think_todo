@@ -105,6 +105,14 @@ extension DesignTokens {
       static let dangerSoft: UInt32 = 0x452624
       /// 삭제 버튼 눌림.
       static let dangerSoftPressed: UInt32 = 0x55302D
+      /// 매일메일 카드 색조: 백엔드 푸른빛 바탕과 그 위 글 강조.
+      static let maeilBackendFill: UInt32 = 0x1D2430
+      static let maeilBackendAccent: UInt32 = 0x9DBDF0
+      static let maeilBackendLine: UInt32 = 0x2E3B4F
+      /// 매일메일 카드 색조: 프론트엔드 코랄빛 바탕과 그 위 글 강조.
+      static let maeilFrontendFill: UInt32 = 0x2A211F
+      static let maeilFrontendAccent: UInt32 = 0xF2A88E
+      static let maeilFrontendLine: UInt32 = 0x4A3530
     }
 
     /// 화면 바탕.
@@ -153,6 +161,13 @@ extension DesignTokens {
     static let dangerSoftPressed = Color(hex: Hex.dangerSoftPressed)
     /// 탭 바·사이드바 강조색. 앱 루트에 `.tint(DesignTokens.Palette.navTint)`로 건다.
     static let navTint = brandBright
+    /// 매일메일 카드 색조(바탕, 글 강조, 테두리). 노랑은 "오늘" 표시색, 초록은 브랜드색과 겹쳐 쓰지 않는다.
+    static let maeilBackendFill = Color(hex: Hex.maeilBackendFill)
+    static let maeilBackendAccent = Color(hex: Hex.maeilBackendAccent)
+    static let maeilBackendLine = Color(hex: Hex.maeilBackendLine)
+    static let maeilFrontendFill = Color(hex: Hex.maeilFrontendFill)
+    static let maeilFrontendAccent = Color(hex: Hex.maeilFrontendAccent)
+    static let maeilFrontendLine = Color(hex: Hex.maeilFrontendLine)
   }
 
   /// 대비 계산. RGB는 `0xRRGGBB` 꼴의 `UInt32`다.

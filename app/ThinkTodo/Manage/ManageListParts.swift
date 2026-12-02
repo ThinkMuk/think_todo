@@ -2,6 +2,9 @@ import SwiftUI
 
 /// 관리 목록 둘이 같이 쓰는 모양.
 enum ManageListStyle {
+  /// 맥에서 관리 화면 내용이 칸이 넓어도 퍼지지 않게 두는 최대 폭. 설정 화면과 목록 화면이 같은 값을 쓴다.
+  static let maxContentWidth: CGFloat = 560
+
   /// 행 좌우 안쪽 여백 16(선택 면이 좌우로 8 더 나오는 `ListRowFrame`의 부모 여백 조건 8 이상).
   static var rowInsets: EdgeInsets {
     EdgeInsets(top: 0, leading: DesignTokens.Space.md, bottom: 0, trailing: DesignTokens.Space.md)

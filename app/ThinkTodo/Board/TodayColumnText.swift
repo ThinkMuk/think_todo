@@ -1,0 +1,29 @@
+import Foundation
+import ThinkTodoCore
+
+/// 맥 오늘 칸 머리의 제목과 부제를 화면 없이 만든다.
+enum TodayColumnText {
+  /// 오늘이면 "오늘", 다른 날이면 날짜 글("12월 4일 금요일").
+  static func title(date: CalendarDate, today: CalendarDate) -> String {
+    date == today ? "오늘" : fullDay(date)
+  }
+
+  /// 앞부분과 개수를 " · "로 잇는다: 오늘은 "12월 2일 수요일 · 2 / 9", 어제·그제·내일·모레는 "모레 · 1 / 4", 그 밖의 날은 "1 / 4".
+  /// 할 일이 없으면 개수 자리에 "할 일 없음"을 쓴다(말이 없는 먼 날도 부제가 비지 않는다).
+  static func subtitle(date: CalendarDate, today: CalendarDate, done: Int, total: Int) -> String {
+    let count = total > 0 ? "\(done) / \(total)" : "할 일 없음"
+    guard let lead = lead(date: date, today: today) else { return count }
+    return "\(lead) · \(count)"
+  }
+
+  /// 부제의 앞부분. 오늘은 날짜 글, 이틀 안은 말, 그 밖은 없음.
+  private static func lead(date: CalendarDate, today: CalendarDate) -> String? {
+    if date == today { return fullDay(date) }
+    let words = [(-2, "그제"), (-1, "어제"), (1, "내일"), (2, "모레")]
+    return words.first { date == today.adding(days: $0.0) }?.1
+  }
+
+  private static func fullDay(_ date: CalendarDate) -> String {
+    date.koreanText(.dateTime.month().day().weekday(.wide))
+  }
+}

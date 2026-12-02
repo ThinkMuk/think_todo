@@ -10,6 +10,8 @@ struct MonthView: View {
   let selected: CalendarDate
   /// 오늘. 숫자를 포인트 색(highlight)으로 그린다.
   let today: CalendarDate
+  /// 날짜 칸 높이. 기본은 시안(`ratioBelow`)의 선호 높이 54이고, 맥 사이드바는 좁은 자리에 맞춰 줄여 쓴다.
+  var cellHeight: CGFloat = CalendarDayCell.Variant.ratioBelow.preferredHeight
   let onSelect: (CalendarDate) -> Void
 
   private static let weekdayNames = ["일", "월", "화", "수", "목", "금", "토"]
@@ -32,7 +34,7 @@ struct MonthView: View {
           if let date {
             dayCell(date)
           } else {
-            Color.clear.frame(height: Self.cellVariant.preferredHeight)
+            Color.clear.frame(height: cellHeight)
           }
         }
       }
@@ -74,7 +76,7 @@ struct MonthView: View {
         day: date.day, progress: progress, variant: Self.cellVariant, isToday: date == today,
         isSelected: isSelected
       )
-      .frame(height: Self.cellVariant.preferredHeight)
+      .frame(height: cellHeight)
       .contentShape(Rectangle())
       // 맥: 고르지 않은 날에 포인터가 올라오면 선택 면(안쪽 2)과 같은 자리에 옅은 면이 뜬다.
       .hoverHighlight(isEnabled: !isSelected, horizontal: 2, vertical: 2)
@@ -82,7 +84,10 @@ struct MonthView: View {
     .buttonStyle(.plain)
     // 칸 안의 `CalendarDayCell`도 접근성 요소를 하나로 묶지만, 바깥 버튼이 `.ignore`로 다시 묶어 이 레이블과 특성만 읽힌다.
     // `.ignore` 뒤에는 버튼 특성이 빠질 수 있어 명시한다.
-    .accessibilityElement(children: .ignore)
+    // 맥은 이 `.ignore`가 `Button`의 누르기(AXPress)를 지워 쓰지 않는다. 이름과 특성은 아래에서 그대로 단다.
+    #if !os(macOS)
+      .accessibilityElement(children: .ignore)
+    #endif
     .accessibilityLabel(accessibilityText(date, progress))
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
   }

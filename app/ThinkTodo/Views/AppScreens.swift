@@ -12,6 +12,16 @@ final class AppScreens {
   let today: DayViewModel
   /// 달력에서 고른 날. 처음엔 오늘이다.
   let picked: DayViewModel
+  #if os(macOS)
+    // 맥 사이드바의 주 카테고리가 읽는 주. 고른 날(`picked`)을 따른다. iOS는 만들지 않아 읽기가 늘지 않는다.
+    let week: WeekViewModel
+    /// 읽을거리·채용 카드들이 쓰는 모델. 만들 때는 캐시만 읽고 네트워크는 부르지 않는다.
+    let feeds: FeedCenter
+    /// 지금 시각. 카드의 "N분 전"과 채용 마감 글자, 새로 고침이 쓴다. 테스트가 시각을 고정하려고 끼운다.
+    let clock: @MainActor () -> Date
+    /// 칸 선택(곁 칸의 읽을거리/채용)처럼 화면이 기억하는 값을 두는 설정 묶음. 가져오기 모델이 쓰는 것과 같다(테스트는 버리는 묶음이다).
+    let defaults: UserDefaults
+  #endif
   let month: MonthViewModel
   let manage: ManageViewModel
   let settings: SettingsViewModel
@@ -26,7 +36,8 @@ final class AppScreens {
 
   init(
     environment: AppEnvironment, scheduler: SyncScheduler,
-    now: @escaping @MainActor () -> CalendarDate = { .today() }
+    now: @escaping @MainActor () -> CalendarDate = { .today() },
+    clock: @escaping @MainActor () -> Date = { Date() }
   ) {
     // 오늘을 한 번만 읽어 모든 화면이 같은 날로 시작하게 한다(자정 즈음에 `.today()`를 따로 부르면 어긋날 수 있다).
     let start = now()
@@ -35,13 +46,19 @@ final class AppScreens {
     todayDate = start
     today = DayViewModel(service: service, date: start, includesPast: true)
     picked = DayViewModel(service: service, date: start)
+    #if os(macOS)
+      week = WeekViewModel(service: service, date: start)
+      feeds = FeedCenter(dependencies: environment.feeds, today: start, now: clock())
+      self.clock = clock
+      defaults = environment.feeds.defaults
+    #endif
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)
     settings = SettingsViewModel(environment: environment, scheduler: scheduler)
 
     // 모든 저장 속성이 채워진 뒤에야 `self`를 쓸 수 있어서 신호는 만든 다음에 단다.
     // 로컬 저장소를 바꾸는 쓰기가 성공한 뒤의 신호는 여기 한 곳에서 정한다: 동기화 예약과, 모든 화면 다시 읽기.
-    // 쓰기를 하는 두 하루 화면과 관리 화면이 같은 것을 받는다. 달력은 읽기만 해서 받지 않는다.
+    // 쓰기를 하는 하루 화면들과 관리 화면이 같은 것을 받는다. 달력과 주는 읽기만 해서 받지 않는다.
     // 뷰모델들이 이 클로저를 들고 있으므로 `self`를 약하게 잡는다(순환 참조를 막는다).
     // 이 신호는 쓴 뷰모델이 자기를 다시 읽기 전에 동기로 불린다. 겹쳐 읽는 것은 각 뷰모델의 `loadGeneration`이 막는다.
     let onLocalChange: @MainActor () -> Void = { [weak self] in
@@ -52,17 +69,30 @@ final class AppScreens {
     today.onLocalChange = onLocalChange
     picked.onLocalChange = onLocalChange
     manage.onLocalChange = onLocalChange
+    #if os(macOS)
+      // 사람인 키를 저장하거나 지우면 채용 칸이 곧바로 새로 받는다(키가 없으면 요청 없이 "키 없음" 상태가 된다).
+      // 받는 중이던 옛 키의 요청은 `keyChanged`가 버린다.
+      settings.saramin.now = clock
+      settings.saramin.onKeyChange = { [weak self] in
+        guard let self else { return }
+        await self.feeds.jobs.keyChanged(now: self.clock())
+      }
+    #endif
   }
 
   /// 저장소를 쓰는 화면들을 다시 읽는다. 동기화가 끝났을 때, 앞으로 나왔을 때, 로컬 쓰기 뒤에 부른다.
   func reloadAll() async {
     await today.load()
     await picked.load()
+    #if os(macOS)
+      await week.load()
+    #endif
     await month.load()
     await manage.load()
   }
 
-  /// 날짜가 바뀌었으면 오늘 탭을 새 날로 옮기고, 그 뒤 모두 다시 읽는다. 고른 날(`picked`)과 달력이 보이는 달은 그대로 둔다.
+  /// 날짜가 바뀌었으면 오늘 탭을 새 날로 옮기고, 그 뒤 모두 다시 읽는다. 고른 날(`picked`)과 달력이 보이는 달은 그대로 둔다
+  /// (맥의 주도 고른 날을 따르므로 그대로다).
   func refreshForToday() async {
     let current = now()
     if current != todayDate {
@@ -72,8 +102,37 @@ final class AppScreens {
     await reloadAll()
   }
 
-  /// 달력에서 날을 고른다. 고른 날만 옮기고, 달력이 보이는 달은 바꾸지 않는다.
+  /// 날을 고른다. 고른 날만 옮기고, 달력이 보이는 달은 바꾸지 않는다. 맥은 주도 함께 옮겨 읽는다.
   func pick(_ date: CalendarDate) async {
+    #if os(macOS)
+      // 주는 동기로 옮겨 호출 순서대로 따라가게 한다.
+      week.show(date)
+    #endif
     await picked.select(date)
+    #if os(macOS)
+      // 읽는 사이에 다른 날이 골라졌으면 주는 그 호출이 맡는다(늦게 끝난 쪽이 옛 날짜로 되돌리지 않게).
+      guard picked.date == date else { return }
+      await week.load()
+    #endif
   }
+
+  #if os(macOS)
+    /// 고른 할 일을 가진 모델. 상세가 그 모델로 저장한다. 밀린 일은 오늘 모델, 날짜 칸은 고른 날 모델이다.
+    /// 고른 날이 아닌 날짜면 nil이다.
+    func model(for selection: MacSelection) -> DayViewModel? {
+      switch selection.origin {
+      case .overdue: today
+      case .day(let date): picked.date == date ? picked : nil
+      }
+    }
+
+    /// 선택이 가리키는 할 일. 밀린 일은 오늘 브리핑의 밀린 일 행에 있을 때만 찾는다.
+    /// 방금 끝낸 행은 자리 정리 전까지 남아 선택이 이어지고, 정리되거나 오늘로 미뤄 행이 빠지면 nil이다(상세가 스스로 닫힌다).
+    func todo(for selection: MacSelection) -> Todo? {
+      if selection.origin == .overdue, !today.briefing.overdue.contains(where: { $0.id == selection.id }) {
+        return nil
+      }
+      return model(for: selection)?.todo(id: selection.id)
+    }
+  #endif
 }

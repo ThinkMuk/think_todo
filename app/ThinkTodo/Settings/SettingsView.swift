@@ -14,12 +14,15 @@ struct SettingsView: View {
         // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
         VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
           serverSection
+          #if os(macOS)
+            SaraminSettingsSection(model: model.saramin)
+          #endif
           if model.hasServer {
             syncSection
           }
           NotificationSettingsSection(model: model.notifications)
         }
-        .frame(maxWidth: 560)
+        .frame(maxWidth: ManageListStyle.maxContentWidth)
         .frame(maxWidth: .infinity)
         .padding(DesignTokens.Space.md)
       }
@@ -28,9 +31,9 @@ struct SettingsView: View {
       .scrollDismissesKeyboard(.interactively)
     #endif
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
-    // 제목은 위 머리글에 크게 있다. iOS 막대에는 비워 두고(관리 화면과 같다), 맥은 창 제목으로 쓴다.
-    .navigationTitle("설정")
+    // 제목은 위 머리글에 크게 있다. iOS 막대에는 비워 두고(관리 화면과 같다), 맥은 창 제목을 바꾸지 않는다(보드와 같다).
     #if os(iOS)
+      .navigationTitle("설정")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: "") } }
     #endif
