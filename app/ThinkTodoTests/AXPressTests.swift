@@ -8,7 +8,7 @@
   /// 보조기술의 누르기(AXPress)가 마우스 클릭과 같은 일을 하는지(설계 8절).
   /// 이름은 읽혀도 누르기를 받지 못하던 칸이 두 가지였다. 사이드바 줄과 날짜 칸은 진짜 `Button`인데 바깥의
   /// `accessibilityElement(children: .ignore)`가 `Button`의 누르기를 지웠고, 할 일 행은 `onTapGesture`에 이름 있는 동작만 있어
-  /// 기본 동작(누르기)이 없었다. 보드를 화면 밖 창에 올려 접근성 트리에서 요소를 찾고,
+  /// 기본 동작(누르기)이 없었다. 날짜 칸(`MonthView`)은 맥에서만 `.ignore`를 쓰지 않는다(iOS는 그대로). 보드를 화면 밖 창에 올려 접근성 트리에서 요소를 찾고,
   /// 보조기술이 하듯 `accessibilityPerformPress()`를 보낸 뒤 상태가 마우스를 눌렀을 때처럼 바뀌는지 본다.
   /// 실제 앱의 VoiceOver는 아니다. 같은 트리와 같은 호출을 쓴다는 것까지가 이 검사가 말해 주는 범위다.
   @MainActor
@@ -56,34 +56,67 @@
       #expect(!(try #require(board.find(role: button, label: "전체")).isSelected))
     }
 
-    /// 사이드바 머리의 "오늘" 줄: 다른 날로 옮겨 놓은 뒤 눌러 오늘로 돌아온다.
-    @Test func todayHeadPressReturnsToToday() async throws {
+    /// 사이드바의 큰 날짜: 다른 날로 옮겨 놓은 뒤 눌러 오늘로 돌아온다.
+    @Test func bigDatePressReturnsToToday() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
       await board.screens.pick(date(9))
       await board.settle()
       #expect(board.screens.picked.date == date(9))
-      let head = try #require(board.find(label: "오늘, 12월 1일 화요일"))
+      let head = try #require(board.find(role: button, label: "오늘 날짜, 12월 1일 화요일"))
       #expect(board.press(head))
       await board.settle()
       #expect(board.screens.picked.date == AXBoard.today)
     }
 
-    // MARK: 날짜 칸
-
-    /// 작은 달력(사이드바)의 날짜 칸. 이름과 값, 고른 날의 선택 표시는 그대로 읽힌다.
-    @Test func miniMonthDayPressPicksTheDate() async throws {
+    /// 진행 상자는 읽기만 한다: 오늘의 "끝낸 수 / 전체 완료"가 글로 읽히고, 링 안의 숫자는 따로 읽히지 않는다.
+    @Test func progressBoxReadsTodayCounts() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
-      let picked = try #require(board.find(role: button, label: "12월 1일 화요일", index: 0))
+      let briefing = board.screens.today.briefing
+      let text = "\(briefing.doneCount) / \(briefing.totalCount) 완료"
+      // 묶인 글은 이름이 아니라 값으로 읽힌다: "2 / 8 완료, 오늘 6개 남았고, …".
+      #expect(board.nodes.contains { $0.value.contains(text) })
+      #expect(!board.nodes.contains { $0.value == "\(briefing.doneCount)" || $0.label == "\(briefing.doneCount)" })
+    }
+
+    /// 주 카테고리 상자의 제목: 오늘이 든 주면 "이번 주", 다른 주를 고르면 그 주 첫날로 바뀐다.
+    @Test func categoriesTitleFollowsTheShownWeek() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.contains(label: "이번 주 카테고리"))
+      await board.screens.pick(date(9))
+      await board.settle()
+      #expect(board.contains(label: "12월 6일 주 카테고리"))
+      #expect(!board.contains(label: "이번 주 카테고리"))
+    }
+
+    // MARK: 날짜 칸
+
+    /// 한 날짜 칸이 읽히는 이름: 날짜, 할 일이 있으면 ", N개 중 M개 완료"(`MonthView`와 같은 규칙).
+    private func dayLabel(_ board: AXBoard, _ day: Int) -> String {
+      let text = MacText.fullDay(date(day))
+      guard let progress = board.screens.month.progress(on: date(day)) else { return text }
+      return "\(text), \(progress.total)개 중 \(progress.done)개 완료"
+    }
+
+    /// 달력 상자의 날짜 칸(`MonthView`): 날짜마다 버튼이 하나, 고른 날은 선택 표시가 읽히고, 누르면 그날을 고른다.
+    @Test func calendarDayPressPicksTheDate() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let todayLabel = dayLabel(board, 1)
+      let cellLabel = dayLabel(board, 9)
+      #expect(board.count(role: button, label: todayLabel) == 1)
+      #expect(board.count(role: button, label: cellLabel) == 1)
+      let picked = try #require(board.find(role: button, label: todayLabel))
       #expect(picked.isSelected)
-      #expect(!picked.value.isEmpty)
-      let cell = try #require(board.find(role: button, label: "12월 9일 수요일"))
+      let cell = try #require(board.find(role: button, label: cellLabel))
       #expect(!cell.isSelected)
       #expect(board.press(cell))
       await board.settle()
       #expect(board.screens.picked.date == date(9))
-      #expect(try #require(board.find(role: button, label: "12월 9일 수요일")).isSelected)
+      #expect(try #require(board.find(role: button, label: cellLabel)).isSelected)
+      #expect(!(try #require(board.find(role: button, label: todayLabel)).isSelected))
     }
 
     // MARK: 행

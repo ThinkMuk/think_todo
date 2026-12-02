@@ -70,18 +70,6 @@
       #expect(BoardRenderer.fileSize(url) > 0)
     }
 
-    @Test func fillingCircleStatesAreDrawn() throws {
-      let states: [(String, Int, Int)] = [("0-0", 0, 0), ("0-7", 0, 7), ("2-7", 2, 7), ("6-7", 6, 7), ("7-7", 7, 7)]
-      for (name, done, total) in states {
-        let view = FillingCircle(done: done, total: total)
-          .padding(DesignTokens.Space.md)
-          .background(DesignTokens.Palette.canvas)
-        let url = try BoardRenderer.render(
-          view, size: CGSize(width: 96, height: 96), name: "circle-\(name)", settle: 0.2)
-        #expect(BoardRenderer.fileSize(url) > 0)
-      }
-    }
-
     // MARK: 맥 창 전체
 
     /// 데모 데이터를 넣은 화면 묶음. 오늘은 2026-12-01로 고정한다(밀린 일 2, 루틴 후보 1, 카테고리 3 + 미분류).

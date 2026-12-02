@@ -1131,21 +1131,33 @@ private struct MacPointerSection: View {
 
 // MARK: - 맥 보드
 
-/// 맥 보드의 부품 견본: 차오르는 원 다섯 상태. 부품은 플랫폼을 가리지 않아 어느 기기에서 열어도 같다.
+/// 맥 보드의 부품 견본: 사이드바 진행 상자가 쓰는 링 다섯 상태. 부품은 플랫폼을 가리지 않아 어느 기기에서 열어도 같다.
 private struct MacBoardSection: View {
-  private static let circles: [(done: Int, total: Int, name: String)] = [
-    (0, 0, "없음"), (0, 7, "0 / 7"), (2, 7, "2 / 7"), (6, 7, "6 / 7"), (7, 7, "7 / 7"),
+  private static let rings: [(progress: DayProgress?, done: Int, name: String)] = [
+    (nil, 0, "없음"),
+    (DayProgress(total: 7, segments: []), 0, "0 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 2)]), 2, "2 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 4), .init(colorHex: "#6FCF97", done: 2)]), 6, "6 / 7"),
+    (DayProgress(total: 7, segments: [.init(colorHex: "#56CCF2", done: 4), .init(colorHex: "#6FCF97", done: 3)]), 7, "7 / 7"),
   ]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
       VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-        GalleryCaption("차오르는 원 · 없음 / 0 / 2 / 6 / 모두 (면적이 끝낸 비율)")
+        GalleryCaption("링 진행 · 지름 56, 선 5, surface 위 (없음 / 0 / 2 / 6 / 모두)")
         SurfaceCard(.surface) {
           HStack(spacing: DesignTokens.Space.md) {
-            ForEach(Array(Self.circles.enumerated()), id: \.offset) { _, sample in
+            ForEach(Array(Self.rings.enumerated()), id: \.offset) { _, sample in
               VStack(spacing: DesignTokens.Space.xxs) {
-                FillingCircle(done: sample.done, total: sample.total)
+                ZStack {
+                  DayProgressRing(
+                    progress: sample.progress, lineWidth: 5, background: DesignTokens.Palette.Hex.surface)
+                  Text("\(sample.done)")
+                    .font(DesignTokens.Typography.heading)
+                    .monospacedDigit()
+                    .foregroundStyle(DesignTokens.Palette.textPrimary)
+                }
+                .frame(width: 56, height: 56)
                 Text(sample.name)
                   .font(DesignTokens.Typography.micro)
                   .foregroundStyle(DesignTokens.Palette.textSecondary)

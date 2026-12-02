@@ -2,111 +2,137 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 왼쪽 사이드바(면 없이 canvas 위). 오늘 머리, 차오르는 원, 밀린 일 줄, 작은 달력, 이번 주 카테고리.
-  /// 내용이 창 높이를 넘으면 사이드바만 세로로 스크롤한다. 오늘 머리·원·밀린 일은 고른 날이 아니라 항상 실제 오늘의 상태다.
+  /// 왼쪽 사이드바(canvas 위, 폭 300). 큰 날짜 머리, 진행 상자(링), 달력 상자, 주 카테고리 상자를 위에서 아래로 쌓는다.
+  /// 상자 셋은 폭 276(좌우 12)이고 `macBox()`와 안쪽 여백 12를 쓴다. 내용이 창 높이를 넘으면 사이드바만 세로로 스크롤한다.
+  /// 큰 날짜와 진행 상자는 고른 날이 아니라 항상 실제 오늘의 상태다.
   struct MacSidebar: View {
     let screens: AppScreens
     @Binding var filter: CategoryFilter
     let onPick: (CalendarDate) -> Void
 
-    /// 오늘 머리의 큰 날짜 숫자 크기(설계 4.2절).
-    private static let bigDateSize: CGFloat = 44
+    /// 큰 날짜 숫자 크기, 진행 링의 지름·선 굵기, 달력 칸 높이(설계 4절).
+    private static let bigDateSize: CGFloat = 56
+    private static let ringDiameter: CGFloat = 56
+    private static let ringLineWidth: CGFloat = 5
+    private static let calendarCellHeight: CGFloat = 46
 
     private var today: CalendarDate { screens.todayDate }
     private var briefing: TodayBriefing { screens.today.briefing }
 
     var body: some View {
       ScrollView {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
-          todayHead
-          progress
-          if briefing.overdueCount > 0 { overdueLine }
-          MiniMonthView(model: screens.month, today: today, picked: screens.picked.date, onPick: onPick)
-          categories
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+          bigDate
+          progressBox
+          calendarBox
+          categoriesBox
         }
-        .padding(.horizontal, DesignTokens.Space.md)
+        .padding(.horizontal, DesignTokens.Space.sm)
         .padding(.vertical, DesignTokens.Space.sm)
       }
       .scrollContentBackground(.hidden)
     }
 
-    // MARK: 오늘 머리
+    /// 상자의 안쪽 여백과 틀.
+    private func box<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+      content()
+        .padding(DesignTokens.Space.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .macBox()
+    }
 
-    /// 큰 날짜(두 자리)와 "오늘", "2026년 12월 · 화요일". 누르면 고른 날이 오늘로 돌아온다.
-    private var todayHead: some View {
+    // MARK: 큰 날짜
+
+    /// 오늘의 큰 날짜("02"), 옆에 요일, 아래에 "2026년 12월". 누르면 고른 날이 오늘로 돌아온다.
+    private var bigDate: some View {
       Button {
         onPick(today)
       } label: {
-        HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
-          Text(String(format: "%02d", today.day))
-            .font(.system(size: Self.bigDateSize, weight: .light, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(DesignTokens.Palette.textPrimary)
-          VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-            Text("오늘")
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(alignment: .lastTextBaseline, spacing: DesignTokens.Space.xs) {
+            Text(SidebarContent.bigDay(today))
+              .font(.system(size: Self.bigDateSize, weight: .thin, design: .rounded))
+              .monospacedDigit()
+              .foregroundStyle(DesignTokens.Palette.textPrimary)
+            Text(SidebarContent.weekday(today))
               .font(DesignTokens.Typography.heading)
               .foregroundStyle(DesignTokens.Palette.textPrimary)
-            Text("\(today.koreanText(.dateTime.year().month())) · \(MacText.weekday(today))")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Palette.textSecondary)
           }
-          Spacer(minLength: 0)
+          Text(SidebarContent.yearMonth(today))
+            .font(DesignTokens.Typography.caption)
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DesignTokens.Space.xs)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityLabel("오늘, \(MacText.fullDay(today))")
+      .accessibilityLabel("오늘 날짜, \(MacText.fullDay(today))")
       .accessibilityHint("고른 날을 오늘로 돌립니다")
     }
 
-    /// 차오르는 원, "2 / 7 완료", 그 아래 브리핑 문장.
-    private var progress: some View {
-      HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
-        FillingCircle(done: briefing.doneCount, total: briefing.totalCount)
-        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-          Text(briefing.totalCount > 0 ? "\(briefing.doneCount) / \(briefing.totalCount) 완료" : "할 일 없음")
-            .font(DesignTokens.Typography.bodyStrong)
-            .monospacedDigit()
-            .foregroundStyle(DesignTokens.Palette.textPrimary)
+    // MARK: 진행 상자
+
+    /// 링(안에 끝낸 수), "2 / 9 완료", 그 아래 브리핑 문장. 링은 달력 칸과 같은 규칙의 오늘 진행이다.
+    private var progressBox: some View {
+      box {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+          HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
+            ZStack {
+              DayProgressRing(
+                progress: SidebarContent.ringProgress(of: screens.today.snapshot),
+                lineWidth: Self.ringLineWidth, background: DesignTokens.Palette.Hex.surface)
+              Text("\(briefing.doneCount)")
+                .font(DesignTokens.Typography.heading)
+                .monospacedDigit()
+                .foregroundStyle(DesignTokens.Palette.textPrimary)
+            }
+            .frame(width: Self.ringDiameter, height: Self.ringDiameter)
+            // 안의 숫자는 옆 글("2 / 9 완료")과 같은 말이라 따로 읽지 않는다.
+            .accessibilityHidden(true)
+            Text(briefing.totalCount > 0 ? "\(briefing.doneCount) / \(briefing.totalCount) 완료" : "할 일 없음")
+              .font(DesignTokens.Typography.bodyStrong)
+              .monospacedDigit()
+              .foregroundStyle(DesignTokens.Palette.textPrimary)
+            Spacer(minLength: 0)
+          }
           Text(briefing.message)
             .font(DesignTokens.Typography.caption)
             .foregroundStyle(DesignTokens.Palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-        Spacer(minLength: 0)
       }
       .accessibilityElement(children: .combine)
     }
 
-    /// 밀린 일 줄. 누르면 고른 날이 오늘로 가서 밀린 일 묶음(넓은 창은 곁 칸)이 보인다.
-    private var overdueLine: some View {
-      Button {
-        onPick(today)
-      } label: {
-        Text("밀린 일 \(briefing.overdueCount)개")
-          .font(DesignTokens.Typography.label)
-          .foregroundStyle(DesignTokens.Palette.highlight)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
+    // MARK: 달력 상자
+
+    /// iOS와 같은 달력(`MonthView`)을 칸 높이만 줄여 쓴다. 날짜를 누르면 그날을 고른다.
+    private var calendarBox: some View {
+      box {
+        MonthView(
+          model: screens.month, selected: screens.picked.date, today: today, cellHeight: Self.calendarCellHeight,
+          onSelect: onPick)
       }
-      .buttonStyle(.plain)
-      .accessibilityHint("오늘로 이동합니다")
     }
 
-    // MARK: 이번 주 카테고리
+    // MARK: 주 카테고리 상자
 
     /// "전체 N"과 카테고리별 줄. 개수는 보이는 주의 할 일 수(끝낸 것 포함)다. 한 줄을 고르면 거르기가 걸린다.
-    private var categories: some View {
+    private var categoriesBox: some View {
       let summary = screens.week.summary(filter: filter)
-      return VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-        Text("이번 주 카테고리")
-          .font(DesignTokens.Typography.micro)
-          .foregroundStyle(DesignTokens.Palette.textSecondary)
-          .padding(.bottom, DesignTokens.Space.xxs)
-          .accessibilityAddTraits(.isHeader)
-        categoryRow(name: "전체", colorHex: nil, count: summary.totalCount, target: .all, isAll: true)
-        ForEach(summary.categories) { item in
-          categoryRow(name: item.name, colorHex: item.colorHex, count: item.count, target: item.filter, isAll: false)
+      return box {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
+          Text(SidebarContent.categoriesTitle(weekDays: screens.week.days, today: today))
+            .font(DesignTokens.Typography.label)
+            .foregroundStyle(DesignTokens.Palette.textSecondary)
+            .padding(.horizontal, DesignTokens.Space.xs)
+            .padding(.bottom, DesignTokens.Space.xxs)
+            .accessibilityAddTraits(.isHeader)
+          categoryRow(name: "전체", colorHex: nil, count: summary.totalCount, target: .all, isAll: true)
+          ForEach(summary.categories) { item in
+            categoryRow(name: item.name, colorHex: item.colorHex, count: item.count, target: item.filter, isAll: false)
+          }
         }
       }
     }
@@ -119,12 +145,12 @@
         filter = target
       } label: {
         HStack(spacing: DesignTokens.Space.xs) {
-          // "전체"의 점은 글자색, 카테고리는 그 색(읽히게 보정한 값)이다.
+          // "전체"의 점은 글자색, 카테고리는 그 색(상자 면 위에서 읽히게 보정한 값)이다.
           Circle()
             .fill(
               isAll
                 ? DesignTokens.Palette.textPrimary
-                : DesignTokens.categoryMarkColor(forHex: colorHex, on: DesignTokens.Palette.Hex.canvas)
+                : DesignTokens.categoryMarkColor(forHex: colorHex, on: DesignTokens.Palette.Hex.surface)
             )
             .frame(width: 8, height: 8)
           Text(name)
@@ -137,7 +163,7 @@
             .monospacedDigit()
             .foregroundStyle(DesignTokens.Palette.textSecondary)
         }
-        .padding(.horizontal, DesignTokens.Space.sm)
+        .padding(.horizontal, DesignTokens.Space.xs)
         .frame(minHeight: DesignTokens.Size.controlMedium)
         .background {
           RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
