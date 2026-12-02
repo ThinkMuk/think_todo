@@ -24,11 +24,19 @@ final class SettingsViewModel {
   private(set) var isCheckingConnection = false
   /// 마지막 "연결 확인"의 결과 문장. 키나 주소를 바꾸면 지운다.
   private(set) var connectionMessage: String?
+  #if os(macOS)
+    /// 채용공고(사람인) 키. 서버 키와 따로 저장하고 확인한다.
+    let saramin: SaraminKeyModel
+  #endif
 
   init(environment: AppEnvironment, scheduler: SyncScheduler) {
     self.environment = environment
     self.scheduler = scheduler
     serverText = environment.serverURL?.absoluteString ?? ""
+    #if os(macOS)
+      saramin = SaraminKeyModel(
+        keyStore: environment.feeds.saraminKeyStore, fetcher: environment.feeds.fetcher)
+    #endif
   }
 
   var hasServer: Bool { environment.serverURL != nil }

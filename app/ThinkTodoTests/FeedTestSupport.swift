@@ -110,6 +110,21 @@ func serveReadingFeeds(_ fetcher: FakeFeedFetcher) async {
   }
 }
 
+/// 테스트용 가짜 사람인 키. 어디에도 통하지 않는 값이다.
+let fakeSaraminKey = "test-key-not-real"
+
+/// 사람인 공고 아홉 건을 준비한다: 오늘 시작 넷, 어제 셋, 그제 둘. 처음 둘은 딱지(직무, 경력)가 둘 다 있고, 나머지는 딱지가 없거나 하나다.
+/// 모두 지어낸 자료다. 목록은 `feedNow` 기준으로 묶인다.
+func serveSaramin(_ fetcher: FakeFeedFetcher) async {
+  let jobs: [[String: Any]] = (1...9).map { id in
+    let daysAgo = id <= 4 ? 0.0 : (id <= 7 ? 1.0 : 2.0)
+    return FeedFixtures.saraminJob(
+      id, opens: feedKSTMidnight - daysAgo * 86_400 + Double(id) * 600,
+      jobCode: id <= 5 ? "예시직무 \(id)" : nil, experience: id <= 2 || id == 6 ? "신입·경력" : nil)
+  }
+  await fetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminBody(jobs))
+}
+
 /// 시각 기준. 2026-12-02 10:00 KST.
 let feedNow = Date(timeIntervalSince1970: 1_796_173_200)
 /// 2026-12-02 00:00 KST. 하루 = 86_400초.

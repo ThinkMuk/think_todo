@@ -30,7 +30,8 @@
         Spacer(minLength: DesignTokens.Space.xs)
         trailing
       }
-      // 오른쪽 아이콘 단추는 자기 누름 영역(30)을 가져 가장자리 여백을 줄인다.
+      // 오른쪽 아이콘 단추는 자기 누름 영역(30)을 가져 가장자리 여백을 줄인다. 단추가 없는 머리(키 없음)도 같은 높이로 맞춘다.
+      .frame(minHeight: DesignTokens.Size.hitTarget)
       .padding(.leading, DesignTokens.Space.sm)
       .padding(.trailing, DesignTokens.Space.xs)
       .padding(.vertical, 2)
@@ -129,12 +130,14 @@
     }
   }
 
-  /// 안내 한 줄과(있으면) 다시 시도 단추. 목록 없이 이 안내만 보이는 상태(실패, 빈 목록)에 쓴다.
+  /// 안내 한 줄과(있으면) 단추 하나. 목록 없이 이 안내만 보이는 상태(실패, 빈 목록, 키 없음)에 쓴다.
+  /// 단추는 기본이 "다시 시도"이고, 채용 칸의 키 문제는 "설정 열기"를 준다.
   struct FeedCardMessage: View {
     let text: String
-    /// 다시 시도 단추의 접근성 이름. nil이면 단추를 두지 않는다.
-    let retryName: String?
-    let onRetry: () -> Void
+    /// 단추의 접근성 이름. nil이면 단추를 두지 않는다.
+    let actionName: String?
+    var actionTitle = FeedCardText.retryTitle
+    let onAction: () -> Void
 
     var body: some View {
       VStack(spacing: DesignTokens.Space.xs) {
@@ -142,10 +145,10 @@
           .font(DesignTokens.Typography.caption)
           .foregroundStyle(DesignTokens.Palette.textSecondary)
           .multilineTextAlignment(.center)
-        if let retryName {
-          Button(FeedCardText.retryTitle, action: onRetry)
+        if let actionName {
+          Button(actionTitle, action: onAction)
             .buttonStyle(.app(.secondary, size: .compact))
-            .accessibilityLabel(retryName)
+            .accessibilityLabel(actionName)
         }
       }
       .padding(DesignTokens.Space.md)
@@ -153,10 +156,11 @@
     }
   }
 
-  /// 저장해 둔 목록 위의 안내 줄: 새로 받지 못했다는 말과 다시 시도.
+  /// 저장해 둔 목록 위의 안내 줄: 새로 받지 못했다는 말과(있으면) 다시 시도.
   struct FeedStaleBanner: View {
     let text: String
-    let retryName: String
+    /// 다시 시도 단추의 접근성 이름. nil이면 단추를 두지 않는다(한도 안내처럼 다시 해도 소용없을 때).
+    let retryName: String?
     let onRetry: () -> Void
 
     var body: some View {
@@ -164,10 +168,14 @@
         Text(text)
           .font(DesignTokens.Typography.caption)
           .foregroundStyle(DesignTokens.Palette.textSecondary)
-          .lineLimit(1)
+          .lineLimit(2)
         Spacer(minLength: DesignTokens.Space.xs)
-        FeedLinkButton(title: FeedCardText.retryTitle, accessibilityName: retryName, action: onRetry)
+        if let retryName {
+          FeedLinkButton(title: FeedCardText.retryTitle, accessibilityName: retryName, action: onRetry)
+        }
       }
+      // 단추가 없으면 글자만이라 위아래 여백을 준다(단추는 자기 높이가 있다).
+      .padding(.vertical, retryName == nil ? 5 : 0)
       .padding(.horizontal, DesignTokens.Space.xs)
       .background(DesignTokens.Palette.raised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.chip))
       .padding(.horizontal, DesignTokens.Space.sm)

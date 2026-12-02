@@ -14,6 +14,9 @@ struct SettingsView: View {
         // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
         VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
           serverSection
+          #if os(macOS)
+            SaraminSettingsSection(model: model.saramin)
+          #endif
           if model.hasServer {
             syncSection
           }

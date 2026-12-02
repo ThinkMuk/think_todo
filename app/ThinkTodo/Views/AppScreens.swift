@@ -69,6 +69,14 @@ final class AppScreens {
     today.onLocalChange = onLocalChange
     picked.onLocalChange = onLocalChange
     manage.onLocalChange = onLocalChange
+    #if os(macOS)
+      // 사람인 키를 저장하거나 지우면 채용 칸이 곧바로 새로 받는다(키가 없으면 요청 없이 "키 없음" 상태가 된다).
+      settings.saramin.now = clock
+      settings.saramin.onKeyChange = { [weak self] in
+        guard let self else { return }
+        await self.feeds.jobs.refresh(now: self.clock())
+      }
+    #endif
   }
 
   /// 저장소를 쓰는 화면들을 다시 읽는다. 동기화가 끝났을 때, 앞으로 나왔을 때, 로컬 쓰기 뒤에 부른다.

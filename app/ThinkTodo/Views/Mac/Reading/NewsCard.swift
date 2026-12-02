@@ -35,8 +35,8 @@
         case .messageOnly:
           FeedCardMessage(
             text: FeedCardText.message(for: model.status, empty: FeedCardText.emptyNews) ?? "",
-            retryName: FeedCardText.offersRetry(model.status) ? "\(spokenName) \(FeedCardText.retryTitle)" : nil,
-            onRetry: refresh)
+            actionName: FeedCardText.offersRetry(model.status) ? "\(spokenName) \(FeedCardText.retryTitle)" : nil,
+            onAction: refresh)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

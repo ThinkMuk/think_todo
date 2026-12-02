@@ -246,12 +246,14 @@
       #expect(!board.contains(label: detail))
     }
 
-    /// 좁은 창은 오늘 · 곁 칸(읽을거리 자리표시). 채용 칸은 없다.
+    /// 좁은 창은 오늘 · 곁 칸. 처음엔 읽을거리 쪽이 보이고 채용 칸은 없다. 스위치 단추 "읽을거리"도 같은 이름이라 칸은 역할로 가른다.
     @Test func compactWindowShowsOnlyTheAside() async throws {
       let board = try await AXBoard.open(size: CGSize(width: 1280, height: 800))
       defer { board.close() }
-      #expect(board.count(label: "읽을거리") == 1)
-      #expect(!board.contains(label: "채용공고"))
+      #expect(board.count(role: "AXGroup", label: "읽을거리") == 1)
+      #expect(!board.contains(role: "AXGroup", label: "채용공고"))
+      #expect(try #require(board.find(role: button, label: "읽을거리")).isSelected)
+      #expect(!(try #require(board.find(role: button, label: "채용")).isSelected))
     }
 
     /// 넓은 창에서 할 일을 고르면 상세가 읽을거리 자리를 대신하고 채용은 남는다.
@@ -382,6 +384,131 @@
       await board.settle()
       #expect(await fetcher.requestCount(for: GeekNewsFeed.feedURL) == before + 1)
       #expect(await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL) == others)
+    }
+
+    // MARK: 채용 칸과 곁 칸 스위치
+
+    /// 사람인 키(가짜)를 넣고 공고 아홉 건을 준비한 보드. `key`가 nil이면 키 없는 보드다. 사람인 요청 수는 `fetcher`로 센다.
+    private func openJobsBoard(
+      key: String? = fakeSaraminKey, size: CGSize = CGSize(width: 1512, height: 950)
+    ) async throws -> (board: AXBoard, fetcher: FakeFeedFetcher) {
+      let fetcher = FakeFeedFetcher()
+      await serveReadingFeeds(fetcher)
+      await serveSaramin(fetcher)
+      let store = InMemoryAPIKeyStore()
+      if let key { await store.save(key) }
+      let board = try await AXBoard.open(
+        size: size, feeds: testFeedDependencies(fetcher: fetcher, keyStore: store))
+      return (board, fetcher)
+    }
+
+    private func jobRow(_ board: AXBoard, company: String) -> AXNode? {
+      board.nodes.first { $0.role == button && $0.label.hasPrefix("\(company), ") }
+    }
+
+    /// 머리와 묶음 머리글, 새로 고침, 공고 줄("회사, 제목, 딱지, 마감"), 아래 줄(자소설닷컴 열기, 사람인 제공).
+    @Test func jobsColumnNamesItsPartsAndRows() async throws {
+      let (board, _) = try await openJobsBoard()
+      defer { board.close() }
+      #expect(board.find(role: "AXHeading", label: "채용공고") != nil)
+      #expect(hasText(board, "최근 3일 · IT"))
+      #expect(board.find(role: button, label: "채용공고 새로 고침") != nil)
+      for group in ["오늘 시작", "어제", "그제"] { #expect(board.find(role: "AXHeading", label: group) != nil) }
+      let row = try #require(jobRow(board, company: "예시기업 1"))
+      #expect(row.label.hasPrefix("예시기업 1, 예시 공고 1, 예시직무 1, 신입·경력, "))
+      #expect(row.label.hasSuffix("D-9"))
+      // 딱지가 없으면 회사, 제목, 마감만 읽힌다.
+      let bare = try #require(jobRow(board, company: "예시기업 8"))
+      #expect(bare.label.split(separator: ",").count == 3)
+      #expect(board.find(role: button, label: "자소설닷컴 열기") != nil)
+      #expect(hasText(board, "사람인 제공"))
+    }
+
+    /// 공고 줄을 누르면 그 공고의 주소가 열린다.
+    @Test func pressingAJobRowOpensItsURL() async throws {
+      let (board, _) = try await openJobsBoard()
+      defer { board.close() }
+      let posting = try #require(
+        board.screens.feeds.jobs.groups.flatMap(\.postings).first { $0.company == "예시기업 3" })
+      #expect(board.press(try #require(jobRow(board, company: "예시기업 3"))))
+      await board.settle(0.3)
+      #expect(board.openedURLs == [posting.url])
+      #expect(posting.url.host == "example.com")
+    }
+
+    /// "자소설닷컴 열기"는 브라우저로 열 뿐이다: 자소설닷컴에 요청을 보내지 않고, 사람인 요청도 늘지 않는다.
+    @Test func jasoseolButtonOnlyOpensTheSite() async throws {
+      let (board, fetcher) = try await openJobsBoard()
+      defer { board.close() }
+      let before = await fetcher.requests.count
+      #expect(board.press(try #require(board.find(role: button, label: "자소설닷컴 열기"))))
+      await board.settle(0.3)
+      #expect(board.openedURLs.map(\.absoluteString) == ["https://jasoseol.com/"])
+      #expect(await fetcher.requests.count == before)
+      #expect(await fetcher.requests.allSatisfy { $0.url?.host != "jasoseol.com" })
+    }
+
+    /// 키가 없어도 자소설닷컴 단추는 같고, 칸은 안내와 "설정 열기"를 보인다. 사람인 제공 표시는 목록이 있을 때만이다.
+    @Test func noKeyJobsColumnStillOpensJasoseolAndOffersSettings() async throws {
+      let (board, fetcher) = try await openJobsBoard(key: nil)
+      defer { board.close() }
+      #expect(board.screens.feeds.jobs.status == .noKey)
+      #expect(hasText(board, "사람인 키를 넣으면 공고가 보여요"))
+      #expect(!hasText(board, "사람인 제공"))
+      #expect(await fetcher.requestCount(for: SaraminAPI.endpoint) == 0)
+      #expect(board.find(role: button, label: "채용공고 새로 고침") == nil)
+      let before = await fetcher.requests.count
+      #expect(board.press(try #require(board.find(role: button, label: "자소설닷컴 열기"))))
+      await board.settle(0.3)
+      #expect(board.openedURLs == [JobsColumnText.jasoseolURL])
+      #expect(await fetcher.requests.count == before)
+    }
+
+    /// "설정 열기"를 누르면 설정 화면으로 간다(채용공고 키 칸이 보인다).
+    @Test func openSettingsButtonShowsTheSettingsScreen() async throws {
+      let (board, _) = try await openJobsBoard(key: nil)
+      defer { board.close() }
+      #expect(!board.contains(label: "사람인 키 저장"))
+      #expect(board.press(try #require(board.find(role: button, label: "설정 열기"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "서버") != nil)
+      #expect(board.find(role: button, label: "사람인 키 저장") != nil)
+      #expect(!board.contains(role: "AXGroup", label: "채용공고"))
+    }
+
+    /// 한도에 걸리면 안내만 보이고 다시 시도는 없다. 저장해 둔 공고가 있으면 목록과 사람인 제공이 그대로다.
+    @Test func quotaExceededShowsNoRetryAndKeepsTheSavedList() async throws {
+      let (board, fetcher) = try await openJobsBoard()
+      defer { board.close() }
+      await fetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 4))
+      await board.screens.feeds.jobs.refresh(now: feedNow)
+      await board.settle()
+      #expect(board.screens.feeds.jobs.status == .quotaExceeded)
+      #expect(hasText(board, "오늘 요청 한도를 다 썼어요. 저장해 둔 목록이에요."))
+      #expect(board.find(role: button, label: "채용공고 다시 시도") == nil)
+      #expect(jobRow(board, company: "예시기업 1") != nil)
+      #expect(hasText(board, "사람인 제공"))
+    }
+
+    /// 곁 칸 스위치: 누른 쪽이 선택되고 그 칸이 들어서며, 고른 쪽이 설정 묶음에 남는다. 다시 읽을거리로 돌아온다.
+    @Test func asideSwitchChangesTheColumnAndRemembersIt() async throws {
+      let (board, _) = try await openJobsBoard(size: CGSize(width: 1280, height: 800))
+      defer { board.close() }
+      #expect(board.screens.defaults.string(forKey: AsideSide.storageKey) == nil)
+      #expect(board.press(try #require(board.find(role: button, label: "채용"))))
+      await board.settle()
+      #expect(board.contains(role: "AXGroup", label: "채용공고"))
+      #expect(!board.contains(role: "AXGroup", label: "읽을거리"))
+      #expect(try #require(board.find(role: button, label: "채용")).isSelected)
+      #expect(!(try #require(board.find(role: button, label: "읽을거리")).isSelected))
+      #expect(board.screens.defaults.string(forKey: AsideSide.storageKey) == "jobs")
+      #expect(jobRow(board, company: "예시기업 1") != nil)
+
+      #expect(board.press(try #require(board.find(role: button, label: "읽을거리"))))
+      await board.settle()
+      #expect(board.contains(role: "AXGroup", label: "읽을거리"))
+      #expect(!board.contains(role: "AXGroup", label: "채용공고"))
+      #expect(board.screens.defaults.string(forKey: AsideSide.storageKey) == "reading")
     }
 
     // MARK: 체크 칸은 따로 눌린다

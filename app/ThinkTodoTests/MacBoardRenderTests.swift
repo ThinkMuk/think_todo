@@ -191,6 +191,119 @@
       try drawReading(screens, sizes: [(1000, 700), (1512, 950)], name: "reading-stale")
     }
 
+    // MARK: 채용 칸
+
+    /// 사람인 키(가짜)를 넣은 보관소로 만든 화면. `key`가 nil이면 키 없는 상태다. 공고는 준비하지 않을 수도 있다.
+    private func jobsScreens(
+      key: String? = fakeSaraminKey, serve: Bool = true, fetcher: FakeFeedFetcher = FakeFeedFetcher()
+    ) async throws -> (screens: AppScreens, fetcher: FakeFeedFetcher) {
+      await serveReadingFeeds(fetcher)
+      if serve { await serveSaramin(fetcher) }
+      let store = InMemoryAPIKeyStore()
+      if let key { await store.save(key) }
+      let screens = try await seededScreens(feeds: testFeedDependencies(fetcher: fetcher, keyStore: store))
+      await refreshReading(screens)
+      return (screens, fetcher)
+    }
+
+    /// 넓은 창(1440 이상)은 채용 칸이 오른쪽에 선다. 묶음 머리글, 딱지, 마감 글자, 아래 줄을 본다.
+    @Test func jobsColumnLoadedIsDrawnInWideWindows() async throws {
+      let (screens, _) = try await jobsScreens()
+      try drawReading(screens, sizes: [(1440, 900), (1512, 950)], name: "jobs-loaded")
+    }
+
+    /// 좁은 창은 곁 칸의 스위치로 채용 쪽을 연다(고른 쪽은 설정 묶음에 남는다). 읽을거리 쪽은 스위치가 얹힌 모습을 본다.
+    @Test func asideSwitchIsDrawnForBothSides() async throws {
+      let (screens, _) = try await jobsScreens()
+      try drawReading(screens, sizes: [(1000, 700), (1280, 800)], name: "aside-reading")
+      screens.defaults.set(AsideSide.jobs.rawValue, forKey: AsideSide.storageKey)
+      try drawReading(screens, sizes: [(1000, 700), (1280, 800)], name: "aside-jobs")
+    }
+
+    /// 키 없음: 안내와 "설정 열기". 자소설닷컴 단추는 그대로 있다. 넓은 창과 좁은 창(채용 쪽)에서 본다.
+    @Test func jobsColumnWithoutKeyIsDrawn() async throws {
+      let (screens, _) = try await jobsScreens(key: nil)
+      try drawReading(screens, sizes: [(1512, 950)], name: "jobs-nokey")
+      screens.defaults.set(AsideSide.jobs.rawValue, forKey: AsideSide.storageKey)
+      try drawReading(screens, sizes: [(1000, 700)], name: "jobs-nokey-aside")
+    }
+
+    /// 키가 맞지 않음(저장해 둔 목록이 있어도 숨긴다), 요청 한도(목록 없이 / 목록과 함께), 빈 목록, 실패, 실패 + 저장해 둔 목록.
+    @Test func jobsColumnStatesAreDrawn() async throws {
+      // 키 거절: 사람인이 키 오류(코드 1)로 답한다.
+      let badFetcher = FakeFeedFetcher()
+      await badFetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 1))
+      let (bad, _) = try await jobsScreens(serve: false, fetcher: badFetcher)
+      #expect(bad.feeds.jobs.status == .badKey)
+      try drawReading(bad, sizes: [(1512, 950)], name: "jobs-badkey")
+
+      // 한도 초과, 저장해 둔 목록 없음.
+      let quotaFetcher = FakeFeedFetcher()
+      await quotaFetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 4))
+      let (quota, _) = try await jobsScreens(serve: false, fetcher: quotaFetcher)
+      #expect(quota.feeds.jobs.status == .quotaExceeded)
+      try drawReading(quota, sizes: [(1512, 950)], name: "jobs-quota")
+
+      // 한도 초과, 저장해 둔 목록 있음: 안내 줄 아래에 목록과 사람인 제공이 그대로.
+      let (kept, keptFetcher) = try await jobsScreens()
+      await keptFetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminError(code: 4))
+      await kept.feeds.jobs.refresh(now: feedNow)
+      #expect(kept.feeds.jobs.status == .quotaExceeded)
+      try drawReading(kept, sizes: [(1512, 950)], name: "jobs-quota-kept")
+      kept.defaults.set(AsideSide.jobs.rawValue, forKey: AsideSide.storageKey)
+      try drawReading(kept, sizes: [(1000, 700)], name: "jobs-quota-kept-aside")
+
+      // 빈 목록.
+      let emptyFetcher = FakeFeedFetcher()
+      await emptyFetcher.reply(SaraminAPI.endpoint, data: FeedFixtures.saraminBody([]))
+      let (empty, _) = try await jobsScreens(serve: false, fetcher: emptyFetcher)
+      #expect(empty.feeds.jobs.status == .empty)
+      try drawReading(empty, sizes: [(1512, 950)], name: "jobs-empty")
+
+      // 받기 실패(목록 없음).
+      let (failed, _) = try await jobsScreens(serve: false)
+      #expect(failed.feeds.jobs.status == .failed)
+      try drawReading(failed, sizes: [(1512, 950)], name: "jobs-failed")
+
+      // 받기 실패(저장해 둔 목록 있음): 안내 줄과 "다시 시도" 아래에 목록.
+      let (stale, staleFetcher) = try await jobsScreens()
+      await staleFetcher.fail(SaraminAPI.endpoint, with: URLError(.notConnectedToInternet))
+      await stale.feeds.jobs.refresh(now: feedNow)
+      #expect(stale.feeds.jobs.status == .staleFailed)
+      try drawReading(stale, sizes: [(1512, 950)], name: "jobs-stale")
+    }
+
+    /// 아주 긴 회사·제목·딱지: 줄이 카드 밖으로 번지지 않고 두 줄에서 잘려야 한다.
+    @Test func jobsColumnWithLongTextIsDrawn() async throws {
+      let long = String(repeating: "아주 길게 이어지는 예시 이름입니다 ", count: 6)
+      var job = FeedFixtures.saraminJob(1, opens: feedKSTMidnight + 600, jobCode: long, experience: long)
+      job["company"] = ["detail": ["name": long, "href": "https://example.com/c/1"]]
+      var position = try #require(job["position"] as? [String: Any])
+      position["title"] = long
+      job["position"] = position
+      let fetcher = FakeFeedFetcher()
+      await fetcher.reply(
+        SaraminAPI.endpoint,
+        data: FeedFixtures.saraminBody([job, FeedFixtures.saraminJob(2, opens: feedKSTMidnight + 1200)]))
+      let (screens, _) = try await jobsScreens(serve: false, fetcher: fetcher)
+      try drawReading(screens, sizes: [(1512, 950)], name: "jobs-long")
+      screens.defaults.set(AsideSide.jobs.rawValue, forKey: AsideSide.storageKey)
+      try drawReading(screens, sizes: [(1000, 700)], name: "jobs-long-aside")
+    }
+
+    /// 설정 화면의 "채용공고" 칸: 키 입력 줄(가려 보임), 지우기·연결 확인·저장, 확인 결과 글. 입력한 값은 가짜 키다.
+    @Test func settingsSaraminSectionIsDrawn() async throws {
+      let (screens, _) = try await jobsScreens(key: nil)
+      screens.settings.saramin.keyText = fakeSaraminKey
+      await screens.settings.saramin.check()
+      #expect(screens.settings.saramin.message == "연결됐어요")
+      let url = try BoardRenderer.render(
+        MacManagePane(addLabel: nil, limitsWidth: false, onBack: {}) { _ in SettingsView(model: screens.settings) }
+          .frame(width: 1000, height: 1100),
+        size: CGSize(width: 1000, height: 1100), name: "settings-saramin", settle: 1.0)
+      #expect(BoardRenderer.fileSize(url) > 0)
+    }
+
     @Test func macRootWithTodoSelectedIsDrawn() async throws {
       let screens = try await seededScreens()
       let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
