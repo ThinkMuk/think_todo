@@ -64,54 +64,74 @@
 
 고른 날이 오늘이 아닐 때 제목에는 날짜만 크게 나오고 "내일"은 작은 부제라, 오늘 날짜로 읽기 쉽다. 오늘이 아닌 날을 보고 있음을 더 드러낼지는 디자인 결정이다.
 
-## 2부. 맥 화면 다듬기 — 고칠 곳 (설계 확정 전 초안)
+## 2부. 맥 화면 다듬기 — 구현 결과
 
-공통 제약: iOS 화면은 바뀌지 않는다. 두 플랫폼이 같이 쓰는 뷰(`QuickAddField`, `CategoryChip`, `TodoDetailView`, `CategoryListView`, `RoutineListView`, `SettingsView`, `DesignTokens.Typography`)는 `#if os(macOS)` 분기나 맥 전용 값으로만 바꾼다.
+설계: `docs/superpowers/specs/2026-12-02-mac-polish-design.md`. 공통 제약: iOS 화면은 바뀌지 않는다. 두 플랫폼이 같이 쓰는 뷰는 `#if os(macOS)` 분기, 기본값이 있는 인자, 맥 전용 뷰로만 바꿨다.
 
-### ① 추가 줄: 카테고리를 한 번에 고르기, padding 늘리기
+### 확정된 결정 (설계 8절의 물음에 대한 답)
 
-- 지금: `Components/CategoryChip.swift`가 `Menu { Picker("카테고리", …) }`다. 맥의 `.borderlessButton` 메뉴에서 `Picker`가 하위 메뉴("카테고리 ›")로 그려져 두 단계가 된다.
-- 고칠 곳: 맥에서는 `Picker` 대신 선택 항목을 메뉴에 바로 놓는다(`ForEach` + `Button`/`Toggle`로 체크 표시). iOS는 지금 그대로. 목록 내용은 계속 `AddCategory.options(from:)`.
-- 같은 문제가 있는지 볼 곳: `CategoryPickerRow`(상세의 카테고리 줄, `Picker`를 같은 방식으로 쓴다고 주석에 적혀 있음), `QuickMemoForm`.
-- padding: `Views/Mac/PickedDayColumn.swift`의 `QuickAddField` 둘레(`.horizontal md`, `.bottom xs`)와 `Components/AppFields.swift`의 캡슐 안쪽(`CategoryChip.label`의 leading `sm`/trailing 10, 입력 칸 leading `sm`). 값은 설계를 따른다.
-- 테스트: 메뉴 항목 구성은 뷰라 단위 테스트 대상이 아니다. `AddCategory` 규칙이 바뀌면 그 테스트만.
+| #   | 물음                    | 답                                                                                                        |
+| --- | ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | 할 일 상세              | A안(모달 시트, 2.2). 칸 방식 코드(`MacLayout.Column.detail`, `hasSelection`, `MacDetailSlot`)는 걷어 냈다 |
+| 2   | 칸 비율                 | 4.1 규칙 그대로(좁은 창 62:38). `asideShare` 상수 하나로 조절                                             |
+| 3   | 넓은 창 문턱            | 1440 유지                                                                                                 |
+| 4   | "설정 열기"             | 채용공고 구역으로 스크롤하고 키 칸에 포커스. 키체인은 읽거나 쓰지 않는다                                  |
+| 5   | 글자 올림 폭            | 5.1 표대로                                                                                                |
+| 6   | 미루기 빠른 선택        | **설계 추천과 다르다.** 아래 "설계와 달라진 곳" 1번                                                       |
+| 7   | 오늘 이전 날짜          | 막는다                                                                                                    |
+| 8   | iOS                     | 이번에는 맥만                                                                                             |
+| 9   | 미루기 달력의 오늘 표시 | 사이드바와 같은 `highlight`                                                                               |
 
-### ② 할 일 상세: 모달 또는 다듬은 패널
+### 커밋
 
-- 지금: `Views/Mac/MacDetailSlot.swift`가 오른쪽 칸에 `TodoDetailView(model:todo:onClose:)`를 `.id(todo.id)`로 넣는다. 칸 폭은 `MacLayout.wideDetailWidth 320` / `compactDetailWidth 300`, 상세가 열리면 `MacLayout.make(width:hasSelection:)`가 칸 구성을 바꾼다.
-- 모달로 가면: `MacRoot`에서 `selection`을 `.sheet(item:)`로 띄우고 `MacDetailSlot`과 `MacLayout`의 상세 칸 분기(`hasSelection`)를 걷어낸다 → `MacLayout` 테스트가 같이 바뀐다. 저장은 `TodoDetailView`의 `onDisappear`가 맡고 있어 시트가 닫힐 때도 그대로 돈다(확인 필요: 시트 dismiss에서 `onDisappear` 순서, 삭제 중 플래그).
-- 패널을 다듬으면: `TodoDetailView`의 맥 분기(`InspectorHeader` + `form`)와 칸 폭만 바꾼다.
-- 어느 쪽이든 선택이 사라지는 경우(`AppScreens.todo(for:)`가 nil)에 스스로 닫히는 동작은 유지한다.
+| 절  | 커밋                 | 내용                                                                                      |
+| --- | -------------------- | ----------------------------------------------------------------------------------------- |
+| 5   | `05414ea`            | 맥 글자 크기를 고정 pt로 올리고(`Typography.fixedOnMac`) 달력 칸·`Density.pointer`를 맞춤 |
+| 4   | `8e0e7d6`            | 곁 칸과 읽을거리·채용 칸이 창 폭에 비례해 자람(`asideShare 0.38`, `sideShare 0.40`)       |
+| 1   | `080b4fe`            | 카테고리 칩 메뉴를 한 단계로, 추가 줄 여백                                                |
+| 3   | `c1ed11f`, `dc1c4b1` | 카테고리·루틴·설정을 모달 시트로(`MacModal`, `MacSheetGate`), 편집 화면 삭제 단추         |
+| 2   | `f4db7b3`            | 할 일 상세를 모달 시트로(`MacDetailSheet`)                                                |
+| 6   | `62b5535`, `2e64eb6` | 미루기 날짜 고르기(`PostponeDatePicker`)를 "미루기" 단추의 팝오버로                       |
 
-### ③ 카테고리·루틴·설정을 모달로
+### 설계와 달라진 곳
 
-- 지금: `Views/Mac/MacRoot.swift`의 `MacPane { board, categories, routines, settings }`가 본문을 `MacManagePane`으로 갈아 끼운다. `MacTopBar`의 아이콘이 `onShow(pane)`을 부른다. `MacManagePane`이 제목·뒤로·추가 버튼을 두고 `addToken`으로 목록의 "추가"를 올린다.
-- 고칠 곳: `MacPane`을 본문 전환이 아니라 시트 상태로 바꾼다(`@State var sheet: MacPane?` → `.sheet(item:)`). 보드는 항상 뒤에 남는다. `MacManagePane`은 시트 머리(제목, 닫기, 추가)로 고쳐 쓰거나 걷어낸다. `MacTopBar`의 `brand` 톤 표시는 시트가 열린 동안만.
-- 주의: 목록 안에서 이미 `.sheet(item: $editing)`로 편집 화면(`CategoryEditView` 최소 400×220, `RoutineEditView`)을 띄운다. 시트 위의 시트가 되므로 설계가 정한 방식(편집을 같은 시트 안에서 밀어 넣기 등)을 따른다. 빠른 메모 시트(폭 400)와 동시에 열리지 않게 한다.
-- 시트 크기: `SettingsView`는 `ManageListStyle.maxContentWidth`로 폭을 제한하고 있다. 시트의 고정 폭·높이는 설계 값.
-- 키: ⌘, (설정) 등 기존 단축키가 `pane`을 바꾸는 곳을 같이 옮긴다. `BoardKeyMonitor`는 시트가 떠 있을 때 날짜 이동을 하지 않아야 한다(1부의 의심 경로와 같은 판정이라 함께 본다).
+1. **미루기 빠른 선택(6.3).** 설계는 "누르면 바로 옮기고 닫는다"였다. 사용자 답에 따라 누르면 달력의 고른 날만 바뀌고(그 달이 아니면 달도 넘어간다), 옮기는 것은 "옮기기" 단추, Return, 날짜 칸 두 번 누르기뿐이다.
+2. **칩 메뉴(1절).** 설계의 대체안(`Menu` 안 `Button` 목록 + 체크)으로 구현했다. `CategoryChip.maxWidth` 144는 그대로라 글자가 커진 만큼 긴 이름이 더 일찍 잘린다.
+3. **편집 화면 삭제 단추(3절).** 설계는 "그대로 둔다"고 했지만 원래 없었다. 맥 전용으로 새로 넣었다(`dc1c4b1`).
+4. **설계에 값이 없어 정한 것(3절).** 설정 내용 폭 520, 편집·설정 본문 위 패딩 16.
+5. **상세 시트(2절).** 제목이 비어도 시트는 닫히고 저장 거부 경고만 뜬다. `CategoryPickerRow`의 맥 모양(라벨+칩)은 루틴 편집 화면에도 적용된다.
+6. **`MacAsideSwitch` 높이(5절).** `controlCompact − 2`(26).
+7. **미루기 달력(6절).**
+   - Page Up/Down과 Home도 원래 날짜를 건너뛰고 오늘 이전을 막는다(설계는 화살표만 적었다). 원래 날짜가 오늘이면 Home은 내일로 간다.
+   - 고른 칸의 `lineStrong` 50% 테두리는 그리지 않았다(기존 칸이 면 채움만 쓴다).
+   - `MonthView` 안쪽 좌우 여백 8 때문에 칸 폭이 약 38.9다(설계 41.1). 링 지름 30은 같다.
+   - 빠른 선택 줄의 모서리 12는 파일 안 상수, 높이는 `Size.rowMin`(44).
+   - 달 데이터는 `AppScreens.makePostponeMonth`가 만드는 전용 `MonthViewModel`이다.
 
-### ④ 오늘 칸 대 (읽을거리+채용) 비율
+### 설계 9절 "확인하지 못한 것"을 코드에서 본 결과
 
-- 지금: `Board/MacLayout.swift`가 사이드바 300, 읽을거리 320, 채용 300(좁으면 곁 칸 300)을 고정 폭으로 주고 나머지를 오늘 칸에 준다. 그래서 창이 넓을수록 오늘 칸만 커진다(창 1920에서 오늘 약 1240 대 곁 620).
-- 고칠 곳: `MacLayout.widths(windowWidth:)`에서 사이드바를 뺀 나머지를 설계 비율(6:4~6.5:3.5)로 나눈다. 곁 칸에는 최소·최대 폭을 두고, `todayMinWidth 360`·`minWindowWidth 1000`·`wideMinWidth 1440` 경계에서 값이 튀지 않게 한다.
-- 테스트 먼저: `MacLayout` 테스트에 창 폭별 비율 기대값(1000, 1440, 1920, 2560)을 추가하고 실패를 본 뒤 고친다.
+- 칩 메뉴가 두 단계가 되는 원인: 실행하지 못해 여전히 추정이다. `Picker`를 쓰지 않는 방식으로 바꿨으므로 원인이 맞든 아니든 한 단계가 되어야 하지만, 화면으로 확인하지 못했다.
+- 맥 시스템 text style의 pt 값: 맥에서는 `.system(size:)` 고정 값을 쓰게 바꿔 "이전" 값에 기대지 않는다.
+- 줄 번호: `CalendarDayCell.swift`는 `Components/`에 있고 줄 번호는 어긋나 있었다. 문서의 `AddCategory.options`는 실제로 `options(from:)`이고, `MaeilCard`·`FeedCardParts`는 `Views/Mac/Reading/`에 있다.
+- `QuickMemoForm`의 작은 글자 한 곳은 iOS 전용 분기라 그대로 뒀다. 맥에서 10pt 이하 글자는 남지 않았다(grep).
 
-### ⑤ 글자 크기 키우기
+### 화면을 보지 못해 확인하지 못한 것
 
-- `DesignTokens.Typography`는 iOS와 같이 쓴다. 맥만 키우려면 맥 전용 값(또는 `Density` 분기)을 둔다. 토큰 자체를 바꾸면 iOS가 바뀐다.
-- 달력의 작은 글자: `Calendar/MonthView.swift:27` 요일 글자 `Typography.micro`(caption2), `Components/CalendarDayCell.swift:251, 258, 272`의 고정 11pt, `Views/Mac/MacSidebar.swift`의 `calendarCellHeight 46`과 `caption` 문구(60, 134, 187행).
-- 그 밖의 맥 화면 작은 글자: `Views/Mac/Reading/*`(`micro`, `caption`, 고정 9·11pt), `Views/Mac/Jobs/JobRow.swift`·`JobsColumn.swift`(`micro`, `caption`), `PickedDayColumn.swift:189`, `MacBoardSupport.swift:133`, `MacDetailSlot.swift:18`.
-- `CalendarDayCell`과 `MonthView`는 iOS 달력도 쓴다. 크기를 인자로 받게 하거나 맥 분기를 둔다. 셀 높이를 키우면 사이드바 달력 상자 높이가 늘어 아래 상자가 밀리는지 본다(화면 확인 불가 항목).
+앱을 띄우지 않는 조건이라 아래는 테스트(순수 계산, 화면 밖 렌더, 접근성 트리)로만 확인했다.
 
-### 진행 순서
+- **칩 메뉴:** 한 단계로 열리는지, 체크 정렬, 메뉴가 닫힌 뒤 포커스.
+- **관리 모달:** 시트 모서리와 페이드, 편집 줄로 스크롤, 삭제 확인 대화상자 흐름, Esc 경로, Tab 순서, ⌘N이 메뉴 명령 "새 할 일"과 겹치는지.
+- **상세 시트:** 높이와 메모 스크롤, 커서 위치와 포커스 지연, 메모에서 Return(줄바꿈 대 기본 단추), 삭제·미루기 직후 시트가 잠깐 커 보이는지, 닫힌 뒤 포커스 복귀.
+- **미루기 팝오버:** 달력 묶음이 시스템 "키보드 탐색" 설정과 무관하게 초점을 받는지(안 받으면 화살표·Page·Home이 안 먹는다. 가장 먼저 볼 것), Esc가 팝오버만 닫는지, Return이 시트의 "완료"로 새지 않는지, 팝오버 위치·화살표, 점선 원·흐림·초점 고리.
+- **글자·비율:** 사이드바가 창 높이 600에서 넘치는 정도, 읽을거리 카드의 기사 수, 좁은 창의 실제 모습.
 
-1. 총괄의 "디자인 확정" 알림 → `git merge claude/mac-redesign-5404b7` → 설계 문서를 읽고 이 문서의 ①~⑤를 설계 값으로 고쳐 쓴다.
-2. ④(테스트 가능한 순수 계산)부터 TDD로. 이어 ①, ⑤, ③, ② 순(② 모달 여부가 `MacLayout`을 다시 건드리므로 ④ 다음에 방향만 먼저 확정).
-3. 구현은 `sonnet-coder`, 항목별 커밋. 끝 기준 세 가지(코어 `swift test`, 맥 `xcodebuild test`, iOS 시뮬레이터 빌드)를 직접 돌린다. 시작 기준: 코어 346, 맥 830.
-4. `opus-reviewer` 전체 리뷰 1회 → 수정 → Sonnet diff 범위 재리뷰.
-5. 최종 보고: 커밋 목록, 테스트 수치, 설계와 달라진 곳, 화면을 보지 못해 확인 못 한 것.
+### 전체 리뷰 (`opus-reviewer` 1회, 범위 `1688d30..2e64eb6`)
 
-### 화면을 보지 못해 확인할 수 없는 것 (미리 적어 둠)
-
-- 메뉴가 실제로 한 단계로 열리는지, 시트 위 시트의 모양, 글자를 키운 뒤 잘림·줄바꿈, 비율을 바꾼 뒤 좁은 창에서의 모습.
+- 반드시 고칠 것: 없음. iOS가 분기 밖에서 바뀐 곳 없음, 키체인을 읽거나 쓰는 새 경로 없음(설정을 열 때 키를 읽는 것은 이전부터 있던 `SaraminKeyModel.refresh()`이고 이번에 바뀌지 않았다).
+- 고친 것(`d279cd0`): 포커스를 지연해서 주는 `.task` 다섯 곳이 취소를 무시하던 것. 시트를 열자마자 닫으면 메인 창 입력 칸의 커서가 튈 수 있었다. 상세 시트와 루틴 편집은 그 사이 메모 칸에 포커스가 갔으면 제목으로 끌어오지 않는다(`MacEditFocus.shouldGrabFocus`).
+- 고치지 않고 남긴 것:
+  - **메모 칸의 Return.** 세로로 늘어나는 `TextField`가 Return을 줄바꿈으로 쓰지 않고 시트의 기본 단추("완료", 루틴 편집의 "저장")로 넘길 수 있다. 설계는 줄바꿈이어야 한다고 한다. 앱을 띄워야 확인되므로 고치지 않았다. 재현되면 메모를 `TextEditor`로 바꾸거나, 메모에 포커스가 있는 동안 기본 단추의 Return을 뺀다.
+  - `CalendarDate.today()`를 그릴 때마다 계산해 자정 무렵 빠른 미루기 대상이 바뀔 수 있다(해가 적다).
+  - "설정 열기"의 스크롤이 시트 배치 전에 불릴 수 있다(확신 낮음. 포커스가 칸을 보이게 할 가능성이 크다).
+  - 모서리 12 같은 하드코딩 값은 같은 값의 `Radius` 토큰이 없어 그대로 뒀다.
+  - iOS `Typography`를 고정하는 테스트는 없다(테스트가 맥에서만 돌아 `#else` 쪽을 검증할 수 없다).
