@@ -209,9 +209,27 @@ struct TodaySegments: Equatable {
 enum TodayDateText {
   private static let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
 
+  static func short(_ day: CalendarDate) -> String {
+    "\(day.month).\(day.day) \(weekdays[day.isoWeekday - 1])"
+  }
+
   static func short(_ date: Date, timeZone: TimeZone = .current) -> String {
-    let day = CalendarDate.today(in: timeZone, now: date)
-    return "\(day.month).\(day.day) \(weekdays[day.isoWeekday - 1])"
+    short(CalendarDate.today(in: timeZone, now: date))
+  }
+
+  /// 대형 달력 머리의 "2026년 12월".
+  static func monthTitle(_ day: CalendarDate) -> String {
+    "\(day.year)년 \(day.month)월"
+  }
+
+  /// 목록 머리의 날짜 글. 오늘이면 "오늘 · 12.2 수", 다른 날이면 "12.5 토".
+  static func listHeader(for day: CalendarDate, today: CalendarDate) -> String {
+    day == today ? "오늘 · \(short(day))" : short(day)
+  }
+
+  /// 달력 칸을 한 요소로 읽을 때의 날짜 말("12월 5일").
+  static func spoken(_ day: CalendarDate) -> String {
+    "\(day.month)월 \(day.day)일"
   }
 }
 

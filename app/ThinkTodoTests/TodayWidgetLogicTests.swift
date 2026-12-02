@@ -176,6 +176,27 @@ import ThinkTodoCore
     #expect(TodayDateText.short(instant, timeZone: TimeZone(identifier: "Asia/Seoul")!) == "12.2 수")
   }
 
+  @Test func dateTextFromACalendarDateIsTheSameAsFromADate() {
+    #expect(TodayDateText.short(CalendarDate(year: 2026, month: 12, day: 2)) == "12.2 수")
+    #expect(TodayDateText.short(CalendarDate(year: 2027, month: 1, day: 1)) == "1.1 금")
+  }
+
+  @Test func monthTitleIsYearAndMonthWithoutPadding() {
+    #expect(TodayDateText.monthTitle(CalendarDate(year: 2026, month: 12, day: 2)) == "2026년 12월")
+    #expect(TodayDateText.monthTitle(CalendarDate(year: 2027, month: 1, day: 31)) == "2027년 1월")
+  }
+
+  @Test func listHeaderSaysTodayOnlyForToday() {
+    let today = CalendarDate(year: 2026, month: 12, day: 2)
+
+    #expect(TodayDateText.listHeader(for: today, today: today) == "오늘 · 12.2 수")
+    #expect(TodayDateText.listHeader(for: CalendarDate(year: 2026, month: 12, day: 5), today: today) == "12.5 토")
+  }
+
+  @Test func spokenDayIsMonthAndDay() {
+    #expect(TodayDateText.spoken(CalendarDate(year: 2026, month: 12, day: 5)) == "12월 5일")
+  }
+
   // MARK: - 진행(링, 남은 개수, 문구)
 
   @Test func progressCountsRemainingAndDoneAcrossAllRows() {
