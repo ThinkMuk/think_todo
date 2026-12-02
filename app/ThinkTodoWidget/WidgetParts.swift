@@ -259,19 +259,40 @@ struct WidgetTodoRow: View {
   }
 
   /// 안 한 것: 카테고리 색 테두리 원(1.5). 끝낸 것: 채운 원과 그 안의 체크. 시스템 모드는 한 색이고 틴트를 받는다.
+  /// 시스템 모드에서는 원과 체크가 한 틴트로 칠해져 체크가 원에 묻히므로, 체크를 원에서 도려낸다.
+  /// 원과 도려낸 체크를 `compositingGroup`으로 한 장으로 묶은 것이 틴트를 받는다. 전체 색 모드는 그대로 그린다.
+  @ViewBuilder
   private var check: some View {
+    if theme.isSystem {
+      checkContent.compositingGroup().widgetAccentable()
+    } else {
+      checkContent
+    }
+  }
+
+  private var checkContent: some View {
     ZStack {
       if row.isDone {
         Circle().fill(theme.checkFill(forHex: row.colorHex))
-        Image(systemName: "checkmark")
-          .font(.system(size: 8.5, weight: .medium))
-          .foregroundStyle(theme.checkGlyph)
+        checkGlyph
       } else {
         Circle().strokeBorder(theme.checkRing(forHex: row.colorHex), lineWidth: 1.5)
       }
     }
     .frame(width: Self.checkSize, height: Self.checkSize)
-    .widgetAccentable(theme.isSystem)
+  }
+
+  /// 원 안의 체크. 시스템 모드에서는 색을 칠하지 않고 아래 원을 지운다(`destinationOut`).
+  @ViewBuilder
+  private var checkGlyph: some View {
+    let mark = Image(systemName: "checkmark")
+      .font(.system(size: 8.5, weight: .medium))
+      .foregroundStyle(theme.checkGlyph)
+    if theme.isSystem {
+      mark.blendMode(.destinationOut)
+    } else {
+      mark
+    }
   }
 }
 
