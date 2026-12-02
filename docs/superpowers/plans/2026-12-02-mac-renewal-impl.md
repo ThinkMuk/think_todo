@@ -42,28 +42,28 @@
 
 ### (a) 코어 순수 함수 — `Packages/ThinkTodoCore/Sources/ThinkTodoCore/Feeds/`
 
-- [ ] `FeedFetching.swift`
+- [x] `FeedFetching.swift`
   - `public protocol FeedFetching: Sendable { func data(for request: URLRequest) async throws -> Data }`
   - `extension FeedFetching { public func data(from url: URL) async throws -> Data }`
   - `public struct FeedItem: Codable, Equatable, Sendable, Identifiable { id: String, title: String, url: URL, score: Int?, comments: Int?, publishedAt: Date? }`
-- [ ] `FeedText.swift`
+- [x] `FeedText.swift`
   - `FeedLink.openable(_ url: URL?) -> URL?` (`http`/`https`만)
   - `FeedText.ago(_ date: Date, now: Date) -> String`
   - `FeedText.meta(_ item: FeedItem, now: Date) -> String` ("점수 · 댓글 수 · 지난 시간" 또는 "지난 시간"; 설계 6절 표기)
-- [ ] `HackerNewsFeed.swift`
+- [x] `HackerNewsFeed.swift`
   - `static let topStoriesURL`, `static func itemURL(id: Int) -> URL`, `static func discussionURL(id: Int) -> URL`
   - `static func parseTopStories(_ data: Data, limit: Int = 10) throws -> [Int]`
   - `static func parseItem(_ data: Data) -> FeedItem?` (`type == "story"`, 제목 없음·`null`·삭제된 글은 nil, `url` 없거나 http(s)가 아니면 HN 글 페이지)
-- [ ] `GeekNewsFeed.swift`
+- [x] `GeekNewsFeed.swift`
   - `static let feedURL`, `static func parse(_ data: Data, limit: Int = 10) throws -> [FeedItem]` (Foundation `XMLParser`, `<entry>`의 title(CDATA)·id·published/updated, 연 주소는 `id`가 `https://news.hada.io/topic?id=N` 꼴일 때만)
-- [ ] `MaeilMail.swift`
+- [x] `MaeilMail.swift`
   - `enum MaeilTrack: String, Codable, CaseIterable, Sendable { backend, frontend }` + `tocURL`, `contentURL(number:)`, `sourcePageURL(number:)`(github.com blob), `label`("백엔드"/"프론트엔드")
   - `struct MaeilQuestion: Codable, Equatable, Sendable { number: Int, title: String }`
   - `MaeilMail.parseTOC(_ text: String, track: MaeilTrack) -> [MaeilQuestion]`
   - `MaeilMail.todaysQuestion(in: [MaeilQuestion], on: CalendarDate) -> MaeilQuestion?` (기준일 2026-01-01, 음수도 안전하게)
   - `enum MaeilBlock: Codable, Equatable, Sendable { heading(level: Int, text: String), paragraph(String), list(ordered: Bool, items: [String]), code(String) }`
   - `MaeilMail.parseBody(_ markdown: String) -> [MaeilBlock]` (머리글·문단·목록·코드 블록만. 그 밖(표, 그림, HTML)은 버리거나 문단 글로. 인라인 `**`, `` ` ``, 링크 문법은 글자만 남긴다)
-- [ ] `SaraminJobs.swift`
+- [x] `SaraminJobs.swift`
   - `struct JobPosting: Codable, Equatable, Sendable, Identifiable { id, company, title, jobCode: String?, experience: String?, opensAt: Date, closing: JobClosing, url: URL }`
   - `enum JobClosing: Codable, Equatable, Sendable { case date(Date), onHire, always, anytime }`
   - `enum SaraminError: Error, Equatable, Sendable { noKey, badKey, quotaExceeded, failed }`
@@ -71,7 +71,7 @@
   - `SaraminAPI.parse(_ data: Data) throws(SaraminError) -> [JobPosting]` (본문 `code` 먼저, `jobs.job[]`, 필드가 모자란 공고는 건너뜀)
   - `JobBoard.recent(_ postings: [JobPosting], now: Date) -> [JobGroup]` (`JobGroup { label: "오늘 시작"|"어제"|"그제", postings }`, KST, 빈 묶음은 뺌, 묶음 안은 시작 시각 최신순)
   - `JobText.closing(_ closing: JobClosing, now: Date) -> String`
-- [ ] 테스트(`Tests/ThinkTodoCoreTests/`): `HackerNewsFeedTests`, `GeekNewsFeedTests`, `FeedTextTests`, `MaeilMailTests`, `SaraminJobsTests`. 사람인: `percentEncodedQuery` 문자열 단언, 숫자·문자열 timestamp, `code` 두 자리, close-type 1~4, KST 자정 경계, 기기 시간대와 무관.
+- [x] 테스트(`Tests/ThinkTodoCoreTests/`): `HackerNewsFeedTests`, `GeekNewsFeedTests`, `FeedTextTests`, `MaeilMailTests`, `SaraminJobsTests`. 사람인: `percentEncodedQuery` 문자열 단언, 숫자·문자열 timestamp, `code` 두 자리, close-type 1~4, KST 자정 경계, 기기 시간대와 무관.
 
 ### (b) fetcher·상태 모델·캐시 — `ThinkTodo/Feeds/` (맥·iOS 공용 로직, 뷰 없음)
 
@@ -131,3 +131,5 @@
 ## 진행 기록
 
 (작업이 끝날 때마다 커밋 해시와 확정된 사실을 여기에 적는다.)
+
+- (a) 코어 순수 함수 끝. 코어 346개 통과(새 85개). 더한 것: `FeedParseError.malformed`, `FeedLink.openable`은 host도 본다. `published_min`은 Unix 초로 보낸다(문서상 datetime·Unix 둘 다 가능, **실제 키로 확인 필요**). 성공 본문에 `code`가 섞여 오면 오류로 읽는다(**확인 필요**). `SaraminAPI.request`의 `count`는 1...110.
