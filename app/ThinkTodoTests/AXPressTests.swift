@@ -470,9 +470,12 @@
       defer { board.close() }
       #expect(!board.contains(label: "사람인 키 저장"))
       #expect(!board.hasSheet)
+      #expect(board.contains(role: "AXGroup", label: "채용공고"))
       #expect(board.press(try #require(board.find(role: button, label: "설정 열기"))))
       await board.settle()
       #expect(board.hasSheet)
+      // 예전에는 설정이 보드를 갈아 끼웠다(채용 칸이 사라졌다). 이제는 시트 뒤에 보드가 그대로 있다.
+      #expect(board.contains(role: "AXGroup", label: "채용공고"))
       #expect(board.find(role: "AXHeading", label: "설정") != nil)
       #expect(board.find(role: "AXHeading", label: "서버") != nil)
       #expect(board.find(role: button, label: "사람인 키 저장") != nil)
@@ -609,6 +612,56 @@
       #expect(board.find(role: "AXHeading", label: "카테고리 편집") == nil)
       #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
       #expect(board.screens.manage.categories.first { $0.id == first.id }?.name == first.name)
+    }
+
+    /// 편집 화면 맨 아래의 삭제 단추: 기존 항목에만 있고(새 항목에는 없다), 눌러도 확인 전에는 지워지지 않는다. 카테고리와 루틴이 같다.
+    @Test func editScreenHasADeleteButtonOnlyForExistingItems() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+
+      // 카테고리: 새 항목에는 없다.
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "카테고리 추가"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 추가") != nil)
+      #expect(lastButton(board, "삭제") == nil)
+      #expect(board.press(try #require(lastButton(board, "카테고리"))))
+      await board.settle()
+
+      // 카테고리: 기존 항목에는 있고, 눌러도 확인 전에는 그대로다. 편집 화면에 남는다.
+      let category = try #require(board.screens.manage.categories.first)
+      let row = try #require(board.nodes.last { $0.role == button && $0.label.contains(category.name) })
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") != nil)
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle()
+      #expect(board.screens.manage.categories.contains { $0.id == category.id })
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") != nil)
+
+      // 루틴도 같다.
+      #expect(board.press(try #require(lastButton(board, "카테고리"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "닫기"))))
+      await board.settle(1.2)
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "루틴 추가"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "루틴 추가") != nil)
+      #expect(lastButton(board, "삭제") == nil)
+      #expect(board.press(try #require(lastButton(board, "루틴"))))
+      await board.settle()
+      let routine = try #require(board.screens.manage.routines.first)
+      let routineRow = try #require(board.nodes.last { $0.role == button && $0.label.contains(routine.title) })
+      #expect(board.press(routineRow))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "루틴 편집") != nil)
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle()
+      #expect(board.screens.manage.routines.contains { $0.id == routine.id })
+      #expect(board.find(role: "AXHeading", label: "루틴 편집") != nil)
     }
 
     // MARK: 체크 칸은 따로 눌린다

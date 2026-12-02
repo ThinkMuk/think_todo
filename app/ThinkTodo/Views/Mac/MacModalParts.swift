@@ -70,6 +70,30 @@
     }
   }
 
+  /// 편집 화면 맨 아래의 삭제 단추(기존 항목에만 놓는다). 누르면 확인 대화상자(`confirmationDialog`)가 위에 뜨고, 확인해야 `onDelete`를 부른다.
+  /// 시트를 또 열지 않는다: 확인은 시스템 대화상자 하나뿐이다.
+  struct MacDeleteButton: View {
+    let dialogTitle: String
+    let confirmTitle: String
+    var message: String?
+    let onDelete: () -> Void
+
+    @State private var isConfirming = false
+
+    var body: some View {
+      Button { isConfirming = true } label: {
+        Label(AppAction.delete.title, systemImage: AppAction.delete.symbolName)
+      }
+      .buttonStyle(.app(.destructive, size: .medium))
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .confirmationDialog(dialogTitle, isPresented: $isConfirming, titleVisibility: .visible) {
+        Button(confirmTitle, role: .destructive, action: onDelete)
+      } message: {
+        if let message { Text(message) }
+      }
+    }
+  }
+
   /// 카테고리·루틴 모달의 몸: 목록과 편집 화면이 한 모달 안에서 `ManageEditFlow` 하나로 바뀐다(페이드 0.15초).
   /// 목록의 머리에는 제목·추가·×, 편집의 머리에는 ‹ 목록·제목·저장이 있고 둘 다 아래에 구분선이 있다.
   /// 시트를 또 열지 않는다. 그래서 편집 화면 위에는 확인 대화상자(`confirmationDialog`)만 올라올 수 있다.

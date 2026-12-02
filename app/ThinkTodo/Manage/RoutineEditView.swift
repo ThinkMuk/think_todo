@@ -44,10 +44,18 @@ struct RoutineEditView: View {
           onBack: onClose, onSave: saveAndClose)
         Hairline()
         ScrollView {
-          card
-            .padding(.horizontal, MacModal.sideInset)
-            .padding(.top, DesignTokens.Space.md)
-            .padding(.bottom, MacModal.sideInset)
+          VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+            card
+            // 새 항목에는 지울 것이 없다. 지운 뒤에는 목록으로 돌아간다(코어가 거절해 아직 있으면 알림만 뜨고 남는다).
+            if existedWhenOpened {
+              MacDeleteButton(
+                dialogTitle: "루틴을 지울까요?", confirmTitle: "\(original.title) 지우기",
+                message: "이미 받아들인 할 일은 그대로 남습니다.", onDelete: deleteAndClose)
+            }
+          }
+          .padding(.horizontal, MacModal.sideInset)
+          .padding(.top, DesignTokens.Space.md)
+          .padding(.bottom, MacModal.sideInset)
         }
       }
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
@@ -74,6 +82,14 @@ struct RoutineEditView: View {
         let saved = await model.save(routine: next, editing: existedWhenOpened ? original : nil)
         isSaving = false
         if saved { onClose() }
+      }
+    }
+
+    /// 확인을 거친 뒤에 지우고 목록으로 돌아간다.
+    private func deleteAndClose() {
+      Task {
+        await model.delete(routine: original.id)
+        if !model.routines.contains(where: { $0.id == original.id }) { onClose() }
       }
     }
   #else
