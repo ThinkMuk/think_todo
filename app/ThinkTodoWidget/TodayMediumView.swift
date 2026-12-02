@@ -10,9 +10,6 @@ import WidgetKit
 struct TodayMediumView: View {
   private typealias Metrics = WidgetMetrics.Medium
 
-  /// 링 아래 글 줄 높이. 빈 상태에서 글이 없어도 링 자리가 흔들리지 않게 이 높이를 항상 잡는다.
-  private static let ratioHeight: CGFloat = 14
-
   let entry: TodayEntry
   let theme: WidgetTheme
 
@@ -42,12 +39,12 @@ struct TodayMediumView: View {
       WidgetDial(
         progress: progress, diameter: Metrics.ringSize, lineWidth: Metrics.ringLineWidth, empty: .zero, theme: theme)
       Text(ratioText)
-        .font(WidgetFont.text(11.5))
+        .font(WidgetFont.text(Metrics.ratioFontSize))
         .monospacedDigit()
         .foregroundStyle(theme.textSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.85)
-        .frame(height: Self.ratioHeight)
+        .frame(height: Metrics.ratioHeight)
         .padding(.top, Metrics.ringTextGap)
     }
     .accessibilityElement(children: .ignore)
@@ -70,14 +67,14 @@ struct TodayMediumView: View {
       Link(destination: TodayLink.day(entry.today)) {
         HStack(spacing: 0) {
           Text(headerText)
-            .font(WidgetFont.text(13, .medium))
+            .font(WidgetFont.text(Metrics.headerFontSize, .medium))
             .foregroundStyle(theme.textPrimary)
             .lineLimit(1)
           Spacer(minLength: 0)
         }
         .frame(height: Metrics.headerHeight)
       }
-      .padding(.trailing, isEmptyDay ? 0 : WidgetAddButton.hitExtra)
+      .padding(.trailing, isEmptyDay ? 0 : WidgetMetrics.AddButton.hitExtra)
       if !isEmptyDay {
         WidgetAddButton(theme: theme)
       }
@@ -119,7 +116,7 @@ struct TodayMediumView: View {
             // 면 밖에 있어서 면의 좌우 여백만큼 더 들어가야 위 줄 제목과 같은 자리에서 시작한다.
             WidgetMoreRow(
               count: slots.moreCount, height: Metrics.moreRowHeight, theme: theme,
-              leading: WidgetTodoRow.titleInset + surfaceHorizontalInset)
+              leading: WidgetMetrics.TodoRow.titleInset + surfaceHorizontalInset)
           }
         }
         .padding(.top, Metrics.headerGap)

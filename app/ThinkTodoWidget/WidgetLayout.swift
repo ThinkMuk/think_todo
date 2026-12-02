@@ -1,9 +1,10 @@
 import Foundation
 
-/// 홈 화면 위젯의 치수(pt). 설계 문서 3절의 값을 한곳에 모았다.
+/// 홈 화면 위젯의 치수(pt). 설계 문서 3절의 값을 한곳에 모았다. 크기, 모서리, 선 굵기, 글자 크기가 모두 여기에 있다.
 ///
 /// 이 파일은 Foundation만 쓰는 순수 계산이라 앱 테스트 타깃도 같은 파일을 함께 컴파일해 테스트한다(`WidgetLayoutTests`).
 /// 뷰는 여기 있는 값만 쓴다. 대형 목록의 줄 수는 이 값에서 계산한다(`WidgetLayout.largeListLines`).
+/// 글꼴 굵기와 색은 이 파일에 없다(Foundation만 쓰므로). 글꼴 굵기는 뷰가, 색은 `WidgetTheme`가 정한다.
 enum WidgetMetrics {
   /// 위젯 가장자리와 내용 사이(`.contentMarginsDisabled()`라 우리가 직접 둔다). 세 크기 모두 같다.
   static let margin: CGFloat = 16
@@ -41,6 +42,23 @@ enum WidgetMetrics {
     /// "+n개 더" 줄. 할 일 줄과 같은 높이라 마지막 줄 자리를 그대로 바꿔 끼운다.
     static let moreRowHeight: CGFloat = 24
 
+    // 고른 날 뒤의 둥근 사각.
+    static let selectedCornerRadius: CGFloat = 8
+    static let selectedHorizontalInset: CGFloat = 2
+
+    // 시스템 모드에서 오늘 숫자 밑에 긋는 짧은 줄: 7 × 1, 링 틀 가운데에서 6.5 아래.
+    static let todayMarkWidth: CGFloat = 7
+    static let todayMarkThickness: CGFloat = 1
+    static let todayMarkOffset: CGFloat = 6.5
+
+    // 글자 크기.
+    static let monthTitleFontSize: CGFloat = 15
+    static let weekdayFontSize: CGFloat = 9.5
+    static let dayNumberFontSize: CGFloat = 9.5
+    static let dayRatioFontSize: CGFloat = 8
+    static let listHeaderFontSize: CGFloat = 12
+    static let listHeaderRatioFontSize: CGFloat = 11.5
+
     /// 달력의 주 수(4, 5, 6)와 상관없이 목록 줄이 아닌 곳이 차지하는 높이: 머리, 요일 줄, 구분선, 할 일 머리, 목록 면 여백.
     static let fixedHeight: CGFloat =
       headerHeight + headerGap + weekdayRowHeight + weekdayGap + dividerBlockHeight
@@ -63,6 +81,12 @@ enum WidgetMetrics {
     static let rows = 3
     static let rowHeight: CGFloat = 24
     static let moreRowHeight: CGFloat = 18
+    /// 링 아래 글 줄 높이. 빈 상태에서 글이 없어도 링 자리가 흔들리지 않게 이 높이를 항상 잡는다.
+    static let ratioHeight: CGFloat = 14
+
+    // 글자 크기.
+    static let headerFontSize: CGFloat = 13
+    static let ratioFontSize: CGFloat = 11.5
   }
 
   /// 소형(머리, 링, 한 줄 캡션).
@@ -71,6 +95,67 @@ enum WidgetMetrics {
     static let headerGap: CGFloat = 8
     static let ringSize: CGFloat = 80
     static let ringLineWidth: CGFloat = 7
+    /// 아래 글 한 줄 높이. 126 = 16 + 8 + 80 + 8 + 14.
+    static let captionHeight: CGFloat = 14
+
+    // 글자 크기.
+    static let titleFontSize: CGFloat = 13
+    static let dateFontSize: CGFloat = 12
+    static let captionFontSize: CGFloat = 12
+  }
+
+  // 아래는 대형·중형·소형이 함께 쓰는 조각(`WidgetParts`)의 치수다.
+
+  /// 링과 가운데 내용(`WidgetDial`). 선 굵기와 글자는 지름에 비례해, 지름 78일 때의 값을 `referenceDiameter`로 나눠 쓴다.
+  enum Dial {
+    static let referenceDiameter: CGFloat = 78
+    /// 다 끝냈을 때 가운데 체크의 선 굵기(지름 78일 때).
+    static let checkLineWidth: CGFloat = 2.4
+    /// 비었을 때 가운데 더하기의 선 굵기(지름 78일 때).
+    static let plusLineWidth: CGFloat = 2
+    /// 남은 개수 글자 크기(지름 78일 때).
+    static let numberFontSize: CGFloat = 30
+    /// 남은 개수 글자가 쓰는 너비(지름의 비율).
+    static let numberWidthRatio: CGFloat = 0.6
+    /// 수치로는 가운데지만 눈에는 위로 떠 보여서 글자를 내리는 만큼(지름의 비율, 78 지름에서 약 1.5pt).
+    static let numberDropRatio: CGFloat = 0.02
+  }
+
+  /// 머리의 추가(+) 단추. 보이는 원은 22이고 누름 영역은 바깥으로 11씩 넓혀 44까지다.
+  enum AddButton {
+    static let size: CGFloat = 22
+    static let hitExtra: CGFloat = 11
+    static let lineWidth: CGFloat = 1.5
+    static let plusFontSize: CGFloat = 11
+  }
+
+  /// 중형이 비었을 때 쓰는 글자 단추("할 일 적기").
+  enum WriteButton {
+    static let height: CGFloat = 32
+    static let lineWidth: CGFloat = 1.5
+    static let fontSize: CGFloat = 12.5
+  }
+
+  /// 할 일 목록을 담는 면. 안쪽 여백은 `Large.listTopInset` 등이 정한다.
+  enum ListSurface {
+    static let cornerRadius: CGFloat = 12
+    static let strokeWidth: CGFloat = 1
+  }
+
+  /// 목록 한 줄(체크 원과 제목)과 같은 자리에 놓이는 "+n개 더", 안내 글.
+  enum TodoRow {
+    /// 체크 원의 지름.
+    static let checkSize: CGFloat = 16
+    /// 체크 원과 제목 사이.
+    static let checkGap: CGFloat = 10
+    /// 제목이 시작하는 곳(줄 왼쪽에서).
+    static let titleInset: CGFloat = checkSize + checkGap
+    /// 안 한 줄의 테두리 원 선 굵기.
+    static let checkRingLineWidth: CGFloat = 1.5
+    static let checkGlyphFontSize: CGFloat = 8.5
+    static let titleFontSize: CGFloat = 12.5
+    static let moreFontSize: CGFloat = 11.5
+    static let noteFontSize: CGFloat = 12.5
   }
 }
 

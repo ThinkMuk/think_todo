@@ -7,9 +7,6 @@ import WidgetKit
 struct TodaySmallView: View {
   private typealias Metrics = WidgetMetrics.Small
 
-  /// 아래 글 한 줄 높이. 126 = 16 + 8 + 80 + 8 + 14.
-  private static let captionHeight: CGFloat = 14
-
   let entry: TodayEntry
   let theme: WidgetTheme
 
@@ -20,7 +17,7 @@ struct TodaySmallView: View {
   var body: some View {
     GeometryReader { proxy in
       // 안쪽 높이가 126보다 낮은 화면(작은 기기)에서는 링이 줄어 머리와 아래 글이 함께 들어간다.
-      let free = proxy.size.height - Metrics.headerHeight - Self.captionHeight - 2 * Metrics.headerGap
+      let free = proxy.size.height - Metrics.headerHeight - Metrics.captionHeight - 2 * Metrics.headerGap
       let diameter = max(0, min(Metrics.ringSize, free))
       VStack(spacing: 0) {
         header
@@ -33,11 +30,11 @@ struct TodaySmallView: View {
         .accessibilityLabel(progress?.accessibilityLabel ?? "저장소를 열지 못했어요")
         Spacer(minLength: Metrics.headerGap)
         Text(caption)
-          .font(WidgetFont.text(12))
+          .font(WidgetFont.text(Metrics.captionFontSize))
           .foregroundStyle(theme.textSecondary)
           .lineLimit(1)
           .minimumScaleFactor(0.85)
-          .frame(height: Self.captionHeight)
+          .frame(height: Metrics.captionHeight)
           // 링의 말과 같은 내용이라 따로 읽지 않는다.
           .accessibilityHidden(true)
       }
@@ -48,11 +45,11 @@ struct TodaySmallView: View {
   private var header: some View {
     HStack(alignment: .firstTextBaseline) {
       Text("오늘")
-        .font(WidgetFont.text(13, .medium))
+        .font(WidgetFont.text(Metrics.titleFontSize, .medium))
         .foregroundStyle(theme.textPrimary)
       Spacer(minLength: 0)
       Text(TodayDateText.short(entry.today))
-        .font(WidgetFont.text(12))
+        .font(WidgetFont.text(Metrics.dateFontSize))
         .foregroundStyle(theme.textMuted)
     }
     .frame(height: Metrics.headerHeight)

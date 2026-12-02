@@ -42,7 +42,7 @@ struct TodayLargeView: View {
   private var header: some View {
     HStack(spacing: 0) {
       Text(TodayDateText.monthTitle(entry.today))
-        .font(WidgetFont.text(15, .medium))
+        .font(WidgetFont.text(Metrics.monthTitleFontSize, .medium))
         .foregroundStyle(theme.textPrimary)
         .lineLimit(1)
       Spacer(minLength: 0)
@@ -77,13 +77,13 @@ struct TodayLargeView: View {
     Link(destination: TodayLink.day(entry.selectedDay)) {
       HStack(spacing: 0) {
         Text(TodayDateText.listHeader(for: entry.selectedDay, today: entry.today))
-          .font(WidgetFont.text(12, .medium))
+          .font(WidgetFont.text(Metrics.listHeaderFontSize, .medium))
           .foregroundStyle(theme.textPrimary)
           .lineLimit(1)
         Spacer(minLength: 0)
         if let ratio = selectedProgress?.ratioText, selectedProgress?.isEmpty == false {
           Text(ratio)
-            .font(WidgetFont.text(11.5))
+            .font(WidgetFont.text(Metrics.listHeaderRatioFontSize))
             .monospacedDigit()
             .foregroundStyle(theme.textSecondary)
         }
@@ -134,7 +134,7 @@ private struct WeekdayRow: View {
     HStack(spacing: 0) {
       ForEach(Self.weekdays, id: \.self) { weekday in
         Text(weekday)
-          .font(WidgetFont.text(9.5))
+          .font(WidgetFont.text(WidgetMetrics.Large.weekdayFontSize))
           .foregroundStyle(theme.textMuted)
           .frame(maxWidth: .infinity)
       }
@@ -149,8 +149,6 @@ private struct WeekdayRow: View {
 /// 누르면 위젯이 보이는 날이 바뀐다(`SelectDayIntent`).
 private struct DayCell: View {
   private typealias Metrics = WidgetMetrics.Large
-
-  private static let selectedCornerRadius: CGFloat = 8
 
   let day: CalendarDate
   let progress: DayProgress?
@@ -171,19 +169,19 @@ private struct DayCell: View {
             WidgetRing(progress: drawn, lineWidth: Metrics.ringLineWidth, theme: theme)
           }
           Text("\(day.day)")
-            .font(WidgetFont.text(9.5, isToday ? .semibold : .regular))
+            .font(WidgetFont.text(Metrics.dayNumberFontSize, isToday ? .semibold : .regular))
             .foregroundStyle(isToday ? theme.today : theme.textPrimary)
           // 시스템 모드는 색이 없어 오늘을 숫자 밑 짧은 줄로도 구분한다.
           if isToday && theme.isSystem {
             Rectangle()
               .fill(Color.white)
-              .frame(width: 7, height: 1)
-              .offset(y: 6.5)
+              .frame(width: Metrics.todayMarkWidth, height: Metrics.todayMarkThickness)
+              .offset(y: Metrics.todayMarkOffset)
           }
         }
         .frame(width: Metrics.ringSize, height: Metrics.ringSize)
         Text(drawn.map { "\($0.done)/\($0.total)" } ?? "")
-          .font(WidgetFont.text(8))
+          .font(WidgetFont.text(Metrics.dayRatioFontSize))
           .monospacedDigit()
           .foregroundStyle(theme.textSecondary)
           .lineLimit(1)
@@ -205,7 +203,7 @@ private struct DayCell: View {
   @ViewBuilder
   private var selection: some View {
     if isSelected {
-      let shape = RoundedRectangle(cornerRadius: Self.selectedCornerRadius, style: .continuous)
+      let shape = RoundedRectangle(cornerRadius: Metrics.selectedCornerRadius, style: .continuous)
       ZStack {
         if let fill = theme.selectedFill {
           shape.fill(fill)
@@ -214,7 +212,7 @@ private struct DayCell: View {
           shape.strokeBorder(stroke, lineWidth: theme.selectedStrokeWidth)
         }
       }
-      .padding(.horizontal, 2)
+      .padding(.horizontal, Metrics.selectedHorizontalInset)
     }
   }
 

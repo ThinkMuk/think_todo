@@ -3,37 +3,9 @@ import Testing
 
 @testable import ThinkTodo
 
-/// 위젯 치수(`WidgetMetrics`)와 거기서 나오는 줄 수(`WidgetLayout`, `TodoListSlots`).
+/// 위젯 치수(`WidgetMetrics`)에서 나오는 줄 수(`WidgetLayout`, `TodoListSlots`). 상수 자체를 되읽어 맞춰 보지는 않고, 그 상수로 계산한 결과만 본다.
 /// 설계 문서 3.1·3.2절의 계산을 그대로 옮긴 값이다. 줄 수는 상수에서 계산한다(2·3·4를 박아 두지 않는다).
 @Suite struct WidgetLayoutTests {
-  // MARK: - 치수
-
-  @Test func largeFixedShareIsTheSumOfItsParts() {
-    // 22+6+11+4+13+14+6+6 = 82. 이 값이 맞아야 안쪽 높이 322에서 2·3·4줄이 나온다.
-    #expect(WidgetMetrics.Large.dividerBlockHeight == 13)
-    #expect(WidgetMetrics.Large.listVerticalInset == 6)
-    #expect(WidgetMetrics.Large.fixedHeight == 82)
-  }
-
-  @Test func largeWeekRowIsTheSumOfItsParts() {
-    // 위 0.5 + 링 20 + 사이 2 + 숫자 줄 9 + 아래 0.5
-    #expect(WidgetMetrics.Large.weekRowHeight == 32)
-  }
-
-  @Test func mediumFitsTheDesignsInnerHeightExactly() {
-    // 22+8+6+72+18 = 126: 158 높이에서 안쪽 여백 16씩을 뺀 값.
-    let medium = WidgetMetrics.Medium.self
-    let fit = medium.headerHeight + medium.headerGap + medium.listVerticalInset
-      + CGFloat(medium.rows) * medium.rowHeight + medium.moreRowHeight
-    #expect(fit == 126)
-    #expect(158 - 2 * WidgetMetrics.margin == 126)
-  }
-
-  @Test func largeInnerHeightOfTheDesignSize() {
-    #expect(354 - 2 * WidgetMetrics.margin == 322)
-    #expect(338 - 2 * WidgetMetrics.margin == 306)
-  }
-
   // MARK: - 대형의 줄 수
 
   @Test func linesAtTheDesignHeightAreTwoThreeFourBySixFiveFourWeeks() {
