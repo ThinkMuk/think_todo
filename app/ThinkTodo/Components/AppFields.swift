@@ -267,6 +267,12 @@ struct MemoField: View {
   }
 
   #if os(macOS)
+    /// 이 칸이 든 창을 키를 받은 시점에 찾으려고 칸 뒤에 깐 보이지 않는 뷰의 참조.
+    @State private var anchor = MemoWindowAnchor()
+
+    /// Shift+Tab이 보내는 "되돌림 탭" 글자(U+0019). Shift가 눌린 Tab은 글자가 `\t`가 아니라 이것으로 오므로 `.tab`만으로는 안 걸린다.
+    private static let backTab = KeyEquivalent("\u{19}")
+
     /// 숨긴 `Text`가 칸의 높이(`minLines`줄부터 `maxLines`줄까지)를 정하고, `TextEditor`와 자리 표시 글자는 그 위에 겹친다.
     /// `TextEditor`는 받은 높이를 다 차지하려 해서 내버려 두면 늘 최대 높이로 서기 때문이다.
     /// 최소 높이는 글에 빈 줄을 붙여 채우지 않고 `minLines`줄을 비워 두는 `Text`를 겹쳐 정한다(긴 글이 줄바꿈된 만큼 빈 줄이 더 붙지 않게).
@@ -303,9 +309,35 @@ struct MemoField: View {
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
         .focused(focus ?? $ownFocus)
+        .background { MemoWindowAnchorView(anchor: anchor) }
+        .onKeyPress(keys: [.tab, Self.backTab]) { moveFocus(for: $0) }
         .accessibilityLabel(placeholder)
         .padding(.horizontal, -MemoSizing.editorInset.width)
         .padding(.vertical, -MemoSizing.editorInset.height)
+    }
+
+    /// Tab은 탭 문자를 넣지 않고 다음 칸으로, Shift+Tab은 앞 칸으로 포커스를 옮긴다(`TextEditor`는 Tab을 탭 문자로 받아 키보드만으로는 빠져나올 수 없다).
+    /// 이 칸은 주변 칸을 모르므로 `@FocusState`가 아니라 AppKit의 키 뷰 순환(창의 `selectNextKeyView`)을 쓴다. 다른 `TextField`가 Tab으로 넘어가는 길과 같다.
+    /// ⌃·⌥·⌘이 붙은 Tab은 건드리지 않고 AppKit에 맡긴다(⌃Tab은 `NSTextView`가 원래 다음 칸으로 보낸다). caps lock 같은 잠금 키는 상관없다.
+    private func moveFocus(for press: KeyPress) -> KeyPress.Result {
+      guard press.modifiers.isDisjoint(with: [.control, .option, .command]),
+        let window = anchor.view?.window
+      else { return .ignored }
+      let backward = press.modifiers.contains(.shift) || press.key == Self.backTab
+      let move = { backward ? window.selectPreviousKeyView(nil) : window.selectNextKeyView(nil) }
+      if let editor = window.firstResponder as? NSTextView, editor.hasMarkedText() {
+        // 한글을 조합하는 중이면 조합 글자를 확정한 뒤에 옮긴다. 확정 안 된 채 포커스가 떠나면 `text`에 안 들어간 글자가 남는다.
+        // 키 처리기 안에서 바로 확정하면(`unmarkText`든 `insertText`든) 조합 글자가 지워지는 것을 시험으로 봤다. 키 처리가 끝난 뒤로 미루면 남는다.
+        // 칸에서 글을 확정한 뒤(`unmarkText`) 입력기의 조합 상태를 비운다(`discardMarkedText`).
+        DispatchQueue.main.async {
+          editor.unmarkText()
+          editor.inputContext?.discardMarkedText()
+          move()
+        }
+      } else {
+        move()
+      }
+      return .handled
     }
   #else
     private var input: some View {
@@ -336,6 +368,26 @@ struct MemoField: View {
     static func text(for text: String) -> String {
       text.hasSuffix("\n") ? text + "\u{200B}" : text
     }
+  }
+#endif
+
+#if os(macOS)
+  /// `MemoField`가 든 창을 알려 주는 참조. `onKeyPress`는 어느 창에서 불렸는지 알려 주지 않아서, 칸 뒤에 보이지 않는 `NSView`를 깔아 둔다.
+  /// (`NSApp.keyWindow`는 키 창이 아닌 창에서는 이 칸의 창이 아니므로 쓰지 않는다. 시험 창이 그렇다.)
+  private final class MemoWindowAnchor {
+    weak var view: NSView?
+  }
+
+  private struct MemoWindowAnchorView: NSViewRepresentable {
+    let anchor: MemoWindowAnchor
+
+    func makeNSView(context: Context) -> NSView {
+      let view = NSView()
+      anchor.view = view
+      return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) { anchor.view = nsView }
   }
 #endif
 
