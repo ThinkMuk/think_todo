@@ -20,14 +20,15 @@
 
     // MARK: 대조군
 
-    /// 양성 대조군: 진짜 `Button`("이전 주")은 눌리고 날짜가 7일 물러난다. 이게 깨지면 아래 검사는 아무것도 증명하지 못한다.
-    @Test func realButtonPressMovesTheDate() async throws {
+    /// 양성 대조군: 진짜 `Button`("다음 달")은 눌리고 달력이 다음 달로 넘어간다. 이게 깨지면 아래 검사는 아무것도 증명하지 못한다.
+    @Test func realButtonPressMovesTheMonth() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
-      let node = try #require(board.find(role: button, label: "이전 주"))
+      let node = try #require(board.find(role: button, label: "다음 달"))
       #expect(board.press(node))
       await board.settle()
-      #expect(board.screens.picked.date == CalendarDate(year: 2026, month: 11, day: 24))
+      #expect(board.screens.month.year == 2027)
+      #expect(board.screens.month.month == 1)
     }
 
     /// 음성 대조군: 눌림을 받지 않는 요소(내용이 비어 꺼진 "할 일 추가")는 false를 돌려준다. 탐침이 거절을 볼 수 있다는 뜻이다.
@@ -85,20 +86,9 @@
       #expect(try #require(board.find(role: button, label: "12월 9일 수요일")).isSelected)
     }
 
-    /// 한 주 띠의 날짜 칸. 같은 이름의 칸이 작은 달력에도 있어, 트리에서 두 번째 것이 띠의 것이다.
-    @Test func weekStripDayPressPicksTheDate() async throws {
-      let board = try await AXBoard.open()
-      defer { board.close() }
-      #expect(board.count(role: button, label: "12월 4일 금요일") == 2)
-      let cell = try #require(board.find(role: button, label: "12월 4일 금요일", index: 1))
-      #expect(board.press(cell))
-      await board.settle()
-      #expect(board.screens.picked.date == date(4))
-    }
-
     // MARK: 행
 
-    /// 고른 날 칸의 행: 행을 누르면 오른쪽 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).
+    /// 오늘 칸의 행: 행을 누르면 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).
     @Test func pickedRowPressOpensAndClosesTheDetail() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
@@ -114,34 +104,56 @@
       #expect(!board.contains(label: detail))
     }
 
-    /// 곁 칸(전날)의 행.
-    @Test func sideDayRowPressOpensTheDetail() async throws {
-      let board = try await AXBoard.open()
-      defer { board.close() }
-      let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "전날"))
-      #expect(board.press(row))
-      await board.settle()
-      #expect(board.contains(label: detail))
-    }
-
-    /// 넓은 창의 곁 칸에 있는 밀린 일 행.
-    @Test func asideOverdueRowPressOpensTheDetail() async throws {
-      let board = try await AXBoard.open()
-      defer { board.close() }
-      let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "밀린 일과 루틴 후보"))
-      #expect(board.press(row))
-      await board.settle()
-      #expect(board.contains(label: detail))
-    }
-
-    /// 좁은 창에서는 밀린 일이 고른 날 칸 안에 그려진다.
-    @Test func pickedOverdueRowPressOpensTheDetail() async throws {
-      let board = try await AXBoard.open(size: CGSize(width: 1280, height: 800))
+    /// 밀린 일은 창 폭과 상관없이 오늘 칸 안에 그려진다(좁은 창과 넓은 창 모두).
+    @Test(arguments: [CGSize(width: 1280, height: 800), CGSize(width: 1512, height: 950)])
+    func pickedOverdueRowPressOpensTheDetail(size: CGSize) async throws {
+      let board = try await AXBoard.open(size: size)
       defer { board.close() }
       let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
       #expect(board.contains(label: detail))
+    }
+
+    /// 밀린 일 묶음은 오늘을 고른 때만 오늘 칸에 있다. 다른 날을 고르면 사라진다.
+    @Test func overdueRowsAreOnlyOnTheTodayColumn() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.find(role: button, label: "전공 책 4장 요약", under: "고른 날") != nil)
+      await board.screens.pick(date(9))
+      await board.settle()
+      #expect(board.find(role: button, label: "전공 책 4장 요약") == nil)
+    }
+
+    // MARK: 칸 구성
+
+    /// 넓은 창은 오늘 · 읽을거리 · 채용. 곁 칸은 없다.
+    @Test func wideWindowShowsReadingAndJobsColumns() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.contains(label: "읽을거리"))
+      #expect(board.contains(label: "채용공고"))
+      #expect(!board.contains(label: detail))
+    }
+
+    /// 좁은 창은 오늘 · 곁 칸(읽을거리 자리표시). 채용 칸은 없다.
+    @Test func compactWindowShowsOnlyTheAside() async throws {
+      let board = try await AXBoard.open(size: CGSize(width: 1280, height: 800))
+      defer { board.close() }
+      #expect(board.count(label: "읽을거리") == 1)
+      #expect(!board.contains(label: "채용공고"))
+    }
+
+    /// 넓은 창에서 할 일을 고르면 상세가 읽을거리 자리를 대신하고 채용은 남는다.
+    @Test func detailReplacesTheReadingColumnInAWideWindow() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.contains(label: detail))
+      #expect(!board.contains(label: "읽을거리"))
+      #expect(board.contains(label: "채용공고"))
     }
 
     // MARK: 체크 칸은 따로 눌린다

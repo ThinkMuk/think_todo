@@ -2,9 +2,9 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 맨 오른쪽 상세 자리(폭 280). 고른 할 일의 모델과 값을 `AppScreens`에서 읽어 `TodoDetailView`로 그린다.
+  /// 상세 자리(넓은 창 320, 좁은 창 300). 고른 할 일의 모델과 값을 `AppScreens`에서 읽어 `TodoDetailView`로 그린다.
   /// 고른 할 일이 사라지면(삭제, 미루기, 동기화) 읽기가 nil이라 빈 자리만 남고, 선택은 부르는 쪽(`MacRoot`)이 지운다.
-  /// 좁은 창·보통 창에서는 이 칸이 다음 날 칸을 대신하므로, 어느 날의 할 일인지 위에 한 줄로 알린다.
+  /// 좁은 창에서는 어느 날의 할 일인지 위에 한 줄로 알린다.
   struct MacDetailSlot: View {
     let screens: AppScreens
     @Binding var selection: MacSelection?
@@ -13,7 +13,7 @@
     var body: some View {
       if let current = selection, let model = screens.model(for: current), let todo = screens.todo(for: current) {
         VStack(alignment: .leading, spacing: 0) {
-          if layout.tier != .wide {
+          if layout.tier == .compact {
             Text(MacText.fullDay(todo.date))
               .font(DesignTokens.Typography.caption)
               .foregroundStyle(DesignTokens.Palette.textSecondary)

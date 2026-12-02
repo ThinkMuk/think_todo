@@ -7,7 +7,7 @@
     case board, categories, routines, settings
   }
 
-  /// 맥의 루트: 위 막대, 왼쪽 사이드바, 오른쪽의 주간 보드 패널. 창은 하나다(앱이 `Window`로 연다).
+  /// 맥의 루트: 위 막대, 왼쪽 사이드바, 오른쪽의 칸들(오늘 · 읽을거리 · 채용). 창은 하나다(앱이 `Window`로 연다).
   /// 읽기와 쓰기 신호는 `AppScreens`가 이어 주고, 앞으로 나옴 처리는 `RootView`가 창 전체에 건다.
   ///
   /// 고른 할 일(`selection`)은 창 전체에서 하나다. 고른 날이 바뀌거나, 그 할 일이 사라지거나(삭제, 미루기, 동기화),
@@ -19,8 +19,6 @@
     @State private var selection: MacSelection?
     @State private var filter = CategoryFilter.all
     @State private var pane = MacPane.board
-    /// 올라갈 때마다 고른 날 칸의 입력 줄이 포커스를 받는다(옆 날 칸의 `+`가 올린다).
-    @State private var inputFocusToken = 0
     /// "빠른 메모 열기" 요청(`RootView`가 건다. 딥링크와 앱 메뉴의 ⌘N이 켠다). 켜지면 받자마자 끄고(`AddRequest`), 보드로 돌아와 빠른 메모를 연다.
     @Environment(\.addFocusRequest) private var addFocusRequest
     /// 앱이 다시 앞으로 올 때(`.active`) 오늘 목록의 제자리 행을 정리하는 데 쓴다(다시 읽기는 `RootView`가 같은 신호로 한다).
@@ -46,7 +44,7 @@
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .background(shortcuts)
       .boardKeys(isBoard: pane == .board, sheetShown: showsQuickMemo, onAction: move)
-      // 창 최소 크기. 이 폭에서도 고른 날 칸이 최소 폭을 지키도록 `MacLayout`이 칸을 줄인다.
+      // 창 최소 크기. 이 폭에서도 오늘 칸이 최소 폭을 지키도록 `MacLayout`이 칸 폭을 정한다.
       .frame(minWidth: MacLayout.minWindowWidth, minHeight: MacLayout.minWindowHeight)
       .onChange(of: addFocusRequest.wrappedValue, initial: true) { _, _ in
         if AddRequest.consume(addFocusRequest) {
@@ -120,7 +118,7 @@
       }
     }
 
-    /// 사이드바(280)와 패널. 칸 구성은 창 폭과 고른 할 일이 있는지로 정한다.
+    /// 사이드바(300)와 칸들. 칸 구성은 창 폭과 고른 할 일이 있는지로 정한다.
     private var board: some View {
       GeometryReader { proxy in
         let layout = MacLayout.make(width: proxy.size.width, hasSelection: selection != nil)
@@ -128,11 +126,12 @@
           MacSidebar(screens: screens, filter: $filter, onPick: pick)
             .frame(width: MacLayout.sidebarWidth)
           MacBoardPanel(
-            screens: screens, layout: layout, filter: filter, selection: $selection, focusToken: inputFocusToken,
-            onPick: pick, onAddTo: addTo
+            screens: screens, layout: layout, windowWidth: proxy.size.width, filter: filter, selection: $selection,
+            onOpenSettings: { show(.settings) }
           )
-          .padding(.trailing, DesignTokens.Space.md)
-          .padding(.bottom, DesignTokens.Space.md)
+          .padding(.top, MacLayout.panelMargin)
+          .padding(.trailing, MacLayout.panelMargin)
+          .padding(.bottom, MacLayout.panelMargin)
         }
       }
     }
@@ -141,12 +140,6 @@
 
     private func pick(_ date: CalendarDate) {
       Task { await screens.pick(date) }
-    }
-
-    /// 옆 날 칸의 `+`: 그날을 고르고 입력 줄에 포커스를 준다.
-    private func addTo(_ date: CalendarDate) {
-      pick(date)
-      inputFocusToken += 1
     }
 
     /// 열 때마다 토큰을 올려(이미 열려 있어도 입력이 다시 포커스를 받게) 빠른 메모 시트를 연다.
@@ -190,12 +183,12 @@
 
     /// 보드가 읽는 모든 모델의 오류 중 먼저 걸린 하나. 닫으면 전부 지운다(한 알림으로 모은다).
     private var errorMessage: String? {
-      [screens.picked, screens.before, screens.after, screens.today].compactMap(\.errorMessage).first
+      [screens.picked, screens.today].compactMap(\.errorMessage).first
         ?? screens.week.errorMessage ?? screens.month.errorMessage
     }
 
     private func dismissErrors() {
-      for model in [screens.picked, screens.before, screens.after, screens.today] { model.dismissError() }
+      for model in [screens.picked, screens.today] { model.dismissError() }
       screens.week.dismissError()
       screens.month.dismissError()
     }

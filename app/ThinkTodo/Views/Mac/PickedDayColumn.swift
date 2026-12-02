@@ -2,16 +2,13 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 가운데의 고른 날 칸: 머리(제목과 `완료 / 전체`), 입력 줄, 목록.
-  /// 목록은 밀린 일(고른 날이 오늘이고 넓은 창이 아닐 때), 카테고리별 할 일, 루틴 후보(넓은 창이 아닐 때) 순이다.
+  /// 오늘 칸(고른 날): 머리(제목과 `완료 / 전체`), 입력 줄, 목록.
+  /// 목록은 밀린 일(고른 날이 오늘일 때만), 카테고리별 할 일, 루틴 후보 순이다.
   /// 행을 누르면 `selection`이 그 행으로 옮겨 가고(같은 행을 다시 누르면 닫힘) 오른쪽 상세 칸이 열린다. 목록 선택(`List(selection:)`)은 쓰지 않는다.
   struct PickedDayColumn: View {
     let screens: AppScreens
-    let layout: MacLayout
     let filter: CategoryFilter
     @Binding var selection: MacSelection?
-    /// 올라갈 때마다 입력 줄이 포커스를 받는다(옆 날 칸의 `+`가 올린다. ⌘N은 빠른 메모가 따로 연다).
-    let focusToken: Int
 
     @State private var text = ""
     /// 입력 줄 칩에서 고른 카테고리(nil이면 미분류). 사이드바 거르기가 카테고리를 고르면 그것을 따른다.
@@ -37,7 +34,6 @@
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .onChange(of: filter, initial: true) { _, next in chip.filterChanged(to: next) }
-      .onChange(of: focusToken) { _, _ in isFocused = true }
     }
 
     // MARK: 머리
@@ -86,19 +82,18 @@
 
     // MARK: 목록
 
-    /// 밀린 일은 실제 오늘의 것이라, 고른 날이 오늘일 때만 이 칸에 그린다(넓은 창은 곁 칸이 맡는다).
+    /// 밀린 일은 실제 오늘의 것이라, 고른 날이 오늘일 때만 이 칸에 그린다.
     private var overdue: [TodayBriefing.Row] {
-      layout.showsOverdueInPicked && model.date == today ? screens.today.briefing.overdue : []
+      model.date == today ? screens.today.briefing.overdue : []
     }
 
     private var groups: [DaySnapshot.Group] {
       filter.apply(to: model.snapshot.groups)
     }
 
-    /// 날짜 칸의 후보는 할 일과 같이 거른다. 넓은 창에서는 곁 칸의 후보 카드가 같은 기준으로 거른다(`MacAsideColumn`).
+    /// 루틴 후보는 할 일과 같이 거른다.
     private var candidates: [Routine] {
-      guard layout.showsCandidatesInPicked else { return [] }
-      return filter.apply(to: model.snapshot.candidates, categories: model.categories)
+      filter.apply(to: model.snapshot.candidates, categories: model.categories)
     }
 
     private var list: some View {

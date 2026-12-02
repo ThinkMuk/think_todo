@@ -38,6 +38,15 @@
   }
 
   extension View {
+    /// 보드의 칸 상자: 면(surface), 선(line) 테두리, 둥근 모서리(`Radius.control`). 안의 목록이 모서리 밖으로 번지지 않게 먼저 자르고 그 위에 테두리를 얹는다.
+    func macBox() -> some View {
+      let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+      return
+        background(DesignTokens.Palette.surface, in: shape)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(DesignTokens.Palette.line, lineWidth: 1) }
+    }
+
     /// 행을 누르는 것과 같은 일(상세 열고 닫기)을 보조기술에도 준다. 행 안의 체크 버튼과는 다른 동작이다.
     /// `onTapGesture`는 보조기술의 누르기(AXPress)로 이어지지 않아, 이름 없는 기본 동작을 따로 단다. 이름 있는 동작은 동작 목록에서 읽히는 말이다.
     /// 행을 한 묶음으로 세워 그 묶음에만 동작과 버튼 특성을 단다. 묶지 않으면 동작이 안의 체크 버튼에도 번져 체크가 상세 열기로 바뀌고,
@@ -71,7 +80,7 @@
     }
   }
 
-  /// 밀린 일 행(가운데 칸의 밀린 일 묶음과 곁 칸 카드가 같이 쓴다). 체크는 오늘 모델로 토글하고, 누르면 `.overdue` 선택으로 상세가 열린다.
+  /// 밀린 일 행(오늘 칸의 밀린 일 묶음이 쓴다). 체크는 오늘 모델로 토글하고, 누르면 `.overdue` 선택으로 상세가 열린다.
   /// 목록 행이든 카드 안이든 쓸 수 있게 행 틀(좌우 여백, 배경)은 부르는 쪽이 정한다.
   struct MacOverdueRow: View {
     let model: DayViewModel

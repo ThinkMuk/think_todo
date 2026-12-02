@@ -124,10 +124,14 @@
       }
       .buttonStyle(.plain)
       .accessibilityLabel(MacText.fullDay(date))
-      .accessibilityValue(
-        WeekDayCell.accessibilityValue(total: progress?.total ?? 0, done: progress?.done ?? 0, isToday: isToday)
-      )
+      .accessibilityValue(Self.accessibilityValue(total: progress?.total ?? 0, done: progress?.done ?? 0, isToday: isToday))
       .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+
+    /// 읽어 주는 값. "7개 중 2개 완료" / "할 일 없음", 오늘이면 앞에 "오늘, ".
+    private static func accessibilityValue(total: Int, done: Int, isToday: Bool) -> String {
+      let progress = total > 0 ? "\(total)개 중 \(min(max(done, 0), total))개 완료" : "할 일 없음"
+      return isToday ? "오늘, \(progress)" : progress
     }
 
     /// 할 일이 없으면 점도 없다(투명). 있으면 다 끝냈는지로 색을 정한다.

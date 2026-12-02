@@ -16,11 +16,13 @@
     }
 
     /// 앱 루트가 입히는 것(어두운 모양, 틴트, 한국어)을 같게 입힌다.
+    /// 주소 열기는 받아 두고 하지 않는다(그리는 동안 누른 링크가 실제 브라우저를 띄우지 않게). 안쪽에서 따로 건 환경이 이긴다(`AXBoard`가 기록한다).
     static func themed<V: View>(_ view: V) -> some View {
       view
         .preferredColorScheme(DesignTokens.colorScheme)
         .tint(DesignTokens.Palette.navTint)
         .environment(\.locale, Locale(identifier: "ko_KR"))
+        .environment(\.openURL, OpenURLAction { _ in .handled })
     }
 
     /// `view`를 `size` 크기 창에 올려 그린 뒤 `name.png`로 쓴다. 동기 함수다: 실행 루프를 직접 돌려 레이아웃과 비동기 읽기를 기다린다.
@@ -98,13 +100,13 @@
 
     @Test func macRootIsDrawnAtEachWindowSize() async throws {
       let screens = try await seededScreens()
-      for (width, height) in [(1000, 700), (1280, 800), (1512, 950)] {
+      for (width, height) in [(1000, 700), (1280, 800), (1440, 900), (1512, 950)] {
         let url = try BoardRenderer.render(
           MacRoot(screens: screens).frame(width: CGFloat(width), height: CGFloat(height)),
           size: CGSize(width: width, height: height), name: "macroot-\(width)", settle: 1.0)
         #expect(BoardRenderer.fileSize(url) > 0)
       }
-      // 고른 날 칸의 끝(루틴 후보 묶음)까지 보이도록 키를 늘려 한 장 더 뜬다.
+      // 오늘 칸의 끝(루틴 후보 묶음)까지 보이도록 키를 늘려 한 장 더 뜬다.
       let tall = try BoardRenderer.render(
         MacRoot(screens: screens).frame(width: 1280, height: 1300),
         size: CGSize(width: 1280, height: 1300), name: "macroot-1280-tall", settle: 1.0)
@@ -115,7 +117,7 @@
       let screens = try await seededScreens()
       let todo = try #require(screens.picked.snapshot.groups.flatMap(\.todos).first { $0.title == "운영체제 복습" })
       let selection = MacSelection(id: todo.id, origin: .day(screens.picked.date))
-      for (width, height) in [(1280, 800), (1512, 950)] {
+      for (width, height) in [(1000, 700), (1280, 800), (1440, 900), (1512, 950)] {
         let url = try BoardRenderer.render(
           MacRoot(screens: screens, initialSelection: selection).frame(width: CGFloat(width), height: CGFloat(height)),
           size: CGSize(width: width, height: height), name: "macroot-\(width)-selected", settle: 1.0)

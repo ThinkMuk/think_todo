@@ -155,7 +155,7 @@ private final class DayClock {
   }
 
   #if os(macOS)
-    // MARK: - 맥 보드: 전날, 다음 날, 주
+    // MARK: - 맥 보드: 주
 
     private let dec2 = CalendarDate(year: 2026, month: 12, day: 2)
     private let dec10 = CalendarDate(year: 2026, month: 12, day: 10)
@@ -169,14 +169,13 @@ private final class DayClock {
       screens.week.summary(filter: .all).days.first { $0.date == date }
     }
 
-    @Test func boardModelsStartAroundTheTodayThatIsPicked() throws {
+    @Test func weekStartsAroundTheTodayThatIsPicked() throws {
       let (screens, _, _) = try makeScreens()
-      #expect(screens.before.date == dec2)
-      #expect(screens.after.date == dec4)
+      #expect(screens.picked.date == dec3)
       #expect(screens.week.days == WeekRange.containing(dec3))
     }
 
-    @Test func pickMovesBeforeAfterAndWeekAndReadsThem() async throws {
+    @Test func pickMovesTheWeekAndReadsIt() async throws {
       let (screens, environment, _) = try makeScreens()
       _ = try await environment.service.addTodo(title: "전날", date: dec10.adding(days: -1), categoryId: nil)
       _ = try await environment.service.addTodo(title: "고른 날", date: dec10, categoryId: nil)
@@ -185,12 +184,8 @@ private final class DayClock {
       await screens.pick(dec10)
 
       #expect(screens.picked.date == dec10)
-      #expect(screens.before.date == dec10.adding(days: -1))
-      #expect(screens.after.date == dec10.adding(days: 1))
       #expect(screens.week.days == WeekRange.containing(dec10))
       #expect(titles(screens.picked) == ["고른 날"])
-      #expect(titles(screens.before) == ["전날"])
-      #expect(titles(screens.after) == ["다음 날"])
       #expect(screens.week.snapshots.map(\.date) == screens.week.days)
       #expect(screens.week.summary(filter: .all).totalCount == 3)
     }
@@ -198,23 +193,20 @@ private final class DayClock {
     @Test func pickAcrossMonthAndYearBoundaries() async throws {
       let (screens, _, _) = try makeScreens()
 
-      // 12/1: 전날은 11월, 주는 11/29부터.
+      // 12/1: 주는 11/29부터.
       await screens.pick(CalendarDate(year: 2026, month: 12, day: 1))
-      #expect(screens.before.date == CalendarDate(year: 2026, month: 11, day: 30))
       #expect(screens.week.days.first == CalendarDate(year: 2026, month: 11, day: 29))
       #expect(screens.week.days.last == CalendarDate(year: 2026, month: 12, day: 5))
 
-      // 12/31: 다음 날은 새해, 주는 해를 넘는다.
+      // 12/31: 주는 해를 넘는다.
       await screens.pick(CalendarDate(year: 2026, month: 12, day: 31))
-      #expect(screens.after.date == CalendarDate(year: 2027, month: 1, day: 1))
       #expect(screens.week.days.first == CalendarDate(year: 2026, month: 12, day: 27))
       #expect(screens.week.days.last == CalendarDate(year: 2027, month: 1, day: 2))
-      #expect(screens.after.snapshot.date == CalendarDate(year: 2027, month: 1, day: 1))
       #expect(screens.week.snapshots.map(\.date) == screens.week.days)
 
-      // 1/1: 전날이 지난해로 돌아간다.
+      // 1/1: 같은 주다.
       await screens.pick(CalendarDate(year: 2027, month: 1, day: 1))
-      #expect(screens.before.date == CalendarDate(year: 2026, month: 12, day: 31))
+      #expect(screens.picked.date == CalendarDate(year: 2027, month: 1, day: 1))
       #expect(screens.week.days.first == CalendarDate(year: 2026, month: 12, day: 27))
     }
 
@@ -253,49 +245,37 @@ private final class DayClock {
       #expect(titles(screens.picked) == ["독서"])
     }
 
-    @Test func checkOnBeforeReachesTheWeek() async throws {
+    /// 오늘이 아닌 날을 골라 체크해도 주 요약이 따라 바뀐다.
+    @Test func checkOnAnotherPickedDayReachesTheWeek() async throws {
       let (screens, environment, _) = try makeScreens()
       let id = try await environment.service.addTodo(title: "어제 일", date: dec2, categoryId: nil).id
-      await screens.reloadAll()
+      await screens.pick(dec2)
       #expect(weekDay(screens, dec2)?.done == 0)
 
-      await screens.before.toggle(id)
+      await screens.picked.toggle(id)
       await screens.pendingReload?.value
 
-      #expect(screens.before.todo(id: id)?.isDone == true)
+      #expect(screens.picked.todo(id: id)?.isDone == true)
       #expect(weekDay(screens, dec2)?.total == 1)
       #expect(weekDay(screens, dec2)?.done == 1)
     }
 
-    @Test func checkOnAfterReachesTheWeek() async throws {
-      let (screens, environment, _) = try makeScreens()
-      let id = try await environment.service.addTodo(title: "내일 일", date: dec4, categoryId: nil).id
-      await screens.reloadAll()
-
-      await screens.after.toggle(id)
-      await screens.pendingReload?.value
-
-      #expect(weekDay(screens, dec4)?.done == 1)
-    }
-
-    @Test func postponeFromPickedToTomorrowShowsUpInAfter() async throws {
+    @Test func postponeFromPickedToTomorrowShowsUpInTheWeek() async throws {
       let (screens, _, _) = try makeScreens()
       await screens.reloadAll()
       #expect(await screens.picked.addTodo(title: "미룰 일", categoryId: nil))
       await screens.pendingReload?.value
       let id = try #require(screens.picked.snapshot.groups.first?.todos.first?.id)
-      #expect(screens.after.todo(id: id) == nil)
 
       #expect(await screens.picked.postpone(id, to: dec4))
       await screens.pendingReload?.value
 
-      #expect(screens.after.todo(id: id)?.title == "미룰 일")
       #expect(screens.picked.todo(id: id) == nil)
       #expect(weekDay(screens, dec3)?.total == 0)
       #expect(weekDay(screens, dec4)?.total == 1)
     }
 
-    @Test func reloadAllRereadsBeforeAfterAndWeek() async throws {
+    @Test func reloadAllRereadsTheWeek() async throws {
       let (screens, environment, _) = try makeScreens()
       await screens.reloadAll()
       #expect(screens.week.summary(filter: .all).totalCount == 0)
@@ -306,12 +286,10 @@ private final class DayClock {
       _ = try await environment.service.addTodo(title: "주 끝", date: CalendarDate(year: 2026, month: 12, day: 5), categoryId: nil)
       await screens.reloadAll()
 
-      #expect(titles(screens.before) == ["전날"])
-      #expect(titles(screens.after) == ["다음 날"])
       #expect(screens.week.summary(filter: .all).totalCount == 3)
     }
 
-    /// 자정을 넘겨도 고른 날은 따라 움직이지 않는 기존 규칙을 전날, 다음 날, 주도 따른다. 다시 읽기만 한다.
+    /// 자정을 넘겨도 고른 날은 따라 움직이지 않는 기존 규칙을 주도 따른다. 다시 읽기만 한다.
     @Test func dayChangeKeepsTheBoardAroundPickedAndRereads() async throws {
       let (screens, environment, clock) = try makeScreens()
       await screens.reloadAll()
@@ -322,15 +300,13 @@ private final class DayClock {
 
       #expect(screens.today.date == dec4)
       #expect(screens.picked.date == dec3)
-      #expect(screens.before.date == dec2)
-      #expect(screens.after.date == dec4)
       #expect(screens.week.days == WeekRange.containing(dec3))
-      #expect(titles(screens.before) == ["전날"])
+      #expect(weekDay(screens, dec2)?.total == 1)
     }
 
-    /// 날을 연달아 골라 두 `pick`이 겹쳐도, 마지막에 고른 날이 이긴다. 늦게 끝난 앞 호출이 전날·다음 날·주를 옛 날짜로 되돌리지 않는다.
+    /// 날을 연달아 골라 두 `pick`이 겹쳐도, 마지막에 고른 날이 이긴다. 늦게 끝난 앞 호출이 주를 옛 날짜로 되돌리지 않는다.
     /// 두 호출을 차례로 띄워(메인 액터가 먼저 띄운 것부터 시작한다) 마지막 호출이 `dec4`가 되게 한다.
-    @Test func overlappingPicksLeaveEveryColumnOnTheLastPickedDay() async throws {
+    @Test func overlappingPicksLeaveTheBoardOnTheLastPickedDay() async throws {
       let (screens, _, _) = try makeScreens()
 
       let first = Task { await screens.pick(dec10) }
@@ -339,13 +315,10 @@ private final class DayClock {
       await last.value
 
       #expect(screens.picked.date == dec4)
-      #expect(screens.before.date == dec3)
-      #expect(screens.after.date == dec4.adding(days: 1))
       #expect(screens.week.days == WeekRange.containing(dec4))
       // 앞 호출의 읽기 결과(`dec10` 쪽)가 뒤늦게 덮어쓰지 않았다.
       #expect(screens.picked.snapshot.date == dec4)
-      #expect(screens.before.snapshot.date == dec3)
-      #expect(screens.after.snapshot.date == dec4.adding(days: 1))
+      #expect(screens.week.snapshots.map(\.date) == screens.week.days)
     }
 
     // MARK: - 맥 보드: 선택
@@ -356,16 +329,13 @@ private final class DayClock {
 
       #expect(screens.model(for: MacSelection(id: id, origin: .overdue)) === screens.today)
       #expect(screens.model(for: MacSelection(id: id, origin: .day(dec3))) === screens.picked)
-      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec2))) === screens.before)
-      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec4))) === screens.after)
-      // 보이는 세 날짜 밖은 모델이 없다.
-      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec3.adding(days: 2)))) == nil)
-      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec3.adding(days: -2)))) == nil)
+      // 고른 날이 아닌 날짜는 모델이 없다(전날·다음 날 칸은 없다).
+      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec2))) == nil)
+      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec4))) == nil)
 
       // 고른 날이 옮겨 가면 그 날짜를 든 모델이 바뀐다.
       await screens.pick(dec10)
       #expect(screens.model(for: MacSelection(id: id, origin: .day(dec10))) === screens.picked)
-      #expect(screens.model(for: MacSelection(id: id, origin: .day(dec10.adding(days: -1)))) === screens.before)
       #expect(screens.model(for: MacSelection(id: id, origin: .day(dec3))) == nil)
     }
 
@@ -374,18 +344,14 @@ private final class DayClock {
       let service = environment.service
       let yesterday = try await service.addTodo(title: "전날 일", date: dec2, categoryId: nil)
       let current = try await service.addTodo(title: "고른 날 일", date: dec3, categoryId: nil)
-      let tomorrow = try await service.addTodo(title: "다음 날 일", date: dec4, categoryId: nil)
       await screens.reloadAll()
 
-      #expect(screens.todo(for: MacSelection(id: yesterday.id, origin: .day(dec2)))?.title == "전날 일")
       #expect(screens.todo(for: MacSelection(id: current.id, origin: .day(dec3)))?.title == "고른 날 일")
-      #expect(screens.todo(for: MacSelection(id: tomorrow.id, origin: .day(dec4)))?.title == "다음 날 일")
 
-      // 다른 칸의 할 일은 그 칸의 모델에 없다.
+      // 고른 날이 아닌 날의 할 일은 어느 모델에도 없다.
+      #expect(screens.todo(for: MacSelection(id: yesterday.id, origin: .day(dec2))) == nil)
       #expect(screens.todo(for: MacSelection(id: current.id, origin: .day(dec4))) == nil)
-      #expect(screens.todo(for: MacSelection(id: tomorrow.id, origin: .day(dec2))) == nil)
-      // 보이지 않는 날짜, 없는 할 일.
-      #expect(screens.todo(for: MacSelection(id: current.id, origin: .day(dec10))) == nil)
+      // 없는 할 일.
       #expect(screens.todo(for: MacSelection(id: UUID(), origin: .day(dec3))) == nil)
     }
 

@@ -16,6 +16,12 @@
     let path: [String]
   }
 
+  /// `openURL` 환경이 받은 주소를 모아 둔다(뷰 안에서 쓰는 클로저가 `AXBoard`의 초기화 도중 `self`를 잡지 않게 따로 둔다).
+  @MainActor
+  final class OpenedURLs {
+    var urls: [URL] = []
+  }
+
   /// 맥 보드(`MacRoot`)를 화면 밖 창에 올려, 보조기술이 보는 접근성 트리를 읽고 누르기(AXPress)를 보낸다.
   /// SwiftUI의 접근성 노드는 `NSAccessibilityProtocol`로 캐스트되지 않아 `NSObject`의 셀렉터로 읽는다.
   /// 접근성 트리는 보조기술이 붙었을 때만 만들어지므로, 쓰는 동안 앱의 접근성 플래그를 켜고 끝나면 되돌린다.
@@ -28,12 +34,22 @@
     private static var savedFlags: [String: Bool] = [:]
 
     let screens: AppScreens
+    private let opened: OpenedURLs
     private let window: NSWindow
     private let hosting: NSHostingView<AnyView>
 
     private init(screens: AppScreens, size: CGSize) {
       self.screens = screens
-      hosting = NSHostingView(rootView: AnyView(BoardRenderer.themed(MacRoot(screens: screens).frame(width: size.width, height: size.height))))
+      let opened = OpenedURLs()
+      self.opened = opened
+      // 주소 열기는 실제 브라우저를 띄우지 않고 기록만 한다. `themed`의 바깥 환경보다 안쪽이라 이쪽이 이긴다.
+      let board = MacRoot(screens: screens)
+        .frame(width: size.width, height: size.height)
+        .environment(\.openURL, OpenURLAction { url in
+          opened.urls.append(url)
+          return .handled
+        })
+      hosting = NSHostingView(rootView: AnyView(BoardRenderer.themed(board)))
       hosting.frame = NSRect(origin: .zero, size: size)
       window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
       window.contentView = hosting
@@ -41,7 +57,10 @@
       window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
     }
 
-    /// 데모 데이터(오늘 2026-12-01)가 든 보드를 연다. 가로 1512는 곁 칸(밀린 일)이 보이는 넓은 창이다.
+    /// 보드가 `openURL`로 연 주소들(누른 순서). 실제로는 열지 않는다.
+    var openedURLs: [URL] { opened.urls }
+
+    /// 데모 데이터(오늘 2026-12-01)가 든 보드를 연다. 가로 1512는 읽을거리·채용이 나란히 보이는 넓은 창이다.
     static func open(size: CGSize = CGSize(width: 1512, height: 950)) async throws -> AXBoard {
       let environment = try AppEnvironment(mode: .test)
       let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
