@@ -59,8 +59,20 @@ import Testing
     #expect(values(.touch) == [54, 44, 36, 48, 44, 56, 26])
   }
 
+  /// 설계 5.4: 글자가 커지는 만큼 맥의 줄과 단추도 올린다.
   @Test func pointerDensityValues() {
-    #expect(values(.pointer) == [36, 30, 26, 36, 30, 40, 20])
+    #expect(values(.pointer) == [38, 32, 28, 44, 32, 44, 22])
+    #expect(DesignTokens.Density.pointer.iconGlyph == 14)
+    #expect(DesignTokens.Density.pointer.rowInset == 6)
+  }
+
+  /// 맥 값에서 이어지는 치수. 입력 캡슐 안 오른쪽 여백은 (44 − 32) / 2 = 6이다(설계 1.2).
+  @Test func pointerDerivedValues() {
+    let pointer = DesignTokens.Density.pointer
+    #expect(pointer.quickAddTrailingInset == 6)
+    #expect(pointer.iconTrailingBleed == 9)
+    #expect(pointer.swatch == 20)
+    #expect(pointer.swatchGlyph == 11)
   }
 
   /// 터치 값에서 계산하는 값은 예전에 글자로 박아 두었던 숫자와 같다.
@@ -118,4 +130,34 @@ import Testing
       ] == values(current))
     #expect(Size.iconGlyph == current.iconGlyph)
   }
+
+  // MARK: 글자
+
+  #if os(macOS)
+    /// 설계 5.1: 맥은 시스템 text style 대신 크기를 박는다. 굵기와 design은 iOS 정의와 같다.
+    @Test func macTypographyUsesFixedSizes() {
+      typealias T = DesignTokens.Typography
+      #expect(T.display == Font.system(size: 28, weight: .bold))
+      #expect(T.number == Font.system(size: 24, weight: .bold, design: .rounded))
+      #expect(T.title == Font.system(size: 20, weight: .bold))
+      #expect(T.lead == Font.system(size: 16))
+      #expect(T.leadStrong == Font.system(size: 16, weight: .bold))
+      #expect(T.heading == Font.system(size: 15, weight: .bold))
+      #expect(T.body == Font.system(size: 14))
+      #expect(T.bodyStrong == Font.system(size: 14, weight: .semibold))
+      #expect(T.label == Font.system(size: 13, weight: .semibold))
+      #expect(T.caption == Font.system(size: 12))
+      #expect(T.micro == Font.system(size: 11, weight: .semibold))
+    }
+
+    /// 토큰을 거치지 않는 자리의 글자: 맥은 박은 크기, 굵기와 design은 그대로 넘긴다.
+    @Test func fixedOnMacUsesTheGivenSize() {
+      typealias T = DesignTokens.Typography
+      #expect(T.fixedOnMac(.callout, size: 14) == Font.system(size: 14))
+      #expect(T.fixedOnMac(.caption2, size: 11, weight: .medium) == Font.system(size: 11, weight: .medium))
+      #expect(
+        T.fixedOnMac(.body, size: 14, weight: .bold, design: .rounded)
+          == Font.system(size: 14, weight: .bold, design: .rounded))
+    }
+  #endif
 }

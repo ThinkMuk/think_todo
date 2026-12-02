@@ -12,7 +12,7 @@
 
     /// 큰 날짜 숫자 크기, 달력 칸 높이(설계 4절). 진행 링의 지름·선 굵기는 `SidebarProgressBox`가 가진다.
     private static let bigDateSize: CGFloat = 56
-    private static let calendarCellHeight: CGFloat = 46
+    private static let calendarCellHeight: CGFloat = 50
 
     private var today: CalendarDate { screens.todayDate }
     private var briefing: TodayBriefing { screens.today.briefing }

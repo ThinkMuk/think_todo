@@ -43,7 +43,7 @@
               .font(DesignTokens.Typography.label)
               .foregroundStyle(isSelected ? DesignTokens.Palette.textPrimary : DesignTokens.Palette.textSecondary)
               .lineLimit(1)
-              .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.controlCompact - 4)
+              .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.controlCompact - 2)
               .background(
                 isSelected ? DesignTokens.Palette.surface : .clear,
                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.chip - 2)

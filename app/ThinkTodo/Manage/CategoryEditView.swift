@@ -62,7 +62,7 @@ struct CategoryEditView: View {
     #endif
   }
 
-  /// 여섯 색. 칸마다 `hitTarget` 터치 영역(터치 44, 맥 30)에 색 원(`swatch`: 터치 28, 맥 18)을 놓고,
+  /// 여섯 색. 칸마다 `hitTarget` 터치 영역(터치 44, 맥 32)에 색 원(`swatch`: 터치 28, 맥 20)을 놓고,
   /// 고른 색은 바깥 고리(`controlCompact`)와 체크로 보인다(색만으로 구분하지 않는다).
   private var colorChoices: some View {
     HStack(spacing: 0) {

@@ -4,8 +4,26 @@ import ThinkTodoCore
 /// 달력 칸 안에서 링·날짜·보조 숫자가 놓일 자리. 칸 크기만으로 정해지는 순수 계산이다.
 /// 링 지름이 0 이하(칸이 너무 작음)면 링·글자 줄·배지가 모두 없다(`hasRing == false`). 내는 사각형은 늘 칸 안에 있고 음수가 없다.
 struct CalendarCellMetrics: Equatable {
-  /// 링 아래 글자 줄의 높이.
-  static let captionHeight: CGFloat = 14
+  // 맥은 달력 글자가 12라 글자 줄이 16이고 링 안 숫자도 조금 크다(설계 5.2, 5.3). iOS 값은 그대로다.
+  #if os(macOS)
+    /// 링 아래 글자 줄의 높이.
+    static let captionHeight: CGFloat = 16
+    /// 링 안 숫자 크기 ÷ 링 지름.
+    static let ringFontRatio: CGFloat = 0.46
+    /// 링 아래 글자의 크기.
+    static let captionFontSize: CGFloat = 12
+    /// 배지 글자의 크기.
+    static let badgeFontSize: CGFloat = 12
+  #else
+    /// 링 아래 글자 줄의 높이.
+    static let captionHeight: CGFloat = 14
+    /// 링 안 숫자 크기 ÷ 링 지름.
+    static let ringFontRatio: CGFloat = 0.42
+    /// 링 아래 글자의 크기.
+    static let captionFontSize: CGFloat = 11
+    /// 배지 글자의 크기.
+    static let badgeFontSize: CGFloat = 11
+  #endif
   /// 위아래 여백(각각).
   static let verticalMargin: CGFloat = 3
   /// 링과 글자 줄 사이.
@@ -57,7 +75,7 @@ struct CalendarCellMetrics: Equatable {
 
     ringRect = ring
     lineWidth = max(2.5, diameter * 0.09)
-    ringFontSize = diameter * 0.42
+    ringFontSize = diameter * Self.ringFontRatio
     captionRect =
       hasCaption
       ? CGRect(x: 0, y: ring.maxY + Self.captionGap, width: width, height: Self.captionHeight) : nil
@@ -248,14 +266,14 @@ struct CalendarDayCell: View {
     switch variant {
     case .countInRing:
       Text("\(day)")
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: CalendarCellMetrics.captionFontSize, weight: .semibold))
         .fontWeight(isToday ? .bold : .semibold)
         .foregroundStyle(isToday ? DesignTokens.Palette.highlight : DesignTokens.Palette.textSecondary)
         .captionStyle()
     case .ratioBelow:
       if let progress {
         Text("\(progress.done)/\(progress.total)")
-          .font(.system(size: 11, weight: .semibold))
+          .font(.system(size: CalendarCellMetrics.captionFontSize, weight: .semibold))
           .monospacedDigit()
           .foregroundStyle(isAllDone ? DesignTokens.Palette.done : DesignTokens.Palette.textSecondary)
           .captionStyle()
@@ -269,7 +287,7 @@ struct CalendarDayCell: View {
   /// 칸 안의 글자라 글자 크기 설정을 따르지 않는 고정 크기다. 99를 넘으면 99로 적는다.
   private var badge: some View {
     Text(CalendarCellMetrics.badgeLabel(remaining: remaining))
-      .font(.system(size: 11, weight: .bold, design: .rounded))
+      .font(.system(size: CalendarCellMetrics.badgeFontSize, weight: .bold, design: .rounded))
       .monospacedDigit()
       .lineLimit(1)
       .minimumScaleFactor(0.8)

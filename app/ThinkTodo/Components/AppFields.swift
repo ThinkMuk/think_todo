@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 캡슐 하나(높이 터치 48, 맥 36). 빈 입력(공백뿐)이면 버튼 비활성.
+/// 한 줄 입력 + 추가 버튼(할 일 추가용). raised 캡슐 하나(높이 터치 48, 맥 44). 빈 입력(공백뿐)이면 버튼 비활성.
 /// 맥에서는 입력칸에 키보드 포커스가 있으면 캡슐 둘레에 brandBright 1.5pt 테두리가 뜬다(시스템 포커스 링 대신).
 /// `leading`을 주면 캡슐 맨 왼쪽에 놓고 1x20 세로 구분선으로 입력과 나눈다(카테고리 칩 `CategoryChip`이 들어간다). 안 주면 입력이 캡슐 왼쪽 끝에서 시작한다.
 /// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽고 바꾼다(추가한 뒤 키보드를 그대로 두는 데 쓴다). 안 주면 포커스는 시스템에 맡긴다.
 /// `onSubmit`은 입력을 지우지 않는다. 지우는 일은 추가가 성공했는지 아는 쪽이 한다.
 /// `onBlankSubmit`을 주면 빈 입력으로 return을 눌렀을 때 불린다(섹션 안의 입력 줄이 이것으로 스스로 닫힌다). 안 주면 아무 일도 없다.
 struct QuickAddField<Leading: View>: View {
-  /// 캡슐 높이. 안쪽 원이 위·아래·오른쪽에서 같은 간격으로 앉는다(터치 36 원에 6, 맥 26 원에 5).
+  /// 캡슐 높이. 안쪽 원이 위·아래·오른쪽에서 같은 간격으로 앉는다(터치 36 원에 6, 맥 28 원에 8).
   static var height: CGFloat { DesignTokens.Size.inputBar }
   /// 맥에서 포커스를 보이는 테두리 굵기. 빠른 메모의 입력 캡슐(`QuickMemoForm`)도 같은 굵기를 쓴다.
   static var focusBorderWidth: CGFloat { 1.5 }
@@ -70,7 +70,7 @@ struct QuickAddField<Leading: View>: View {
       }
       TextField(placeholder, text: $text, prompt: prompt(placeholder))
         .textFieldStyle(.plain)
-        .font(.system(.callout))
+        .font(DesignTokens.Typography.fixedOnMac(.callout, size: 14))
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
         .submitLabel(.done)
@@ -102,7 +102,7 @@ struct QuickAddField<Leading: View>: View {
       .disabled(isBlank)
       .accessibilityLabel(AppAction.add.accessibilityLabel)
     }
-    // 클릭·터치 영역 안에서 원이 캡슐 가장자리에서 같은 간격으로 앉게 한다(터치는 영역 여유 2 + 4, 맥은 3 + 2). 왼쪽 칩도 4 안쪽에서 시작한다.
+    // 클릭·터치 영역 안에서 원이 캡슐 가장자리에서 같은 간격으로 앉게 한다(터치는 영역 여유 2 + 4, 맥은 6 + 2). 왼쪽 칩도 4 안쪽에서 시작한다.
     .padding(.leading, hasLeading ? DesignTokens.Space.xxs : 0)
     .padding(.trailing, DesignTokens.Density.current.quickAddTrailingInset)
     .frame(minHeight: Self.height)

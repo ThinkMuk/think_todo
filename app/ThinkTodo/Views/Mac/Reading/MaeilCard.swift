@@ -158,7 +158,7 @@
             }
           case .code(let text):
             Text(text)
-              .font(.system(size: 11, design: .monospaced))
+              .font(.system(size: 12, design: .monospaced))
               .foregroundStyle(DesignTokens.Palette.textSecondary)
               .padding(DesignTokens.Space.xs)
               .frame(maxWidth: .infinity, alignment: .leading)

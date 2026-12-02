@@ -19,7 +19,7 @@ extension View {
 }
 
 /// 사이드바 행. 고르면 selectedFill 면 + brandBright 아이콘 + textPrimary 굵은 글자, 아니면 textSecondary.
-/// 맥에서 고르지 않은 행에 포인터가 올라오면 옅은 호버 면이 뜬다(고른 행은 자기 면이 있어 뜨지 않는다). 행 높이는 `Size.hitTarget`(터치 44, 맥 30).
+/// 맥에서 고르지 않은 행에 포인터가 올라오면 옅은 호버 면이 뜬다(고른 행은 자기 면이 있어 뜨지 않는다). 행 높이는 `Size.hitTarget`(터치 44, 맥 32).
 struct SidebarRowLabel: View {
   private let title: String
   private let systemImage: String

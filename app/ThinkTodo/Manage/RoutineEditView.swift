@@ -76,7 +76,7 @@ struct RoutineEditView: View {
     #endif
   }
 
-  /// 월~일 일곱 캡슐. 칸마다 `hitTarget`(터치 44, 맥 30) 영역에 `controlCompact`(터치 36, 맥 26) 캡슐을 2 안쪽으로 놓고 칸 사이 간격은 0이다
+  /// 월~일 일곱 캡슐. 칸마다 `hitTarget`(터치 44, 맥 32) 영역에 `controlCompact`(터치 36, 맥 28) 캡슐을 2 안쪽으로 놓고 칸 사이 간격은 0이다
   /// (SE의 카드 안쪽 폭 311에 7칸 x 44가 들어가려면 간격이 없어야 한다). 켠 요일은 brand 면, 끈 요일은 raised 면.
   private var weekdayChoices: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {

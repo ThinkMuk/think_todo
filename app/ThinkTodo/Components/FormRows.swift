@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 카드 안 입력 행: 왼쪽 이름, 오른쪽 값이나 조절 장치. 최소 높이 Size.hitTarget(터치 44, 맥 30).
+/// 카드 안 입력 행: 왼쪽 이름, 오른쪽 값이나 조절 장치. 최소 높이 Size.hitTarget(터치 44, 맥 32).
 /// 켜기 스위치·시각 고르개는 시스템 컨트롤이 이름을 같이 그리므로 `formRowStyle()`만 붙여 같은 글꼴·높이로 맞춘다
 /// (이름을 두 번 읽지 않게).
 struct FormRow<Trailing: View>: View {

@@ -38,7 +38,7 @@ struct CheckMark: View {
   }
 }
 
-/// 누를 수 있는 체크. 터치 영역 44(맥 30). 접근성 레이블 "완료로 표시" / "완료 취소".
+/// 누를 수 있는 체크. 터치 영역 44(맥 32). 접근성 레이블 "완료로 표시" / "완료 취소".
 struct CheckToggle: View {
   private let isDone: Bool
   private let colorHex: String?

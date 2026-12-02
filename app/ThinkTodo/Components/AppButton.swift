@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 앱 버튼 모양. 종류(주·보조·글자만·삭제)와 크기(터치 54/44/36, 맥 36/30/26)를 고른다. `.buttonStyle(.app(.secondary, size: .medium))`처럼 쓴다.
+/// 앱 버튼 모양. 종류(주·보조·글자만·삭제)와 크기(터치 54/44/36, 맥 38/32/28)를 고른다. `.buttonStyle(.app(.secondary, size: .medium))`처럼 쓴다.
 /// 폭은 글자 폭이 기본이고 `fullWidth`면 가로로 꽉 찬다. 크기 값은 `density`(기본 `Density.current`)에서 온다.
 struct AppButtonStyle: ButtonStyle {
   enum Kind { case primary, secondary, plain, destructive }
-  /// 높이 큰/중간/작은. 터치 54 / 44 / 36, 맥 36 / 30 / 26.
+  /// 높이 큰/중간/작은. 터치 54 / 44 / 36, 맥 38 / 32 / 28.
   enum Size {
     case large, medium, compact
 
@@ -118,7 +118,7 @@ private struct AppButtonBody: View {
       .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: size.height(in: density))
       .background(appearance.background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
       .opacity(appearance.opacity)
-      // 낮은 칸(터치 36)도 터치 높이는 44를 확보한다(맥은 26 칸에 클릭 영역 30).
+      // 낮은 칸(터치 36)도 터치 높이는 44를 확보한다(맥은 28 칸에 클릭 영역 32).
       .contentShape(HitShape(minimumHeight: density.hitTarget))
       .scaleEffect(kind == .primary && isPressed && !reduceMotion ? 0.98 : 1)
       .animation(.easeOut(duration: 0.12), value: isPressed)
@@ -170,7 +170,7 @@ extension View {
   }
 }
 
-/// 아이콘만 있는 버튼. 보이는 원은 터치 36(맥 26), 클릭·터치 영역은 터치 44(맥 30).
+/// 아이콘만 있는 버튼. 보이는 원은 터치 36(맥 28), 클릭·터치 영역은 터치 44(맥 32).
 /// 맥에서는 포인터가 올라오면 중립은 옅은 원 면이 뜨고, 브랜드·삭제는 원 색이 눌림 색으로 한 단계 짙어진다.
 struct IconButton: View {
   enum Tone { case neutral, brand, danger }

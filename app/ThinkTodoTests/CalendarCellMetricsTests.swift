@@ -200,4 +200,23 @@ import Testing
     let narrow = CalendarCellMetrics(cellSize: CGSize(width: 15, height: 44), variant: .cornerBadge)
     #expect(narrow.badgeRect(width: 16) == nil)
   }
+
+  // MARK: 맥 사이드바 달력(설계 5.3)
+
+  #if os(macOS)
+    /// 사이드바 칸(폭 (300 − 64) / 7, 높이 50): 글자 줄 16, 지름 min(25.7, 26, 40)을 내린 25, 링 안 숫자 25 × 0.46 = 11.5.
+    @Test func sidebarCellKeepsADiameterOf25WithTallerCaption() {
+      #expect(CalendarCellMetrics.captionHeight == 16)
+      let result = CalendarCellMetrics(cellSize: CGSize(width: (300.0 - 64) / 7, height: 50), variant: .ratioBelow)
+      #expect(result.ringRect.width == 25)
+      #expect(abs(result.ringFontSize - 11.5) < 1e-9)
+      #expect(result.captionRect?.height == 16)
+    }
+
+    /// 달력 칸 아래 글자와 배지는 12로 올라간다.
+    @Test func calendarCellSmallTextIsTwelve() {
+      #expect(CalendarCellMetrics.captionFontSize == 12)
+      #expect(CalendarCellMetrics.badgeFontSize == 12)
+    }
+  #endif
 }
