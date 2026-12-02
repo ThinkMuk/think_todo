@@ -127,6 +127,73 @@ private final class DayClock {
     #expect(screens.today.date == dec3)
   }
 
+  /// 딥링크(`thinktodo://day/...`)로 연 날: 고른 날과 달력이 보이는 달이 함께 그 날로 간다(`pick`은 달을 옮기지 않는다).
+  @Test func openMovesPickedAndTheShownMonthToTheDate() async throws {
+    let (screens, environment, _) = try makeScreens()
+    let target = CalendarDate(year: 2027, month: 2, day: 9)
+    _ = try await environment.service.addTodo(title: "먼 날", date: target, categoryId: nil)
+
+    await screens.open(target)
+
+    #expect(screens.picked.date == target)
+    #expect(screens.picked.snapshot.groups.flatMap(\.todos).map(\.title) == ["먼 날"])
+    #expect(screens.month.year == 2027)
+    #expect(screens.month.month == 2)
+    #expect(screens.month.progress(on: target)?.total == 1)
+    // 오늘 탭은 그대로다.
+    #expect(screens.today.date == dec3)
+    #expect(screens.todayDate == dec3)
+  }
+
+  @Test func openInTheShownMonthKeepsTheMonthAndPicks() async throws {
+    let (screens, _, _) = try makeScreens()
+    let target = CalendarDate(year: 2026, month: 12, day: 20)
+
+    await screens.open(target)
+
+    #expect(screens.picked.date == target)
+    #expect(screens.month.year == 2026)
+    #expect(screens.month.month == 12)
+  }
+
+  /// 달력을 다른 달로 넘겨 둔 뒤에도 연 날의 달로 돌아온다.
+  @Test func openBringsBackAMonthThatWasPagedAway() async throws {
+    let (screens, _, _) = try makeScreens()
+    await screens.month.moveMonth(by: 3)
+    #expect(screens.month.month == 3)
+
+    await screens.open(dec4)
+
+    #expect(screens.month.year == 2026)
+    #expect(screens.month.month == 12)
+    #expect(screens.picked.date == dec4)
+  }
+
+  /// 앞으로 나올 때의 다시 읽기(`reloadAll`)가 연 날을 되돌리지 않는다(콜드 런치에서 둘이 겹친다).
+  @Test func reloadAllAfterOpenKeepsTheOpenedDate() async throws {
+    let (screens, _, _) = try makeScreens()
+    let target = CalendarDate(year: 2027, month: 2, day: 9)
+
+    await screens.open(target)
+    await screens.refreshForToday()
+
+    #expect(screens.picked.date == target)
+    #expect(screens.month.year == 2027)
+    #expect(screens.month.month == 2)
+  }
+
+  #if os(macOS)
+    /// 맥은 사이드바의 주도 연 날을 따른다.
+    @Test func openMovesTheWeekToo() async throws {
+      let (screens, _, _) = try makeScreens()
+      let target = CalendarDate(year: 2027, month: 2, day: 9)
+
+      await screens.open(target)
+
+      #expect(screens.week.days == WeekRange.containing(target))
+    }
+  #endif
+
   @Test func onlyTodayModelLoadsPast() async throws {
     let (screens, environment, _) = try makeScreens()
     _ = try await environment.service.addTodo(title: "어제 일", date: dec3.adding(days: -1), categoryId: nil)

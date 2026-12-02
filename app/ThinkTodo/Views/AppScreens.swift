@@ -116,6 +116,14 @@ final class AppScreens {
     #endif
   }
 
+  /// 딥링크로 날을 연다: 고른 날을 `date`로 옮기고, 달력이 보이는 달도 그 날이 속한 달로 맞춘다(`pick`은 달을 옮기지 않는다).
+  /// 달은 동기로 먼저 옮겨 두고 읽는다. 앞으로 나올 때의 `reloadAll()`과 겹쳐도 고른 날과 달은 이미 정해져 있어 되돌아가지 않는다.
+  func open(_ date: CalendarDate) async {
+    month.show(date)
+    await pick(date)
+    await month.load()
+  }
+
   #if os(macOS)
     /// 고른 할 일을 가진 모델. 상세가 그 모델로 저장한다. 밀린 일은 오늘 모델, 날짜 칸은 고른 날 모델이다.
     /// 고른 날이 아닌 날짜면 nil이다.

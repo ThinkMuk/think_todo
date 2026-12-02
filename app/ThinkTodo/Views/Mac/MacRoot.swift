@@ -22,6 +22,8 @@
     @State private var pane = MacPane.board
     /// "빠른 메모 열기" 요청(`RootView`가 건다. 딥링크와 앱 메뉴의 ⌘N이 켠다). 켜지면 받자마자 끄고(`AddRequest`), 보드로 돌아와 빠른 메모를 연다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// "이 날 열기" 요청(`RootView`가 건다. 홈 화면 위젯의 딥링크가 채운다). 채워지면 받자마자 비우고(`DayRequest`), 보드에서 그 날을 연다.
+    @Environment(\.dayRequest) private var dayRequest
     /// 앱이 다시 앞으로 올 때(`.active`) 오늘 목록의 제자리 행을 정리하는 데 쓴다(다시 읽기는 `RootView`가 같은 신호로 한다).
     @Environment(\.scenePhase) private var scenePhase
     /// 빠른 메모 시트를 올려 달라는 상태. 위 막대의 "새 할 일"과 위 요청이 켠다.
@@ -52,6 +54,15 @@
           showBoard()
           openQuickMemo()
         }
+      }
+      // 날 열기 요청: 보드로 돌아와 앞 날의 선택을 닫고, 그 날을 고르며 사이드바의 달력도 그 달로 옮긴다.
+      // `initial: true`라 앱이 꺼져 있다가 위젯으로 열려 요청이 이미 채워진 채 뜬 경우도 받는다.
+      // 빠른 메모 시트가 떠 있으면 시트는 그대로 둔다(적던 글을 지킨다). 시트를 닫으면 그 날이 보인다.
+      .onChange(of: dayRequest.wrappedValue, initial: true) { _, _ in
+        guard let date = DayRequest.consume(dayRequest) else { return }
+        showBoard()
+        selection = nil
+        Task { await screens.open(date) }
       }
       // 읽을거리·채용은 앱을 열 때와 앞으로 나올 때 오래된 것만 새로 받는다(얼마나 오래됐는지는 각 모델이 안다). 타이머는 쓰지 않는다.
       .task { await refreshFeeds() }

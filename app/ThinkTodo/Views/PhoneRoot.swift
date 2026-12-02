@@ -17,6 +17,8 @@
     /// 딥링크·위젯의 "빠른 메모 열기" 요청(`RootView`가 건다). 켜지면 받자마자 끄고, 오늘 탭으로 옮겨 빠른 메모 시트를 연다.
     /// 시트가 못 떠도 요청이 켜진 채 남지 않아, 다음 딥링크가 다시 변화로 보인다.
     @Environment(\.addFocusRequest) private var addFocusRequest
+    /// 딥링크·위젯의 "이 날 열기" 요청(`RootView`가 건다). 채워지면 받자마자 비우고, 달력 탭에서 그 날을 연다.
+    @Environment(\.dayRequest) private var dayRequest
     /// 빠른 메모 시트를 올려 달라는 상태(화면에 실제로 떴는지와는 다르다).
     @State private var showsQuickMemo = false
     /// 딥링크가 오거나 오늘 화면의 `+`를 누를 때마다 올라가는 값. 시트가 이 값이 바뀌면 입력에 포커스를 받는다(이미 열려 있어도).
@@ -73,6 +75,15 @@
         memoFocusToken += 1
         memoCloseRule = rule(opener: .deepLink)
         showsQuickMemo = true
+      }
+      // 날 열기 요청도 받자마자 비운다. 달력 탭으로 가서(열려 있던 상세는 닫는다) 그 날을 고르고 그 달을 보인다.
+      // `initial: true`라 앱이 꺼져 있다가 위젯으로 열려 요청이 이미 채워진 채 뜬 경우도 받는다.
+      // 빠른 메모 시트가 떠 있으면 시트는 그대로 둔다(적던 글을 지킨다). 시트를 닫으면 그 날이 보인다.
+      .onChange(of: dayRequest.wrappedValue, initial: true) { _, _ in
+        guard let date = DayRequest.consume(dayRequest) else { return }
+        tab = .calendar
+        calendarPath = []
+        Task { await screens.open(date) }
       }
       // 시트가 떠 있는 동안 오늘 목록의 오류 알림을 미룬다(시트가 저장 실패를 직접 알린다).
       .environment(\.defersErrorAlert, memoOnScreen)
