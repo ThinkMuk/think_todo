@@ -54,6 +54,8 @@ final class AppEnvironment {
   /// 아침 알림이 쓰는 알림 센터. 테스트 모드와 XCTest 아래에서는 가짜라서 권한 창도 실제 예약도 일어나지 않는다.
   let notificationCenter: any NotificationCenterClient
   let notifications: MorningNotificationModel
+  /// 읽을거리·채용 화면이 쓰는 가져오기·키 보관소·캐시 폴더. 테스트 모드와 격리 모드에서는 밖으로 나가지 않는다.
+  let feeds: FeedDependencies
 
   /// 서버 원점(`http://host:port`). 경로를 갖지 않는다(`/api/v1`은 코어가 붙인다). 없으면 nil.
   private(set) var serverURL: URL?
@@ -74,9 +76,11 @@ final class AppEnvironment {
 
   /// 저장소를 열 수 없으면 던진다(앱은 오류 화면을 보인다).
   /// `transport`와 `keyStore`는 테스트가 응답과 키 저장을 정해 끼우는 자리다. 비우면 모드가 정한 것을 쓴다.
+  /// `feeds`도 같다(테스트가 가짜 가져오기와 임시 캐시 폴더를 끼운다).
   init(
     mode: Mode = .detected(), defaults: UserDefaults? = nil,
-    transport: (any HTTPTransport)? = nil, keyStore: (any APIKeyStore)? = nil
+    transport: (any HTTPTransport)? = nil, keyStore: (any APIKeyStore)? = nil,
+    feeds: FeedDependencies? = nil
   ) throws {
     self.mode = mode
     switch mode {
@@ -96,6 +100,7 @@ final class AppEnvironment {
       self.transport = transport ?? UnreachableTransport()
       self.defaults = defaults ?? Self.throwawayDefaults()
     }
+    self.feeds = feeds ?? FeedDependencies.make(mode: mode, defaults: self.defaults)
     store = try SwiftDataStore(url: storeURL)
     service = TodoService(store: store)
     let center = Self.makeNotificationCenter(for: mode)

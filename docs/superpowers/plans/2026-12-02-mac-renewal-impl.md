@@ -133,3 +133,4 @@
 (작업이 끝날 때마다 커밋 해시와 확정된 사실을 여기에 적는다.)
 
 - (a) 코어 순수 함수 끝. 코어 346개 통과(새 85개). 더한 것: `FeedParseError.malformed`, `FeedLink.openable`은 host도 본다. `published_min`은 Unix 초로 보낸다(문서상 datetime·Unix 둘 다 가능, **실제 키로 확인 필요**). 성공 본문에 `code`가 섞여 오면 오류로 읽는다(**확인 필요**). `SaraminAPI.request`의 `count`는 1...110.
+- (b) fetcher·모델·캐시 끝. 맥 640개 통과(새 118개), iOS 빌드 성공. `ThinkTodo/Feeds/`: `FeedFetchers`, `FeedCache`, `FeedState`(+`FeedStatus`), `FeedDependencies`(`defaults` 필드 추가), `NewsFeedModel`, `MaeilMailModel`, `JobsModel`, `SaraminCheck`, `FeedCenter`. `AppEnvironment.feeds`, `AppScreens.feeds`(맥만). 아직 아무도 자동으로 refresh를 부르지 않는다. 테스트 가짜는 `ThinkTodoTests/FeedTestSupport.swift`. xcodebuild 출력 거르기는 `grep -E "^/.*error:|Test run with|TEST (SUCCEEDED|FAILED)|✘"`.

@@ -17,6 +17,8 @@ final class AppScreens {
     let before: DayViewModel
     let after: DayViewModel
     let week: WeekViewModel
+    /// 읽을거리·채용 카드들이 쓰는 모델. 만들 때는 캐시만 읽고 네트워크는 부르지 않는다.
+    let feeds: FeedCenter
   #endif
   let month: MonthViewModel
   let manage: ManageViewModel
@@ -45,6 +47,7 @@ final class AppScreens {
       before = DayViewModel(service: service, date: start.adding(days: -1))
       after = DayViewModel(service: service, date: start.adding(days: 1))
       week = WeekViewModel(service: service, date: start)
+      feeds = FeedCenter(dependencies: environment.feeds, today: start, now: Date())
     #endif
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)
