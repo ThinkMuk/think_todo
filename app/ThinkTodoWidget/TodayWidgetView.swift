@@ -25,14 +25,17 @@ struct TodayWidgetView: View {
 
   var body: some View {
     switch family {
-    case .accessoryCircular:
-      TodayCircularView(content: entry.content)
-        .containerBackground(for: .widget) { AccessoryWidgetBackground() }
-        .widgetURL(TodayLink.add)
-    case .accessoryRectangular:
-      TodayRectangularView(content: entry.content)
-        .containerBackground(for: .widget) { Color.clear }
-        .widgetURL(TodayLink.add)
+    // 잠금화면 크기는 iOS에만 있다(맥 WidgetKit에는 accessory family가 없다).
+    #if os(iOS)
+      case .accessoryCircular:
+        TodayCircularView(content: entry.content)
+          .containerBackground(for: .widget) { AccessoryWidgetBackground() }
+          .widgetURL(TodayLink.add)
+      case .accessoryRectangular:
+        TodayRectangularView(content: entry.content)
+          .containerBackground(for: .widget) { Color.clear }
+          .widgetURL(TodayLink.add)
+    #endif
     case .systemMedium:
       TodayMediumView(entry: entry)
         .padding(DesignTokens.Space.md)
@@ -390,124 +393,126 @@ private struct TodayMemoCapsule: View {
   }
 }
 
-// MARK: - 잠금화면
+#if os(iOS)
+  // MARK: - 잠금화면
 
-/// 가는 링과 가운데 남은 개수(다 하면 체크). 시스템이 단색으로 칠하므로 색 토큰 없이 기본 전경과 `widgetAccentable`만 쓴다.
-/// 앱의 카테고리 그라디언트는 단색 변환에서 밝기 줄무늬가 되어 읽기 어려워 쓰지 않는다.
-private struct TodayCircularView: View {
-  /// 링 두께.
-  private static let lineWidth: CGFloat = 4
-  /// 링 바깥이 위젯 가장자리에서 떨어지는 거리.
-  private static let edgeInset: CGFloat = 3
+  /// 가는 링과 가운데 남은 개수(다 하면 체크). 시스템이 단색으로 칠하므로 색 토큰 없이 기본 전경과 `widgetAccentable`만 쓴다.
+  /// 앱의 카테고리 그라디언트는 단색 변환에서 밝기 줄무늬가 되어 읽기 어려워 쓰지 않는다.
+  private struct TodayCircularView: View {
+    /// 링 두께.
+    private static let lineWidth: CGFloat = 4
+    /// 링 바깥이 위젯 가장자리에서 떨어지는 거리.
+    private static let edgeInset: CGFloat = 3
 
-  let content: TodayEntry.Content
+    let content: TodayEntry.Content
 
-  var body: some View {
-    switch content {
-    case .storeUnavailable:
-      Image(systemName: "exclamationmark.triangle")
-        .font(.system(size: 20, weight: .regular))
-        .widgetAccentable()
-        .accessibilityLabel("저장소를 열지 못했어요")
-    case .todos(let rows):
-      let progress = TodayProgress(rows: rows)
-      GeometryReader { proxy in
-        let diameter = max(0, min(proxy.size.width, proxy.size.height))
-        ZStack {
-          Circle().stroke(.primary.opacity(0.25), lineWidth: Self.lineWidth)
-          if progress.fraction > 0 {
-            Circle()
-              .trim(from: 0, to: progress.fraction)
-              .stroke(.primary, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
-              .rotationEffect(.degrees(-90))
-              .widgetAccentable()
+    var body: some View {
+      switch content {
+      case .storeUnavailable:
+        Image(systemName: "exclamationmark.triangle")
+          .font(.system(size: 20, weight: .regular))
+          .widgetAccentable()
+          .accessibilityLabel("저장소를 열지 못했어요")
+      case .todos(let rows):
+        let progress = TodayProgress(rows: rows)
+        GeometryReader { proxy in
+          let diameter = max(0, min(proxy.size.width, proxy.size.height))
+          ZStack {
+            Circle().stroke(.primary.opacity(0.25), lineWidth: Self.lineWidth)
+            if progress.fraction > 0 {
+              Circle()
+                .trim(from: 0, to: progress.fraction)
+                .stroke(.primary, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .widgetAccentable()
+            }
+            center(progress: progress, diameter: diameter)
           }
-          center(progress: progress, diameter: diameter)
+          .padding(Self.edgeInset + Self.lineWidth / 2)
+          .frame(width: diameter, height: diameter)
+          .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }
-        .padding(Self.edgeInset + Self.lineWidth / 2)
-        .frame(width: diameter, height: diameter)
-        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(progress.accessibilityLabel)
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(progress.accessibilityLabel)
     }
-  }
 
-  @ViewBuilder
-  private func center(progress: TodayProgress, diameter: CGFloat) -> some View {
-    if progress.isAllDone {
-      Image(systemName: "checkmark")
-        .font(.system(size: diameter * 0.3, weight: .medium))
-        .widgetAccentable()
-    } else if !progress.isEmpty {
-      Text("\(progress.remaining)")
-        .font(WidgetFont.number(diameter * 0.36))
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .widgetAccentable()
-        .frame(width: diameter * 0.6)
-    }
-  }
-}
-
-/// 안 한 할 일 두 줄(빈 원과 제목), 맨 아래에 "+ 메모"(남은 게 더 있으면 "· 외 n개"). 누르면 앱이 열려 빠른 메모가 뜬다(`widgetURL`).
-/// 할 일이 없으면 첫 줄이 안내 글이다.
-private struct TodayRectangularView: View {
-  private static let lineHeight: CGFloat = 20
-
-  let content: TodayEntry.Content
-
-  var body: some View {
-    let layout = TodayLayout(rows: pending, capacity: 2)
-    VStack(alignment: .leading, spacing: 0) {
-      if let note {
-        Text(note)
-          .font(WidgetFont.text(14))
+    @ViewBuilder
+    private func center(progress: TodayProgress, diameter: CGFloat) -> some View {
+      if progress.isAllDone {
+        Image(systemName: "checkmark")
+          .font(.system(size: diameter * 0.3, weight: .medium))
+          .widgetAccentable()
+      } else if !progress.isEmpty {
+        Text("\(progress.remaining)")
+          .font(WidgetFont.number(diameter * 0.36))
+          .monospacedDigit()
           .lineLimit(1)
-          .frame(height: Self.lineHeight, alignment: .leading)
-      } else {
-        ForEach(layout.visible) { row in
-          HStack(spacing: 6) {
-            Circle()
-              .strokeBorder(.primary, lineWidth: 1.3)
-              .frame(width: 11, height: 11)
-              .accessibilityHidden(true)
-            Text(row.title)
-              .font(WidgetFont.text(14))
-              .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .widgetAccentable()
+          .frame(width: diameter * 0.6)
+      }
+    }
+  }
+
+  /// 안 한 할 일 두 줄(빈 원과 제목), 맨 아래에 "+ 메모"(남은 게 더 있으면 "· 외 n개"). 누르면 앱이 열려 빠른 메모가 뜬다(`widgetURL`).
+  /// 할 일이 없으면 첫 줄이 안내 글이다.
+  private struct TodayRectangularView: View {
+    private static let lineHeight: CGFloat = 20
+
+    let content: TodayEntry.Content
+
+    var body: some View {
+      let layout = TodayLayout(rows: pending, capacity: 2)
+      VStack(alignment: .leading, spacing: 0) {
+        if let note {
+          Text(note)
+            .font(WidgetFont.text(14))
+            .lineLimit(1)
+            .frame(height: Self.lineHeight, alignment: .leading)
+        } else {
+          ForEach(layout.visible) { row in
+            HStack(spacing: 6) {
+              Circle()
+                .strokeBorder(.primary, lineWidth: 1.3)
+                .frame(width: 11, height: 11)
+                .accessibilityHidden(true)
+              Text(row.title)
+                .font(WidgetFont.text(14))
+                .lineLimit(1)
+            }
+            .frame(height: Self.lineHeight, alignment: .leading)
           }
-          .frame(height: Self.lineHeight, alignment: .leading)
         }
+        Spacer(minLength: 0)
+        HStack(spacing: 6) {
+          Image(systemName: "plus")
+            .font(.system(size: 11, weight: .medium))
+            .accessibilityHidden(true)
+          Text(layout.hiddenRemainingCount > 0 ? "메모 · 외 \(layout.hiddenRemainingCount)개" : "메모")
+            .font(WidgetFont.text(13))
+            .lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .frame(height: Self.lineHeight, alignment: .leading)
       }
-      Spacer(minLength: 0)
-      HStack(spacing: 6) {
-        Image(systemName: "plus")
-          .font(.system(size: 11, weight: .medium))
-          .accessibilityHidden(true)
-        Text(layout.hiddenRemainingCount > 0 ? "메모 · 외 \(layout.hiddenRemainingCount)개" : "메모")
-          .font(WidgetFont.text(13))
-          .lineLimit(1)
+      .padding(.horizontal, 2)
+      .padding(.vertical, 4)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// 아직 안 한 할 일. 끝낸 것은 잠금화면에 올리지 않는다.
+    private var pending: [TodayEntry.Row] {
+      if case .todos(let rows) = content { rows.filter { !$0.isDone } } else { [] }
+    }
+
+    /// 할 일 줄 대신 쓰는 안내 글. 보일 할 일이 있으면 nil.
+    private var note: String? {
+      switch content {
+      case .storeUnavailable: "저장소를 열지 못했어요"
+      case .todos(let rows):
+        if rows.isEmpty { "오늘 할 일 없음" } else if pending.isEmpty { "모두 완료" } else { nil }
       }
-      .foregroundStyle(.secondary)
-      .frame(height: Self.lineHeight, alignment: .leading)
-    }
-    .padding(.horizontal, 2)
-    .padding(.vertical, 4)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-  }
-
-  /// 아직 안 한 할 일. 끝낸 것은 잠금화면에 올리지 않는다.
-  private var pending: [TodayEntry.Row] {
-    if case .todos(let rows) = content { rows.filter { !$0.isDone } } else { [] }
-  }
-
-  /// 할 일 줄 대신 쓰는 안내 글. 보일 할 일이 있으면 nil.
-  private var note: String? {
-    switch content {
-    case .storeUnavailable: "저장소를 열지 못했어요"
-    case .todos(let rows):
-      if rows.isEmpty { "오늘 할 일 없음" } else if pending.isEmpty { "모두 완료" } else { nil }
     }
   }
-}
+#endif

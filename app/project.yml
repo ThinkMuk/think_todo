@@ -41,10 +41,10 @@ targets:
         product: ThinkTodoCore
       - package: ThinkTodoCore
         product: ThinkTodoPersistence
-      # 위젯은 iOS에만 임베드한다. macOS 앱 그룹은 `<팀 ID>.<이름>` 형식이라 팀 없는 ad-hoc 서명에서는 위젯이 앱의 저장소를 볼 수 없다.
+      # 위젯은 iOS·macOS 둘 다에 임베드한다. macOS 앱 그룹은 `<팀 ID>.<이름>` 형식이라 팀 없는 ad-hoc 서명에서는 위젯이 앱의 저장소를 볼 수 없다
+      # (그때 맥 위젯은 "저장소를 열지 못했어요"를 보인다). 맥에서 위젯이 앱과 저장소를 나누려면 Config/Local.xcconfig에 팀을 적는다.
       - target: ThinkTodoWidget
         embed: true
-        platformFilter: iOS
     info:
       path: ThinkTodo/Info.plist
       properties:
@@ -70,10 +70,11 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodo/ThinkTodo-macOS.entitlements
         ENABLE_PREVIEWS: YES
 
-  # 오늘 할 일 위젯(iOS 전용). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
+  # 오늘 할 일 위젯(iOS·macOS). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
   ThinkTodoWidget:
     type: app-extension
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoWidget
         excludes:
@@ -99,6 +100,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
         CODE_SIGN_ENTITLEMENTS: ThinkTodoWidget/ThinkTodoWidget.entitlements
+        # 맥은 샌드박스와 팀 접두사 앱 그룹(앱과 같은 값). iOS는 위 파일의 `group.` 그룹이다.
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodoWidget/ThinkTodoWidget-macOS.entitlements
 
   ThinkTodoTests:
     type: bundle.unit-test

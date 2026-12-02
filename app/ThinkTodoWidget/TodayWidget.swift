@@ -16,7 +16,12 @@ struct TodayWidget: Widget {
     }
     .configurationDisplayName("오늘 할 일")
     .description("오늘 남은 할 일을 링으로 보고, 중형에서는 두 줄을 바로 체크하고 메모를 남깁니다. 잠금화면에서는 메모로 바로 갑니다.")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    // 잠금화면 크기(accessory)는 iOS에만 있다. 맥 WidgetKit에는 그 family가 없다.
+    #if os(iOS)
+      .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    #else
+      .supportedFamilies([.systemSmall, .systemMedium])
+    #endif
     // 기본 여백을 끈다. 홈 화면 크기는 안쪽 여백 16을 화면(`TodayWidgetView`)이 직접 주고, 잠금화면 크기도 거기서 가장자리를 정한다.
     .contentMarginsDisabled()
   }
