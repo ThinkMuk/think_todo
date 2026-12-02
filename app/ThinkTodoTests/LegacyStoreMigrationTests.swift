@@ -3,21 +3,31 @@ import Testing
 
 @testable import ThinkTodo
 
-/// 시험이 지정한 경로에서만 일부러 실패하는 파일 관리자. 되돌리기와 지우기 실패 갈래를 본다.
+/// 시험이 지정한 경로에서만 일부러 실패하는 파일 관리자. 되돌리기와 지우기·이름 바꾸기 실패 갈래를 보고, 복사 순서를 적어 둔다.
 private final class ScriptedFileManager: FileManager, @unchecked Sendable {
   struct Injected: Error {}
 
   var failCopyOf: Set<String> = []
   var failRemovalOf: Set<String> = []
+  var failMoveOf: Set<String> = []
+  /// `copyItem`이 받은 도착 이름들, 부른 순서대로.
+  private(set) var copiedTo: [String] = []
 
   override func copyItem(at srcURL: URL, to dstURL: URL) throws {
     if failCopyOf.contains(srcURL.lastPathComponent) { throw Injected() }
     try super.copyItem(at: srcURL, to: dstURL)
+    copiedTo.append(dstURL.lastPathComponent)
   }
 
   override func removeItem(at URL: URL) throws {
     if failRemovalOf.contains(URL.lastPathComponent) { throw Injected() }
     try super.removeItem(at: URL)
+  }
+
+  /// 원본 이름으로 고른다(`ThinkTodo.store.migrating` 등).
+  override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+    if failMoveOf.contains(srcURL.lastPathComponent) { throw Injected() }
+    try super.moveItem(at: srcURL, to: dstURL)
   }
 }
 
@@ -208,18 +218,112 @@ private final class Fixture {
     #expect(!f.groupDefaults.bool(forKey: LegacyStoreMigration.markerKey))
   }
 
-  /// 그룹에 저장소가 이미 있으면(본 파일이든 곁파일이든) 덮지 않고, 옛 것도 그대로 둔다.
-  @Test(arguments: Fixture.storeFiles.map(\.path))
-  func neverOverwritesAStoreAlreadyInTheGroup(existing: String) throws {
+  /// 그룹에 본 파일이 있으면 복사가 끝난 저장소다(본 파일은 맨 나중에 이름이 붙는다). 덮지 않고, 곁파일도 옛 것도 그대로 둔다.
+  @Test func neverOverwritesAStoreWhoseMainFileIsInTheGroup() throws {
     let f = try Fixture()
     try f.writeLegacyStore()
-    try f.write([(existing, "group-owned")], in: f.groupDir)
+    try f.write([("ThinkTodo.store", "group-owned"), ("ThinkTodo.store-wal", "group-wal")], in: f.groupDir)
     f.legacyDefaults.set("http://127.0.0.1:8080", forKey: AppEnvironment.serverURLKey)
 
     #expect(try f.run() == .groupStoreExists)
 
-    #expect(f.bytes(of: existing, in: f.groupDir) == "group-owned")
+    #expect(f.bytes(of: "ThinkTodo.store", in: f.groupDir) == "group-owned")
+    #expect(f.bytes(of: "ThinkTodo.store-wal", in: f.groupDir) == "group-wal")
     for file in Fixture.storeFiles { #expect(f.exists(file.path, in: f.legacyDir)) }
+    #expect(f.groupDefaults.object(forKey: AppEnvironment.serverURLKey) == nil)
+    #expect(!f.groupDefaults.bool(forKey: LegacyStoreMigration.markerKey))
+  }
+
+  /// 본 파일 없이 곁파일이나 임시 파일만 그룹에 있으면 끊긴 복사의 찌꺼기다. 지우고 다시 옮긴다(저장소로 보고 건너뛰면 영영 안 옮겨진다).
+  @Test(arguments: [
+    ["ThinkTodo.store-wal"],
+    ["ThinkTodo.store-shm"],
+    [".ThinkTodo.store_SUPPORT/_EXTERNAL_DATA/blob", ".ThinkTodo.store_SUPPORT/stale"],
+    ["ThinkTodo.store.migrating"],
+    [
+      "ThinkTodo.store-wal", "ThinkTodo.store-shm", ".ThinkTodo.store_SUPPORT/_EXTERNAL_DATA/blob",
+      ".ThinkTodo.store_SUPPORT/stale", "ThinkTodo.store.migrating",
+    ],
+  ])
+  func leftoversWithoutTheMainFileAreClearedAndTheStoreIsMigratedAgain(leftovers: [String]) throws {
+    let f = try Fixture()
+    try f.writeLegacyStore()
+    try f.write(leftovers.map { ($0, "stale") }, in: f.groupDir)
+    f.legacyDefaults.set("http://127.0.0.1:8080", forKey: AppEnvironment.serverURLKey)
+
+    #expect(try f.run() == .migrated)
+
+    for file in Fixture.storeFiles {
+      #expect(f.bytes(of: file.path, in: f.groupDir) == file.bytes, "그룹에 \(file.path)(옛 것과 같아야 한다)")
+      #expect(!f.exists(file.path, in: f.legacyDir), "옛 위치의 \(file.path)는 지운다")
+    }
+    #expect(!f.exists(".ThinkTodo.store_SUPPORT/stale", in: f.groupDir), "부속 폴더의 낡은 파일은 남지 않는다")
+    #expect(!f.exists("ThinkTodo.store.migrating", in: f.groupDir), "임시 파일은 남지 않는다")
+    #expect(f.groupDefaults.string(forKey: AppEnvironment.serverURLKey) == "http://127.0.0.1:8080")
+    #expect(f.groupDefaults.bool(forKey: LegacyStoreMigration.markerKey))
+  }
+
+  /// 찌꺼기 청소는 아는 이름만 지운다.
+  @Test func clearingLeftoversDoesNotTouchOtherFilesInTheGroupFolder() throws {
+    let f = try Fixture()
+    try f.writeLegacyStore()
+    try f.write([("ThinkTodo.store-wal", "stale"), ("unrelated.txt", "keep")], in: f.groupDir)
+
+    #expect(try f.run() == .migrated)
+
+    #expect(f.bytes(of: "unrelated.txt", in: f.groupDir) == "keep")
+  }
+
+  /// 찌꺼기를 지우지 못하면 아무것도 복사하지 않고 던진다. 옛 저장소는 온전하고 표식도 없다.
+  @Test func failureToClearLeftoversStopsBeforeCopyingAnything() throws {
+    let f = try Fixture()
+    try f.writeLegacyStore()
+    try f.write([("ThinkTodo.store-wal", "stale")], in: f.groupDir)
+    f.legacyDefaults.set("http://127.0.0.1:8080", forKey: AppEnvironment.serverURLKey)
+    let fileManager = ScriptedFileManager()
+    fileManager.failRemovalOf = ["ThinkTodo.store-wal"]
+
+    #expect(throws: ScriptedFileManager.Injected.self) { try f.run(fileManager) }
+
+    #expect(!f.exists("ThinkTodo.store", in: f.groupDir), "본 파일은 만들어지지 않았다")
+    #expect(fileManager.copiedTo.isEmpty)
+    for file in Fixture.storeFiles {
+      #expect(f.bytes(of: file.path, in: f.legacyDir) == file.bytes, "옛 위치의 \(file.path)")
+    }
+    #expect(f.groupDefaults.object(forKey: AppEnvironment.serverURLKey) == nil)
+    #expect(!f.groupDefaults.bool(forKey: LegacyStoreMigration.markerKey))
+  }
+
+  /// 본 파일은 임시 이름으로 맨 나중에 복사하고 이름을 바꿔 붙인다. 그래야 "본 파일이 있다 = 복사가 끝났다"가 성립한다.
+  @Test func theMainStoreIsCopiedLastUnderATemporaryName() throws {
+    let f = try Fixture()
+    try f.writeLegacyStore()
+    let fileManager = ScriptedFileManager()
+
+    #expect(try f.run(fileManager) == .migrated)
+
+    #expect(
+      fileManager.copiedTo == [
+        "ThinkTodo.store-wal", "ThinkTodo.store-shm", ".ThinkTodo.store_SUPPORT", "ThinkTodo.store.migrating",
+      ])
+    #expect(f.groupEntries().contains("ThinkTodo.store"))
+    #expect(!f.groupEntries().contains("ThinkTodo.store.migrating"))
+  }
+
+  /// 마지막 이름 바꾸기에서 실패해도 그룹에는 아무것도 남지 않는다(임시 파일 포함). 옛 저장소는 온전하다.
+  @Test func aFailedFinalRenameLeavesTheGroupEmptyAndTheOldStoreIntact() throws {
+    let f = try Fixture()
+    try f.writeLegacyStore()
+    f.legacyDefaults.set("http://127.0.0.1:8080", forKey: AppEnvironment.serverURLKey)
+    let fileManager = ScriptedFileManager()
+    fileManager.failMoveOf = ["ThinkTodo.store.migrating"]
+
+    #expect(throws: ScriptedFileManager.Injected.self) { try f.run(fileManager) }
+
+    #expect(f.groupEntries().isEmpty, "복사한 것과 임시 파일을 지운다")
+    for file in Fixture.storeFiles {
+      #expect(f.bytes(of: file.path, in: f.legacyDir) == file.bytes, "옛 위치의 \(file.path)")
+    }
     #expect(f.groupDefaults.object(forKey: AppEnvironment.serverURLKey) == nil)
     #expect(!f.groupDefaults.bool(forKey: LegacyStoreMigration.markerKey))
   }
