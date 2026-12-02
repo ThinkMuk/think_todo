@@ -147,3 +147,24 @@
 - 설계와 다른 곳: 카드 순서 긱뉴스→해커뉴스→매일메일(스케치 따름), 곁 칸 전환을 두 쪽 모두 상자 바깥 위에 둠, 한도 초과 글에 "저장해 둔 목록이에요" 덧붙임, 연결 확인은 입력한 키로만(저장 안 함).
 - 알려진 한계: `JobsModel.refresh`가 받는 중이면 건너뛰어, 받는 도중 키를 바꾸면 옛 키 응답이 닿을 수 있음(리뷰에서 판단).
 - 못 본 것: 채용 빈 목록 PNG.
+
+### 리뷰와 수정 (2026-12-02)
+
+- opus-reviewer 전체 리뷰 1회. 반드시 고칠 것 2, 고치면 좋은 것 3 → `b64b571`.
+  - 받는 중 키가 바뀌면 옛 응답을 버린다(`JobsModel.generation`, `keyChanged(now:)`).
+  - 키가 없으면 신선한 캐시도 보이지 않는다(`refreshIfStale`이 키를 먼저 본다).
+  - 매일메일이 HTTP 오류 글("429: …")을 답으로 캐시하지 않는다(`isHTTPErrorText`).
+  - 날짜가 바뀌면 피드를 다시 확인한다(`MacRoot.onChange(of: screens.todayDate)`).
+  - 네트워크 오류가 `badKey` 표시를 지우지 않는다.
+- 수정 중 드러난 두 건 → `58d255f`.
+  - `noKey` 표시 뒤 키가 생기면 캐시가 신선해도 받는다(키 읽기가 한 번 비었을 때 6시간 남던 문제).
+  - `keyChanged`는 옛 키의 `badKey` 표시를 물려주지 않는다.
+- 수정 범위 재리뷰(Sonnet, `4895641..HEAD`): 지적 1건(서버가 noKey를 주면 매번 다시 받음)은 성립하지 않는다. `SaraminAPI.parse`는 `noKey`를 던지지 않는다(code 1·2 → `badKey`).
+- 최종 확인(`58d255f`, 직접 실행): 코어 346 통과, 맥 725 통과, iOS 시뮬레이터 빌드 성공.
+
+### 남긴 한계
+
+- 밤새 켜 둔 앱이 앞으로 올 때 `didBecomeActive`와 `refreshForToday`의 순서에 따라 매일메일 질문이 다음 활성화까지 어제 것으로 남을 수 있다(`MaeilMailModel` 설계 변경 필요).
+- `MacRoot.onChange(of: todayDate)` 자체는 테스트가 직접 덮지 못한다.
+- `KeychainAPIKeyStore`(`.persistent` 분기)는 단위 테스트하지 않았다.
+- 맥 앱을 실행해 눈으로 본 화면은 없다. 화면 밖 렌더 PNG와 접근성 테스트뿐이다.
