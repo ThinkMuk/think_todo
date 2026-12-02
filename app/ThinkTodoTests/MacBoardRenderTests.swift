@@ -63,10 +63,15 @@
 
   @MainActor
   @Suite struct MacBoardRenderTests {
-    @Test func galleryMacBoardSectionIsDrawn() throws {
+    /// 갤러리의 맥 보드 섹션 셋(사이드바, 읽을거리, 채용)을 그린다.
+    @Test(arguments: [
+      (GallerySection.macBoard, 620.0), (GallerySection.macReading, 960.0), (GallerySection.macJobs, 700.0),
+    ])
+    func galleryMacBoardSectionIsDrawn(section: GallerySection, height: Double) throws {
+      let size = CGSize(width: 760, height: height)
       let url = try BoardRenderer.render(
-        ComponentGallery(section: .macBoard).frame(width: 720, height: 420), size: CGSize(width: 720, height: 420),
-        name: "gallery-mac-board")
+        ComponentGallery(section: section).frame(width: size.width, height: size.height), size: size,
+        name: "gallery-\(section.rawValue)")
       #expect(BoardRenderer.fileSize(url) > 0)
     }
 

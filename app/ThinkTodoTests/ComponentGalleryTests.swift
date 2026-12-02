@@ -45,9 +45,13 @@ import Testing
       #expect(ComponentGallery.requested(in: ["ThinkTodo", "-gallery", "-AppleLanguages", "(ko)"]) == .all)
     }
 
-    @Test func macBoardSectionIsNamedAndParsed() {
+    @Test func macBoardSectionsAreNamedAndParsed() {
       #expect(ComponentGallery.requested(in: ["-gallery", "macBoard"]) == .section(.macBoard))
       #expect(GallerySection.macBoard.title == "맥 보드")
+      #expect(ComponentGallery.requested(in: ["-gallery", "macReading"]) == .section(.macReading))
+      #expect(GallerySection.macReading.title == "맥 보드 · 읽을거리")
+      #expect(ComponentGallery.requested(in: ["-gallery", "macJobs"]) == .section(.macJobs))
+      #expect(GallerySection.macJobs.title == "맥 보드 · 채용")
     }
 
     @Test func requestExposesItsSection() {

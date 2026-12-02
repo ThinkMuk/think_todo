@@ -2,8 +2,8 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 매일메일 카드의 갈래별 색조(바탕, 테두리, 글 강조).
-  private struct MaeilTint {
+  /// 매일메일 카드의 갈래별 색조(바탕, 테두리, 글 강조). 갤러리도 이 값을 쓴다.
+  struct MaeilTint {
     let fill: Color
     let line: Color
     let accent: Color

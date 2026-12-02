@@ -67,8 +67,8 @@
     }
   }
 
-  /// 글 한 줄: 제목(두 줄까지)과 작은 글. 누르면 그 글을 브라우저로 연다.
-  private struct NewsRow: View {
+  /// 글 한 줄: 제목(두 줄까지)과 작은 글. 누르면 그 글을 브라우저로 연다. 갤러리도 이 행을 그대로 그린다.
+  struct NewsRow: View {
     let item: FeedItem
     let now: Date
 

@@ -10,10 +10,8 @@
     @Binding var filter: CategoryFilter
     let onPick: (CalendarDate) -> Void
 
-    /// 큰 날짜 숫자 크기, 진행 링의 지름·선 굵기, 달력 칸 높이(설계 4절).
+    /// 큰 날짜 숫자 크기, 달력 칸 높이(설계 4절). 진행 링의 지름·선 굵기는 `SidebarProgressBox`가 가진다.
     private static let bigDateSize: CGFloat = 56
-    private static let ringDiameter: CGFloat = 56
-    private static let ringLineWidth: CGFloat = 5
     private static let calendarCellHeight: CGFloat = 46
 
     private var today: CalendarDate { screens.todayDate }
@@ -73,36 +71,10 @@
 
     // MARK: 진행 상자
 
-    /// 링(안에 끝낸 수), "2 / 9 완료", 그 아래 브리핑 문장. 링은 달력 칸과 같은 규칙의 오늘 진행이다.
     private var progressBox: some View {
-      box {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-          HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
-            ZStack {
-              DayProgressRing(
-                progress: SidebarContent.ringProgress(of: screens.today.snapshot),
-                lineWidth: Self.ringLineWidth, background: DesignTokens.Palette.Hex.surface)
-              Text("\(briefing.doneCount)")
-                .font(DesignTokens.Typography.heading)
-                .monospacedDigit()
-                .foregroundStyle(DesignTokens.Palette.textPrimary)
-            }
-            .frame(width: Self.ringDiameter, height: Self.ringDiameter)
-            // 안의 숫자는 옆 글("2 / 9 완료")과 같은 말이라 따로 읽지 않는다.
-            .accessibilityHidden(true)
-            Text(briefing.totalCount > 0 ? "\(briefing.doneCount) / \(briefing.totalCount) 완료" : "할 일 없음")
-              .font(DesignTokens.Typography.bodyStrong)
-              .monospacedDigit()
-              .foregroundStyle(DesignTokens.Palette.textPrimary)
-            Spacer(minLength: 0)
-          }
-          Text(briefing.message)
-            .font(DesignTokens.Typography.caption)
-            .foregroundStyle(DesignTokens.Palette.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .accessibilityElement(children: .combine)
+      SidebarProgressBox(
+        progress: SidebarContent.ringProgress(of: screens.today.snapshot), doneCount: briefing.doneCount,
+        totalCount: briefing.totalCount, message: briefing.message)
     }
 
     // MARK: 달력 상자
@@ -176,6 +148,50 @@
       .accessibilityLabel(name)
       .accessibilityValue("\(count)개")
       .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+  }
+
+  /// 진행 상자: 링(안에 끝낸 수), "2 / 9 완료", 그 아래 브리핑 문장. 링은 달력 칸과 같은 규칙의 오늘 진행이다.
+  /// 폭은 부르는 쪽이 정하고, `macBox()`와 안쪽 여백 12를 쓴다. 갤러리도 이 부품을 그대로 그린다.
+  struct SidebarProgressBox: View {
+    let progress: DayProgress?
+    let doneCount: Int
+    let totalCount: Int
+    let message: String
+
+    /// 진행 링의 지름·선 굵기(설계 4절).
+    private static let ringDiameter: CGFloat = 56
+    private static let ringLineWidth: CGFloat = 5
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+        HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
+          ZStack {
+            DayProgressRing(
+              progress: progress, lineWidth: Self.ringLineWidth, background: DesignTokens.Palette.Hex.surface)
+            Text("\(doneCount)")
+              .font(DesignTokens.Typography.heading)
+              .monospacedDigit()
+              .foregroundStyle(DesignTokens.Palette.textPrimary)
+          }
+          .frame(width: Self.ringDiameter, height: Self.ringDiameter)
+          // 안의 숫자는 옆 글("2 / 9 완료")과 같은 말이라 따로 읽지 않는다.
+          .accessibilityHidden(true)
+          Text(totalCount > 0 ? "\(doneCount) / \(totalCount) 완료" : "할 일 없음")
+            .font(DesignTokens.Typography.bodyStrong)
+            .monospacedDigit()
+            .foregroundStyle(DesignTokens.Palette.textPrimary)
+          Spacer(minLength: 0)
+        }
+        Text(message)
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Palette.textSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .padding(DesignTokens.Space.sm)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .macBox()
+      .accessibilityElement(children: .combine)
     }
   }
 #endif
