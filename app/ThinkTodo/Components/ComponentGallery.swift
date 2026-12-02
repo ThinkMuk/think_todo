@@ -824,6 +824,7 @@ extension CalendarDayCell.Variant {
     case .countInRing: "링 안 = 남은 개수(다 하면 체크) · 날짜는 링 아래"
     case .ratioBelow: "링 안 = 날짜 · 링 아래 = 완료/전체"
     case .cornerBadge: "링 안 = 날짜 · 오른쪽 위 노란 배지 = 남은 개수"
+    case .dateOnly: "링 안 = 날짜만 · 글자 줄·배지 없음(미루기 날짜 고르기)"
     }
   }
 }

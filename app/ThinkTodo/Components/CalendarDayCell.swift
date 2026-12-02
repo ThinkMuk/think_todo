@@ -30,6 +30,8 @@ struct CalendarCellMetrics: Equatable {
   static let captionGap: CGFloat = 2
   /// 링 지름의 상한.
   static let maxDiameter: CGFloat = 40
+  /// `dateOnly`(미루기 날짜 고르기)의 링 지름 상한.
+  static let dateOnlyMaxDiameter: CGFloat = 30
   /// 배지 높이.
   static let badgeHeight: CGFloat = 16
   /// 배지 글자에 쓰는 개수의 상한. 넘으면 이 값으로 적는다.
@@ -53,11 +55,13 @@ struct CalendarCellMetrics: Equatable {
     let width = max(0, cellSize.width)
     let height = max(0, cellSize.height)
     self.cellSize = CGSize(width: width, height: height)
-    let hasCaption = variant != .cornerBadge
+    // `cornerBadge`와 `dateOnly`는 글자 줄이 없어 그 자리를 빼지 않는다.
+    let hasCaption = variant != .cornerBadge && variant != .dateOnly
+    let maxDiameter = variant == .dateOnly ? Self.dateOnlyMaxDiameter : Self.maxDiameter
     // 글자 줄이 있으면 그 높이와 간격까지 뺀다.
     let reserved =
       2 * Self.verticalMargin + (hasCaption ? Self.captionHeight + Self.captionGap : 0)
-    let diameter = max(0, min(width - 8, height - reserved, Self.maxDiameter).rounded(.down))
+    let diameter = max(0, min(width - 8, height - reserved, maxDiameter).rounded(.down))
 
     guard diameter > 0 else {
       ringRect = CGRect(x: width / 2, y: height / 2, width: 0, height: 0)
@@ -118,12 +122,18 @@ struct CalendarDayCell: View {
     case ratioBelow
     /// C: 링 안에 날짜, 링 오른쪽 위 배지에 남은 개수.
     case cornerBadge
+    /// 링과 링 안 날짜만(글자 줄·배지 없음, 링 지름 상한 30). 미루기 날짜 고르기(`PostponeDatePicker`)의 칸이다.
+    case dateOnly
+
+    /// 시안 비교(A·B·C)용 목록. `dateOnly`는 시안이 아니라 날짜 고르기 전용이라 뺀다(갤러리와 칸 계산 검사가 이 목록을 돈다).
+    static let allCases: [Variant] = [.countInRing, .ratioBelow, .cornerBadge]
 
     var title: String {
       switch self {
       case .countInRing: "A. 링 안 개수 · 날짜 아래"
       case .ratioBelow: "B. 링 안 날짜 · 완료/전체 아래"
       case .cornerBadge: "C. 링 안 날짜 · 오른쪽 위 배지"
+      case .dateOnly: "D. 링 안 날짜만 · 날짜 고르기"
       }
     }
 
@@ -131,9 +141,22 @@ struct CalendarDayCell: View {
       switch self {
       case .countInRing, .ratioBelow: 54
       case .cornerBadge: 44
+      case .dateOnly: 38
       }
     }
   }
+
+  /// 고를 수 있는 날인가(미루기 날짜 고르기). 기본 `.normal`은 사이드바·iOS 달력과 같은 모습이다.
+  enum Availability: Equatable {
+    case normal
+    /// 원래 날짜: 링 자리에 textMuted 점선 원, 숫자 textMuted. 고를 수 없다.
+    case origin
+    /// 고를 수 없는 날(오늘 이전): 숫자와 링을 불투명도 35%로 그린다.
+    case disabled
+  }
+
+  /// 이웃 달 칸과 고를 수 없는 날의 불투명도.
+  static let dimmedOpacity: CGFloat = 0.35
 
   let day: Int
   let progress: DayProgress?
@@ -141,10 +164,11 @@ struct CalendarDayCell: View {
   let isToday: Bool
   let isSelected: Bool
   let isOutsideMonth: Bool
+  let availability: Availability
 
   init(
     day: Int, progress: DayProgress?, variant: Variant, isToday: Bool = false, isSelected: Bool = false,
-    isOutsideMonth: Bool = false
+    isOutsideMonth: Bool = false, availability: Availability = .normal
   ) {
     self.day = day
     self.progress = progress
@@ -152,6 +176,7 @@ struct CalendarDayCell: View {
     self.isToday = isToday
     self.isSelected = isSelected
     self.isOutsideMonth = isOutsideMonth
+    self.availability = availability
   }
 
   /// 남은 개수. 완료가 전체보다 많아도 음수가 되지 않는다.
@@ -204,7 +229,7 @@ struct CalendarDayCell: View {
       }
       .frame(width: proxy.size.width, height: proxy.size.height)
     }
-    .opacity(isOutsideMonth ? 0.35 : 1)
+    .opacity(isOutsideMonth || availability == .disabled ? Self.dimmedOpacity : 1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -212,10 +237,14 @@ struct CalendarDayCell: View {
 
   // MARK: 링
 
-  /// 링 자리의 바탕. 할 일이 없는 날은 A만 점선 원으로 빈 자리를 보이고, B·C는 아무것도 그리지 않는다.
+  /// 링 자리의 바탕. 원래 날짜는 링 대신 textMuted 점선 원이다. 할 일이 없는 날은 A만 점선 원으로 빈 자리를 보이고, B·C·D는 아무것도 그리지 않는다.
   @ViewBuilder
   private func ringBackdrop(_ metrics: CalendarCellMetrics) -> some View {
-    if progress != nil {
+    if availability == .origin {
+      Circle()
+        .inset(by: 0.75)
+        .stroke(DesignTokens.Palette.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+    } else if progress != nil {
       DayProgressRing(
         progress: progress, lineWidth: metrics.lineWidth, background: ringBackground, track: ringTrack)
     } else if variant == .countInRing {
@@ -240,11 +269,15 @@ struct CalendarDayCell: View {
           ringNumber("\(remaining)", color: DesignTokens.Palette.textPrimary, metrics: metrics, width: innerWidth)
         }
       }
-    case .ratioBelow, .cornerBadge:
-      ringNumber(
-        "\(day)", color: isToday ? DesignTokens.Palette.highlight : DesignTokens.Palette.textPrimary,
-        metrics: metrics, width: innerWidth)
+    case .ratioBelow, .cornerBadge, .dateOnly:
+      ringNumber("\(day)", color: dayNumberColor, metrics: metrics, width: innerWidth)
     }
+  }
+
+  /// 링 안 날짜 숫자 색: 원래 날짜는 textMuted, 오늘은 highlight, 나머지는 textPrimary.
+  private var dayNumberColor: Color {
+    if availability == .origin { return DesignTokens.Palette.textMuted }
+    return isToday ? DesignTokens.Palette.highlight : DesignTokens.Palette.textPrimary
   }
 
   private func ringNumber(_ text: String, color: Color, metrics: CalendarCellMetrics, width: CGFloat) -> some View {
@@ -278,7 +311,7 @@ struct CalendarDayCell: View {
           .foregroundStyle(isAllDone ? DesignTokens.Palette.done : DesignTokens.Palette.textSecondary)
           .captionStyle()
       }
-    case .cornerBadge:
+    case .cornerBadge, .dateOnly:
       EmptyView()
     }
   }
@@ -299,9 +332,32 @@ struct CalendarDayCell: View {
   // MARK: 접근성
 
   private var accessibilityText: String {
+    if variant == .dateOnly {
+      return Self.dateOnlyAccessibilityName(
+        dateText: "\(day)일", isToday: isToday, availability: availability, isSelected: isSelected)
+    }
     var text = isToday ? "오늘, " : ""
     text += "\(day)일"
     if let progress { text += ", \(progress.total)개 중 \(progress.done)개 완료" }
+    return text
+  }
+
+  /// 날짜 고르기 칸의 접근성 이름: "오늘, 12월 2일", "원래 날짜, 12월 5일, 고를 수 없음", "12월 9일, 고름".
+  /// 원래 날짜가 오늘이면 "원래 날짜" 쪽을 말한다. 진행 개수는 말하지 않는다.
+  static func dateOnlyAccessibilityName(
+    dateText: String, isToday: Bool, availability: Availability, isSelected: Bool
+  ) -> String {
+    var text = dateText
+    if availability == .origin {
+      text = "원래 날짜, " + text
+    } else if isToday {
+      text = "오늘, " + text
+    }
+    if availability != .normal {
+      text += ", 고를 수 없음"
+    } else if isSelected {
+      text += ", 고름"
+    }
     return text
   }
 }

@@ -201,6 +201,73 @@ import Testing
     #expect(narrow.badgeRect(width: 16) == nil)
   }
 
+  // MARK: 미루기 날짜 고르기 칸(dateOnly, 설계 6.2)
+
+  /// 날짜 고르기 칸: 폭 (320 − 32) / 7, 높이 38.
+  private static let dateOnlySize = CGSize(width: (320.0 - 32) / 7, height: 38)
+
+  @Test func dateOnlyDrawsOnlyARingCappedAtThirty() {
+    let result = CalendarCellMetrics(cellSize: Self.dateOnlySize, variant: .dateOnly)
+    // 지름 min(41.1 − 8, 38 − 6, 30) = 30. 글자 줄과 배지는 없고 링이 세로 가운데에 앉는다.
+    #expect(result.ringRect.width == 30)
+    #expect(result.ringRect.height == 30)
+    #expect(result.captionRect == nil)
+    #expect(result.badgeRect(width: 16) == nil)
+    #expect(result.badgeRect(width: 22) == nil)
+    #expect(abs(result.ringRect.midX - Self.dateOnlySize.width / 2) < 1e-9)
+    #expect(abs(result.ringRect.midY - 19) < 1e-9)
+    #expect(abs(result.ringFontSize - 30 * CalendarCellMetrics.ringFontRatio) < 1e-9)
+  }
+
+  @Test func dateOnlyDoesNotReserveACaptionRow() {
+    // 같은 칸에서 글자 줄이 있는 B 시안은 위아래 여백과 글자 줄·간격을 빼서 지름이 훨씬 작다(맥은 38 − 6 − 16 − 2 = 14).
+    let size = Self.dateOnlySize
+    let withCaption =
+      38 - 2 * CalendarCellMetrics.verticalMargin - CalendarCellMetrics.captionHeight
+      - CalendarCellMetrics.captionGap
+    #expect(CalendarCellMetrics(cellSize: size, variant: .ratioBelow).ringRect.width == withCaption)
+    #expect(CalendarCellMetrics(cellSize: size, variant: .dateOnly).ringRect.width == 30)
+  }
+
+  @Test func dateOnlyRingShrinksWithTheCellButNeverPassesThirty() {
+    let wide = CalendarCellMetrics(cellSize: CGSize(width: 128, height: 80), variant: .dateOnly)
+    #expect(wide.ringRect.width == CalendarCellMetrics.dateOnlyMaxDiameter)
+    #expect(CalendarCellMetrics.dateOnlyMaxDiameter == 30)
+    let narrow = CalendarCellMetrics(cellSize: CGSize(width: 30, height: 38), variant: .dateOnly)
+    #expect(narrow.ringRect.width == 22)
+    let short = CalendarCellMetrics(cellSize: CGSize(width: 41, height: 30), variant: .dateOnly)
+    #expect(short.ringRect.width == 24)
+  }
+
+  @Test(arguments: CalendarCellMetricsTests.cases + CalendarCellMetricsTests.tinyCases)
+  func dateOnlyRectsStayInsideTheCell(_ testCase: Case) {
+    let result = CalendarCellMetrics(cellSize: testCase.size, variant: .dateOnly)
+    #expect(isInside(result.ringRect, of: testCase.size))
+    #expect(result.ringRect.width == result.ringRect.height)
+    #expect(result.ringRect.width <= CalendarCellMetrics.dateOnlyMaxDiameter)
+    #expect(result.captionRect == nil)
+    #expect(result.badgeRect(width: 16) == nil)
+    #expect(result.lineWidth >= 0)
+  }
+
+  @Test func dateOnlyNeedsNoRingInAnEmptyCell() {
+    #expect(!CalendarCellMetrics(cellSize: .zero, variant: .dateOnly).hasRing)
+  }
+
+  @Test func dateOnlyIsNotOneOfTheComparisonVariants() {
+    // 갤러리의 시안 비교(A·B·C)와 위의 모든 칸 검사는 `allCases`를 돈다. `dateOnly`는 시안이 아니라 날짜 고르기 전용이라 뺀다.
+    #expect(Variant.allCases == [.countInRing, .ratioBelow, .cornerBadge])
+    #expect(Variant.dateOnly.preferredHeight == 38)
+  }
+
+  #if os(macOS)
+    /// 링 안 숫자: 30 × 0.46 = 13.8.
+    @Test func dateOnlyNumberIsThirteenPointEightOnMac() {
+      let result = CalendarCellMetrics(cellSize: Self.dateOnlySize, variant: .dateOnly)
+      #expect(abs(result.ringFontSize - 13.8) < 1e-9)
+    }
+  #endif
+
   // MARK: 맥 사이드바 달력(설계 5.3)
 
   #if os(macOS)
