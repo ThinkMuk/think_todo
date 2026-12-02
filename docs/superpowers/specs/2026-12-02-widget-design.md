@@ -171,8 +171,8 @@ HIG 표는 맥의 accented를 "Not supported"로 적고, 다른 문서는 accent
 | 카테고리 점 | 줄 끝의 색 점     | 그리지 않는다(색이 빠지면 뜻이 없다)                                  |
 | 오늘        | 노랑 숫자         | 굵은 숫자 + 숫자 밑 짧은 줄                                           |
 | 고른 날     | `selectedFill` 면 | 둥근 사각 선 1.5pt(면 없음)                                           |
-| 체크한 줄   | 초록 채운 원      | 채운 원 + 글자 60% + 취소선                                           |
-| 안 한 줄    | 빈 원             | 빈 원 선 1.5pt                                                        |
+| 체크한 줄   | 초록 채운 원      | 채운 원(`widgetAccentable()`) + 글자 60% + 취소선                     |
+| 안 한 줄    | 빈 원             | 빈 원 선 1.5pt(`widgetAccentable()`)                                  |
 | 추가 단추   | 초록 원           | 선으로 그린 원 + 더하기. `widgetAccentable()`을 붙여 틴트를 받게 한다 |
 
 `containerBackgroundRemovable`은 기본값(걷어 내도 됨)으로 둔다.
