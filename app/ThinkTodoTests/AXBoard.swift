@@ -61,10 +61,14 @@
     var openedURLs: [URL] { opened.urls }
 
     /// 데모 데이터(오늘 2026-12-01)가 든 보드를 연다. 가로 1512는 읽을거리·채용이 나란히 보이는 넓은 창이다.
-    static func open(size: CGSize = CGSize(width: 1512, height: 950)) async throws -> AXBoard {
-      let environment = try AppEnvironment(mode: .test)
+    /// `feeds`를 주지 않으면 요청을 거절하는 가져오기를 쓴다(네트워크에 나가지 않는다). 카드 글자(`N분 전`, 마감)가 흔들리지 않게 시계는 `feedNow`로 고정한다.
+    static func open(
+      size: CGSize = CGSize(width: 1512, height: 950), feeds: FeedDependencies? = nil,
+      clock: @escaping @MainActor () -> Date = { feedNow }
+    ) async throws -> AXBoard {
+      let environment = try AppEnvironment(mode: .test, feeds: feeds)
       let scheduler = SyncScheduler(connection: EnvironmentSyncConnection(environment))
-      let screens = AppScreens(environment: environment, scheduler: scheduler, now: { today })
+      let screens = AppScreens(environment: environment, scheduler: scheduler, now: { today }, clock: clock)
       try await DemoSeed.seed(service: environment.service, today: today)
       await screens.reloadAll()
       let board = AXBoard(screens: screens, size: size)
@@ -99,6 +103,22 @@
       hosting.layoutSubtreeIfNeeded()
       try? await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
       hosting.layoutSubtreeIfNeeded()
+    }
+
+    /// 지금 모습을 `name.png`로 남긴다(눈으로 보는 확인용). 눌러서 바뀐 모습(펼친 답 등)을 그릴 때 쓴다. 놓이는 곳은 `BoardRenderer`와 같다.
+    func snapshot(name: String) throws -> URL {
+      hosting.layoutSubtreeIfNeeded()
+      guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+        throw BoardRenderer.RenderError.noBitmap
+      }
+      hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+      guard let png = bitmap.representation(using: .png, properties: [:]) else {
+        throw BoardRenderer.RenderError.noPNG
+      }
+      try FileManager.default.createDirectory(at: BoardRenderer.outputDirectory, withIntermediateDirectories: true)
+      let url = BoardRenderer.outputDirectory.appendingPathComponent("\(name).png")
+      try png.write(to: url)
+      return url
     }
 
     // MARK: 읽기

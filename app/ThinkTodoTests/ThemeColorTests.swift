@@ -248,6 +248,17 @@ import Testing
     #expect(DesignTokens.categoryMarkColor(forHex: "#1A2B3C") != Self.stored("#1A2B3C"))
   }
 
+  /// 매일메일 카드의 색조: 바탕 위 글 강조와 기본·보조 글자가 읽힌다(4.5:1 이상).
+  @Test func maeilTintsKeepTheirTextLegible() {
+    for (fill, accent) in [
+      (Hex.maeilBackendFill, Hex.maeilBackendAccent), (Hex.maeilFrontendFill, Hex.maeilFrontendAccent),
+    ] {
+      #expect(ColorMath.contrastRatio(accent, fill) >= 4.5)
+      #expect(ColorMath.contrastRatio(Hex.textPrimary, fill) >= 4.5)
+      #expect(ColorMath.contrastRatio(Hex.textSecondary, fill) >= 4.5)
+    }
+  }
+
   /// 저장된 `#RRGGBB`를 보정 없이 그린 색. 보정한 값이 이 값과 같은지(그대로 둠) 다른지(밝힘)를 견주는 기준이다.
   private static func stored(_ hex: String) -> Color {
     let rgb = DesignTokens.rgb(fromHex: hex) ?? 0

@@ -17,6 +17,10 @@ final class AppScreens {
     let week: WeekViewModel
     /// 읽을거리·채용 카드들이 쓰는 모델. 만들 때는 캐시만 읽고 네트워크는 부르지 않는다.
     let feeds: FeedCenter
+    /// 지금 시각. 카드의 "N분 전"과 채용 마감 글자, 새로 고침이 쓴다. 테스트가 시각을 고정하려고 끼운다.
+    let clock: @MainActor () -> Date
+    /// 칸 선택(곁 칸의 읽을거리/채용)처럼 화면이 기억하는 값을 두는 설정 묶음. 가져오기 모델이 쓰는 것과 같다(테스트는 버리는 묶음이다).
+    let defaults: UserDefaults
   #endif
   let month: MonthViewModel
   let manage: ManageViewModel
@@ -32,7 +36,8 @@ final class AppScreens {
 
   init(
     environment: AppEnvironment, scheduler: SyncScheduler,
-    now: @escaping @MainActor () -> CalendarDate = { .today() }
+    now: @escaping @MainActor () -> CalendarDate = { .today() },
+    clock: @escaping @MainActor () -> Date = { Date() }
   ) {
     // 오늘을 한 번만 읽어 모든 화면이 같은 날로 시작하게 한다(자정 즈음에 `.today()`를 따로 부르면 어긋날 수 있다).
     let start = now()
@@ -43,7 +48,9 @@ final class AppScreens {
     picked = DayViewModel(service: service, date: start)
     #if os(macOS)
       week = WeekViewModel(service: service, date: start)
-      feeds = FeedCenter(dependencies: environment.feeds, today: start, now: Date())
+      feeds = FeedCenter(dependencies: environment.feeds, today: start, now: clock())
+      self.clock = clock
+      defaults = environment.feeds.defaults
     #endif
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)

@@ -24,12 +24,13 @@
 
   extension View {
     /// 보드의 칸 상자: 면(surface), 선(line) 테두리, 둥근 모서리(`Radius.control`). 안의 목록이 모서리 밖으로 번지지 않게 먼저 자르고 그 위에 테두리를 얹는다.
-    func macBox() -> some View {
+    /// 면과 선은 색조가 있는 칸(매일메일 카드)이 바꿔 쓴다.
+    func macBox(fill: Color = DesignTokens.Palette.surface, line: Color = DesignTokens.Palette.line) -> some View {
       let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
       return
-        background(DesignTokens.Palette.surface, in: shape)
+        background(fill, in: shape)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(DesignTokens.Palette.line, lineWidth: 1) }
+        .overlay { shape.strokeBorder(line, lineWidth: 1) }
     }
 
     /// 행을 누르는 것과 같은 일(상세 열고 닫기)을 보조기술에도 준다. 행 안의 체크 버튼과는 다른 동작이다.

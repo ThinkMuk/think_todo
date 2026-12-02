@@ -266,6 +266,124 @@
       #expect(board.contains(label: "채용공고"))
     }
 
+    // MARK: 읽을거리 카드
+
+    /// 읽을거리를 다 받아 둔 보드(가짜 가져오기). `serve`가 false면 아무 주소도 답하지 않아 모든 카드가 실패한다.
+    private func openReadingBoard(
+      serve: Bool = true, size: CGSize = CGSize(width: 1512, height: 950)
+    ) async throws -> (board: AXBoard, fetcher: FakeFeedFetcher) {
+      let fetcher = FakeFeedFetcher()
+      if serve { await serveReadingFeeds(fetcher) }
+      let board = try await AXBoard.open(size: size, feeds: testFeedDependencies(fetcher: fetcher))
+      return (board, fetcher)
+    }
+
+    private func newsRow(_ board: AXBoard, titled title: String) -> AXNode? {
+      board.nodes.first { $0.role == button && $0.label.hasPrefix(title) }
+    }
+
+    /// 카드 머리: 이름(머리글)과, 보조기술이 읽는 단추 이름("해커뉴스 새로 고침" 같은 꼴).
+    @Test func readingCardsNameTheirHeadersAndButtons() async throws {
+      let (board, _) = try await openReadingBoard()
+      defer { board.close() }
+      for name in ["Hacker News", "GeekNews", "매일메일"] { #expect(board.find(role: "AXHeading", label: name) != nil) }
+      for name in ["해커뉴스", "긱뉴스", "매일메일"] {
+        #expect(board.find(role: button, label: "\(name) 새로 고침") != nil)
+      }
+      for name in ["해커뉴스", "긱뉴스"] { #expect(board.find(role: button, label: "\(name) 열기") != nil) }
+      #expect(board.find(role: button, label: "원문 열기", under: "매일메일") != nil)
+    }
+
+    /// 글을 누르면 그 글의 주소가 열린다. 안내 말은 "제목, 작은 글" 꼴이다.
+    @Test func pressingANewsRowOpensItsURL() async throws {
+      let (board, _) = try await openReadingBoard()
+      defer { board.close() }
+      let hn = try #require(newsRow(board, titled: "예시 글 101"))
+      #expect(hn.label.contains(", "))
+      #expect(board.press(hn))
+      let geek = try #require(newsRow(board, titled: "예시 소식 9001"))
+      #expect(board.press(geek))
+      await board.settle(0.3)
+      #expect(board.openedURLs.map(\.absoluteString) == ["https://example.com/hn/101", "https://news.hada.io/topic?id=9001"])
+    }
+
+    /// 머리의 "열기"는 사이트 첫 화면을 연다.
+    @Test func cardOpenButtonsOpenTheSiteHome() async throws {
+      let (board, _) = try await openReadingBoard()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "해커뉴스 열기"))))
+      #expect(board.press(try #require(board.find(role: button, label: "긱뉴스 열기"))))
+      await board.settle(0.3)
+      #expect(board.openedURLs.map(\.absoluteString) == ["https://news.ycombinator.com/", "https://news.hada.io/"])
+    }
+
+    /// 매일메일 스위치: 누른 쪽이 선택 상태가 되고 모델의 갈래가 바뀐다.
+    @Test func maeilSwitchChangesTheTrack() async throws {
+      let (board, fetcher) = try await openReadingBoard()
+      defer { board.close() }
+      #expect(board.screens.feeds.maeil.track == .backend)
+      #expect(try #require(board.find(role: button, label: "백엔드", under: "매일메일")).isSelected)
+      #expect(!(try #require(board.find(role: button, label: "프론트엔드", under: "매일메일")).isSelected))
+
+      let before = await fetcher.requestCount(for: MaeilTrack.frontend.tocURL)
+      #expect(board.press(try #require(board.find(role: button, label: "프론트엔드", under: "매일메일"))))
+      await board.settle()
+      #expect(board.screens.feeds.maeil.track == .frontend)
+      #expect(try #require(board.find(role: button, label: "프론트엔드", under: "매일메일")).isSelected)
+      #expect(!(try #require(board.find(role: button, label: "백엔드", under: "매일메일")).isSelected))
+      #expect(await fetcher.requestCount(for: MaeilTrack.frontend.tocURL) == before + 1)
+    }
+
+    /// "답 보기"를 누르면 답이 카드 안에 펼쳐지고 단추 이름이 "답 접기"로 바뀐다. 다시 누르면 접힌다.
+    @Test func maeilAnswerExpandsInsideTheCard() async throws {
+      let (board, _) = try await openReadingBoard()
+      defer { board.close() }
+      #expect(!hasText(board, "예시 답변 문단입니다."))
+      #expect(board.press(try #require(board.find(role: button, label: "답 보기", under: "매일메일"))))
+      await board.settle(0.3)
+      #expect(hasText(board, "예시 답변 문단입니다."))
+      let collapse = try #require(board.find(role: button, label: "답 접기", under: "매일메일"))
+      #expect(board.press(collapse))
+      await board.settle(0.3)
+      #expect(!hasText(board, "예시 답변 문단입니다."))
+    }
+
+    /// 가장 작은 창(카드 높이가 가장 낮다)에서도 펼친 답이 카드 안에 들어가는지 그림으로 남긴다. 검사는 펼쳐졌는지만 한다.
+    @Test(arguments: [CGSize(width: 1000, height: 700), CGSize(width: 1512, height: 950)])
+    func maeilAnswerIsDrawnInsideTheCard(size: CGSize) async throws {
+      let (board, _) = try await openReadingBoard(size: size)
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "답 보기", under: "매일메일"))))
+      await board.settle(0.3)
+      #expect(hasText(board, "예시 답변 문단입니다."))
+      #expect(BoardRenderer.fileSize(try board.snapshot(name: "reading-answer-\(Int(size.width))")) > 0)
+    }
+
+    /// 매일메일 "원문 열기"는 오늘 질문의 원문 쪽을 연다.
+    @Test func maeilOpenSourceOpensTheQuestionPage() async throws {
+      let (board, _) = try await openReadingBoard()
+      defer { board.close() }
+      let maeil = board.screens.feeds.maeil
+      let question = try #require(maeil.question)
+      #expect(board.press(try #require(board.find(role: button, label: "원문 열기", under: "매일메일"))))
+      await board.settle(0.3)
+      #expect(board.openedURLs == [maeil.track.sourcePageURL(number: question.number)])
+    }
+
+    /// 가져오기가 실패하면 카드에 안내와 "다시 시도"가 뜨고, 누르면 같은 주소로 요청을 다시 보낸다.
+    @Test func retryInAFailedCardSendsTheRequestAgain() async throws {
+      let (board, fetcher) = try await openReadingBoard(serve: false)
+      defer { board.close() }
+      #expect(hasText(board, "가져오지 못했어요"))
+      let retry = try #require(board.find(role: button, label: "긱뉴스 다시 시도"))
+      let before = await fetcher.requestCount(for: GeekNewsFeed.feedURL)
+      let others = await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL)
+      #expect(board.press(retry))
+      await board.settle()
+      #expect(await fetcher.requestCount(for: GeekNewsFeed.feedURL) == before + 1)
+      #expect(await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL) == others)
+    }
+
     // MARK: 체크 칸은 따로 눌린다
 
     /// 행 전체가 눌림을 받게 되어도 체크 칸은 제 일을 한다: 완료가 바뀌고 상세는 열리지 않는다.

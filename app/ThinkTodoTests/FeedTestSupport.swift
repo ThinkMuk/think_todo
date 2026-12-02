@@ -89,6 +89,27 @@ func throwawayDefaults() -> UserDefaults {
   UserDefaults(suiteName: "ThinkTodoFeedTests-\(UUID().uuidString)")!
 }
 
+/// 가짜 가져오기와 (기본은) 메모리 키 보관소, 임시 캐시 폴더, 버리는 설정 묶음으로 만든 가져오기 의존성. 네트워크·키체인에 닿지 않는다.
+func testFeedDependencies(
+  fetcher: any FeedFetching, keyStore: any APIKeyStore = InMemoryAPIKeyStore(), folder: FeedTestFolder = FeedTestFolder()
+) -> FeedDependencies {
+  FeedDependencies(
+    fetcher: fetcher, saraminKeyStore: keyStore, cacheDirectory: folder.url, defaults: throwawayDefaults())
+}
+
+/// 해커뉴스 둘(101·102), 긱뉴스 하나(9001), 매일메일(두 갈래 모두 5건)을 주소별로 준비한다. 사람인은 준비하지 않는다(요청하면 실패한다).
+func serveReadingFeeds(_ fetcher: FakeFeedFetcher) async {
+  await fetcher.reply(HackerNewsFeed.topStoriesURL, data: FeedFixtures.hnTopStories([101, 102]))
+  for id in [101, 102] { await fetcher.reply(FeedFixtures.hnURL(id), data: FeedFixtures.hnItem(id)) }
+  await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([9001]))
+  for track in MaeilTrack.allCases {
+    await fetcher.reply(track.tocURL, text: FeedFixtures.maeilTOC(track, count: 5))
+    for number in 1...5 {
+      await fetcher.reply(track.contentURL(number: number), text: FeedFixtures.maeilBody("예시 답변 \(number)"))
+    }
+  }
+}
+
 /// 시각 기준. 2026-12-02 10:00 KST.
 let feedNow = Date(timeIntervalSince1970: 1_796_173_200)
 /// 2026-12-02 00:00 KST. 하루 = 86_400초.
@@ -153,12 +174,15 @@ enum FeedFixtures {
 
   // MARK: 사람인
 
-  /// 공고 하나. `opens`는 Unix 초.
-  static func saraminJob(_ id: Int, opens: Double) -> [String: Any] {
-    [
+  /// 공고 하나. `opens`는 Unix 초. `jobCode`·`experience`를 주면 딱지 두 개가 보인다(지어낸 이름).
+  static func saraminJob(_ id: Int, opens: Double, jobCode: String? = nil, experience: String? = nil) -> [String: Any] {
+    var position: [String: Any] = ["title": "예시 공고 \(id)"]
+    if let jobCode { position["job-code"] = ["code": "0", "name": jobCode] }
+    if let experience { position["experience-level"] = ["code": "0", "name": experience] }
+    return [
       "id": String(id), "url": "https://example.com/jobs/\(id)?utm_source=job-search-api",
       "company": ["detail": ["name": "예시기업 \(id)", "href": "https://example.com/c/\(id)"]],
-      "position": ["title": "예시 공고 \(id)"],
+      "position": position,
       "opening-timestamp": String(Int(opens)), "expiration-timestamp": "1797000000",
       "close-type": ["code": "1", "name": "예시"],
     ]

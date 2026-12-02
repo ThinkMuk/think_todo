@@ -1,4 +1,5 @@
 #if os(macOS)
+  import AppKit
   import SwiftUI
   import ThinkTodoCore
 
@@ -51,6 +52,11 @@
           showBoard()
           openQuickMemo()
         }
+      }
+      // 읽을거리·채용은 앱을 열 때와 앞으로 나올 때 오래된 것만 새로 받는다(얼마나 오래됐는지는 각 모델이 안다). 타이머는 쓰지 않는다.
+      .task { await refreshFeeds() }
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        Task { await refreshFeeds() }
       }
       // 고른 날이 바뀌면 앞 날의 선택을 닫고, 방금 체크해 제자리에 둔 밀린 일 행도 정리한다.
       .onChange(of: screens.picked.date) { _, _ in
@@ -140,6 +146,10 @@
 
     private func pick(_ date: CalendarDate) {
       Task { await screens.pick(date) }
+    }
+
+    private func refreshFeeds() async {
+      await screens.feeds.refreshIfStale(now: screens.clock(), today: screens.todayDate)
     }
 
     /// 열 때마다 토큰을 올려(이미 열려 있어도 입력이 다시 포커스를 받게) 빠른 메모 시트를 연다.
