@@ -58,9 +58,10 @@ import Testing
 
   #if os(macOS)
     /// 테스트 호스트는 팀 없이 ad-hoc으로 서명되어 뜨므로 그룹을 쓰지 않고 옛 위치 그대로다.
-    /// 팀이 있는 서명으로 돌리는 사람은 이 불변식이 적용되지 않는다.
-    @Test func adHocMacBuildKeepsFallbackLocation() throws {
-      guard SharedStoreLocation.signingTeamID == nil else { return }
+    /// 위의 순수 판정 시험은 "팀이 없으면 그룹 ID가 없다"만 고정한다. 그룹 ID가 없을 때 `usesGroupContainer`와 `url`이 옛 위치로 이어지는
+    /// 연결은 여기서만 본다. 팀이 있는 서명으로 돌리면 이 불변식이 적용되지 않으니, 조용히 통과하지 않고 건너뛴 것으로 결과에 남긴다.
+    @Test(.enabled(if: SharedStoreLocation.signingTeamID == nil, "팀 서명으로 돌리는 호스트에는 ad-hoc 불변식이 적용되지 않는다"))
+    func adHocMacBuildKeepsFallbackLocation() {
       #expect(SharedStoreLocation.appGroupID == nil)
       #expect(SharedStoreLocation.usesGroupContainer == false)
       #expect(SharedStoreLocation.url == SharedStoreLocation.legacyStoreURL)
