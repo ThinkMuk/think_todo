@@ -38,7 +38,7 @@ struct QuickMemoForm: View {
     QuickMemoDraft.isBlank(text)
   }
 
-  /// 칩 줄 높이. 보이는 칩(32)이 터치 영역(터치 44, 맥 30)보다 크면 칩 높이를 따른다.
+  /// 칩 줄 높이. 보이는 칩(32)이 터치 영역(터치 44, 맥 32)보다 크면 칩 높이를 따른다.
   private var chipRowHeight: CGFloat {
     max(CategoryChoiceChip.height, DesignTokens.Size.hitTarget)
   }
@@ -57,7 +57,7 @@ struct QuickMemoForm: View {
       categoryChips
         .padding(.top, chipGap)
       Text("오늘 할 일에 바로 들어가요.")
-        .font(.system(.caption))
+        .font(DesignTokens.Typography.fixedOnMac(.caption, size: 12))
         .foregroundStyle(DesignTokens.Palette.textMuted)
         .padding(.horizontal, DesignTokens.Space.md)
         .padding(.top, chipGap)
@@ -89,7 +89,7 @@ struct QuickMemoForm: View {
   private var header: some View {
     HStack {
       Text("빠른 메모")
-        .font(.system(.body, weight: .medium))
+        .font(DesignTokens.Typography.fixedOnMac(.body, size: 14, weight: .medium))
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .accessibilityAddTraits(.isHeader)
       Spacer(minLength: 0)
@@ -116,7 +116,7 @@ struct QuickMemoForm: View {
       .buttonStyle(.plain)
     }
   #else
-    /// 아이콘 버튼의 터치 영역이 글리프 밖으로 번진 만큼 줄여, 아이콘 글리프가 오른쪽 16에 앉게 한다(`InspectorHeader`와 같다).
+    /// 아이콘 버튼의 터치 영역이 글리프 밖으로 번진 만큼 줄여, 아이콘 글리프가 오른쪽 16에 앉게 한다(할 일 상세 시트의 머리와 같다).
     private var headerTrailingInset: CGFloat {
       DesignTokens.Space.md - DesignTokens.Density.current.iconTrailingBleed
     }
@@ -134,7 +134,7 @@ struct QuickMemoForm: View {
     HStack(spacing: 10) {
       TextField("할 일 추가", text: $text, prompt: Text("할 일 추가").foregroundStyle(DesignTokens.Palette.textMuted))
         .textFieldStyle(.plain)
-        .font(.system(.callout))
+        .font(DesignTokens.Typography.fixedOnMac(.callout, size: 14))
         .foregroundStyle(DesignTokens.Palette.textPrimary)
         .tint(DesignTokens.Palette.brandBright)
         .submitLabel(.done)
@@ -159,7 +159,7 @@ struct QuickMemoForm: View {
       .disabled(isBlank)
       .accessibilityLabel(AppAction.add.accessibilityLabel)
     }
-    // 입력 캡슐(`QuickAddField`)과 같다: 왼쪽 16, 터치 영역 안의 원이 가장자리에서 같은 간격(터치 6, 맥 5).
+    // 입력 캡슐(`QuickAddField`)과 같다: 왼쪽 16, 터치 영역 안의 원이 가장자리에서 같은 간격(터치 6, 맥 8).
     .padding(.leading, DesignTokens.Space.md)
     .padding(.trailing, DesignTokens.Density.current.quickAddTrailingInset)
     .frame(minHeight: DesignTokens.Size.inputBar)
@@ -284,7 +284,7 @@ private struct CategoryChoiceChip: View {
         )
         .frame(width: 8, height: 8)
       Text(option.name)
-        .font(.system(.footnote))
+        .font(DesignTokens.Typography.fixedOnMac(.footnote, size: 12))
         .foregroundStyle(isSelected ? DesignTokens.Palette.textPrimary : DesignTokens.Palette.textSecondary)
         .lineLimit(1)
     }

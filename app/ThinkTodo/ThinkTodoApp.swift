@@ -1,8 +1,5 @@
 import SwiftUI
-
-#if os(iOS)
-  import WidgetKit
-#endif
+import WidgetKit
 
 @main
 struct ThinkTodoApp: App {
@@ -13,15 +10,13 @@ struct ThinkTodoApp: App {
     startup = Result {
       let environment = try AppEnvironment()
       // 로컬 변경과 동기화 실행 끝마다 아침 알림을 다시 계산하고 위젯을 다시 그리게 한다(연달아 와도 모델이 한 번씩 순서대로 돈다).
-      // 위젯은 iOS에만 있다(macOS는 WidgetKit을 링크하지 않는다). 테스트 모드는 위젯을 건드리지 않는다.
+      // 위젯은 iOS·macOS 둘 다에 있다. 테스트 모드와 격리 모드는 위젯을 건드리지 않는다.
       let notifications = environment.notifications
       let scheduler = SyncScheduler(
         connection: EnvironmentSyncConnection(environment),
         onDataChanged: {
           Task { await notifications.refresh() }
-          #if os(iOS)
-            if environment.mode != .test, environment.mode != .isolated { WidgetCenter.shared.reloadAllTimelines() }
-          #endif
+          if environment.mode != .test, environment.mode != .isolated { WidgetCenter.shared.reloadAllTimelines() }
         })
       return (environment, scheduler)
     }

@@ -7,15 +7,21 @@ options:
     iOS: "17.0"
     macOS: "14.0"
 
-# 개발 팀 없이 빌드·실행한다(iOS 시뮬레이터, macOS "Sign to Run Locally"). 실기기 서명은 묶음 3 직전에 다룬다.
+# 서명 값은 변수다. 기본은 개발 팀 없이 빌드·실행한다(iOS 시뮬레이터, macOS "Sign to Run Locally").
+# 기본값은 Config/Signing.xcconfig에 있고, 내 팀은 gitignore된 Config/Local.xcconfig에 적는다(거기 예시가 있다).
+# Xcode 화면에서 고른 팀은 `xcodegen generate` 때 지워지므로 이 방식으로 둔다.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: "-"
-    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: $(THINKTODO_SIGN_STYLE)
+    CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
+    DEVELOPMENT_TEAM: $(THINKTODO_TEAM)
 
 packages:
   ThinkTodoCore:
@@ -35,10 +41,10 @@ targets:
         product: ThinkTodoCore
       - package: ThinkTodoCore
         product: ThinkTodoPersistence
-      # 위젯은 iOS에만 임베드한다. macOS 앱 그룹은 `<팀 ID>.<이름>` 형식이라 팀 없는 ad-hoc 서명에서는 위젯이 앱의 저장소를 볼 수 없다.
+      # 위젯은 iOS·macOS 둘 다에 임베드한다. macOS 앱 그룹은 `<팀 ID>.<이름>` 형식이라 팀 없는 ad-hoc 서명에서는 위젯이 앱의 저장소를 볼 수 없다
+      # (그때 맥 위젯은 "저장소를 열지 못했어요"를 보인다). 맥에서 위젯이 앱과 저장소를 나누려면 Config/Local.xcconfig에 팀을 적는다.
       - target: ThinkTodoWidget
         embed: true
-        platformFilter: iOS
     info:
       path: ThinkTodo/Info.plist
       properties:
@@ -54,7 +60,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo
         PRODUCT_NAME: ThinkTodo
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
@@ -64,10 +70,11 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodo/ThinkTodo-macOS.entitlements
         ENABLE_PREVIEWS: YES
 
-  # 오늘 할 일 위젯(iOS 전용). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
+  # 오늘 할 일 위젯(iOS·macOS). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
   ThinkTodoWidget:
     type: app-extension
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoWidget
         excludes:
@@ -75,6 +82,9 @@ targets:
       # 저장소 위치(앱과 같은 경로로 풀려야 한다)와 색 값. 앱 타깃의 파일을 그대로 함께 컴파일한다.
       - path: ThinkTodo/SharedStoreLocation.swift
       - path: ThinkTodo/DesignTokens.swift
+      # 대형·중형·소형의 진행 링(앱 달력과 같은 카테고리 색 그라디언트). 둘 다 SwiftUI, 코어, `DesignTokens`만 쓴다.
+      - path: ThinkTodo/Calendar/RingGradient.swift
+      - path: ThinkTodo/Components/DayProgressRing.swift
     dependencies:
       - package: ThinkTodoCore
         product: ThinkTodoCore
@@ -89,10 +99,12 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo.widget
         PRODUCT_NAME: ThinkTodoWidget
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
         CODE_SIGN_ENTITLEMENTS: ThinkTodoWidget/ThinkTodoWidget.entitlements
+        # 맥은 샌드박스와 팀 접두사 앱 그룹(앱과 같은 값). iOS는 위 파일의 `group.` 그룹이다.
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodoWidget/ThinkTodoWidget-macOS.entitlements
 
   ThinkTodoTests:
     type: bundle.unit-test
@@ -100,14 +112,19 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: ThinkTodoTests
-      # 위젯의 순수 계산(남은 개수, 보일 줄, 다음 자정)을 테스트하려고 이 파일 하나만 함께 컴파일한다(WidgetKit을 쓰지 않는 파일이다).
+      # 위젯의 순수 계산(남은 개수, 보일 줄, 다음 자정, 치수, 달 격자, 고른 날, 타임라인)을 테스트하려고 이 파일들만 함께 컴파일한다.
+      # 모두 Foundation과 ThinkTodoCore만 쓰는 파일이다(WidgetKit, SwiftUI, AppIntents를 쓰는 파일은 넣지 않는다).
       - path: ThinkTodoWidget/TodayEntry.swift
+      - path: ThinkTodoWidget/WidgetLayout.swift
+      - path: ThinkTodoWidget/MonthGrid.swift
+      - path: ThinkTodoWidget/SelectedDay.swift
+      - path: ThinkTodoWidget/WidgetTimeline.swift
     dependencies:
       - target: ThinkTodo
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.thinkmuk.thinktodo.tests
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         # 멀티플랫폼 앱의 실행 파일 위치: iOS는 ThinkTodo.app/ThinkTodo, macOS는 ThinkTodo.app/Contents/MacOS/ThinkTodo.
         "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/ThinkTodo.app/Contents/MacOS/ThinkTodo"
         GENERATE_INFOPLIST_FILE: YES

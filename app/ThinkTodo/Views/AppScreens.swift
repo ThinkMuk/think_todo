@@ -21,6 +21,8 @@ final class AppScreens {
     let clock: @MainActor () -> Date
     /// 칸 선택(곁 칸의 읽을거리/채용)처럼 화면이 기억하는 값을 두는 설정 묶음. 가져오기 모델이 쓰는 것과 같다(테스트는 버리는 묶음이다).
     let defaults: UserDefaults
+    /// 미루기 날짜 고르기가 쓸 달 모델을 따로 만들려고 들고 있는 저장소(`makePostponeMonth`).
+    private let service: TodoService
   #endif
   let month: MonthViewModel
   let manage: ManageViewModel
@@ -51,6 +53,7 @@ final class AppScreens {
       feeds = FeedCenter(dependencies: environment.feeds, today: start, now: clock())
       self.clock = clock
       defaults = environment.feeds.defaults
+      self.service = service
     #endif
     month = MonthViewModel(service: service, today: start)
     manage = ManageViewModel(service: service)
@@ -116,7 +119,21 @@ final class AppScreens {
     #endif
   }
 
+  /// 딥링크로 날을 연다: 고른 날을 `date`로 옮기고, 달력이 보이는 달도 그 날이 속한 달로 맞춘다(`pick`은 달을 옮기지 않는다).
+  /// 달은 동기로 먼저 옮겨 두고 읽는다. 앞으로 나올 때의 `reloadAll()`과 겹쳐도 고른 날과 달은 이미 정해져 있어 되돌아가지 않는다.
+  func open(_ date: CalendarDate) async {
+    month.show(date)
+    await pick(date)
+    await month.load()
+  }
+
   #if os(macOS)
+    /// 미루기 날짜 고르기(`PostponeDatePicker`)가 쓸 달 모델. 사이드바의 달(`month`)과 따로 만들어, 여기서 달을 넘겨도 사이드바는 그대로다.
+    /// `date`가 속한 달을 보여 준다. 읽기는 화면이 한다(`load`).
+    func makePostponeMonth(showing date: CalendarDate) -> MonthViewModel {
+      MonthViewModel(service: service, year: date.year, month: date.month)
+    }
+
     /// 고른 할 일을 가진 모델. 상세가 그 모델로 저장한다. 밀린 일은 오늘 모델, 날짜 칸은 고른 날 모델이다.
     /// 고른 날이 아닌 날짜면 nil이다.
     func model(for selection: MacSelection) -> DayViewModel? {

@@ -2,9 +2,9 @@
   import SwiftUI
   import ThinkTodoCore
 
-  /// 오늘 칸(고른 날): 머리(제목, 부제, 날 이동 `‹ 오늘 ›`), 입력 줄, 목록.
+  /// 오늘 칸(고른 날): 머리(제목, 부제, 날 이동 `‹ 오늘 ›`, 다른 날이면 `‹ 오늘로 ›`), 입력 줄, 목록.
   /// 목록은 밀린 일(고른 날이 오늘일 때만), 카테고리별 할 일, 루틴 후보 순이다.
-  /// 행을 누르면 `selection`이 그 행으로 옮겨 가고(같은 행을 다시 누르면 닫힘) 오른쪽 상세 칸이 열린다. 목록 선택(`List(selection:)`)은 쓰지 않는다.
+  /// 행을 누르면 `selection`이 그 행으로 옮겨 가고 할 일 상세 시트가 열린다(시트가 떠 있으면 `MacRoot`가 막는다). 목록 선택(`List(selection:)`)은 쓰지 않는다.
   struct PickedDayColumn: View {
     let screens: AppScreens
     let filter: CategoryFilter
@@ -49,7 +49,7 @@
           titleFont: DesignTokens.Typography.title
         )
         Spacer(minLength: 0)
-        dayControl(isToday: date == today)
+        dayControl(date: date)
           .layoutPriority(1)
       }
       .padding(.horizontal, DesignTokens.Space.md)
@@ -57,13 +57,13 @@
       .padding(.bottom, DesignTokens.Space.sm)
     }
 
-    /// 하루 앞뒤로 옮기는 `‹` `›`와 오늘로 돌아오는 "오늘"(오늘을 보는 중이면 눌리지 않는다).
-    private func dayControl(isToday: Bool) -> some View {
+    /// 하루 앞뒤로 옮기는 `‹` `›`와 오늘로 돌아오는 단추(오늘을 보는 중이면 "오늘"이고 눌리지 않는다, 다른 날이면 "오늘로").
+    private func dayControl(date: CalendarDate) -> some View {
       HStack(spacing: DesignTokens.Space.xxs) {
         IconButton(systemName: "chevron.left", accessibilityLabel: "이전 날") { move(by: -1) }
-        Button("오늘") { pick(today) }
+        Button(TodayColumnText.returnButtonTitle(date: date, today: today)) { pick(today) }
           .buttonStyle(.app(.secondary, size: .compact))
-          .disabled(isToday)
+          .disabled(date == today)
           .accessibilityLabel("오늘로")
         IconButton(systemName: "chevron.right", accessibilityLabel: "다음 날") { move(by: 1) }
       }
@@ -85,13 +85,25 @@
       QuickAddField(text: $text, focus: $isFocused, onSubmit: submit) {
         CategoryChip(categories: model.categories, selection: chipBinding)
       }
-      .padding(.horizontal, DesignTokens.Space.md)
-      .padding(.bottom, DesignTokens.Space.xs)
+      .padding(Self.inputInsets)
+    }
+
+    /// 입력 줄 바깥 여백: 가로 16, 위 4, 아래 12.
+    static var inputInsets: EdgeInsets {
+      EdgeInsets(
+        top: DesignTokens.Space.xxs, leading: DesignTokens.Space.md, bottom: DesignTokens.Space.sm,
+        trailing: DesignTokens.Space.md)
     }
 
     /// 칩에서 고른 것만 "직접 고른 값"으로 센다. 거르기가 바꾼 값은 `onChange`가 따로 넣는다.
+    /// 고르고 나면 포커스가 글 입력 칸으로 돌아온다(같은 항목을 다시 골라도 단추 동작은 불린다).
     private var chipBinding: Binding<UUID?> {
-      Binding(get: { chip.selection }, set: { chip.userPicked($0) })
+      Binding(
+        get: { chip.selection },
+        set: {
+          chip.userPicked($0)
+          isFocused = true
+        })
     }
 
     private func submit() {

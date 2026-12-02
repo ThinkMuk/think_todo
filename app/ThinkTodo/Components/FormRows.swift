@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 카드 안 입력 행: 왼쪽 이름, 오른쪽 값이나 조절 장치. 최소 높이 Size.hitTarget(터치 44, 맥 30).
+/// 카드 안 입력 행: 왼쪽 이름, 오른쪽 값이나 조절 장치. 최소 높이 Size.hitTarget(터치 44, 맥 32).
 /// 켜기 스위치·시각 고르개는 시스템 컨트롤이 이름을 같이 그리므로 `formRowStyle()`만 붙여 같은 글꼴·높이로 맞춘다
 /// (이름을 두 번 읽지 않게).
 struct FormRow<Trailing: View>: View {
@@ -64,7 +64,8 @@ extension View {
 /// `selection`이 목록에 없는 값이어도(지워진 카테고리) 점은 미분류 색이고, 값은 사용자가 바꾸기 전까지 그대로다.
 ///
 /// iOS는 행 전체(높이 44 이상, 가로 끝까지)가 메뉴 버튼이다. 시스템 `Picker(.menu)`는 행 가운데 작은 영역만 눌려
-/// 가장자리를 눌러도 열리도록 `Menu`에 직접 그린 라벨을 쓴다. 맥은 시스템 팝업 버튼이 이미 제 영역 전체가 눌려 그대로 둔다.
+/// 가장자리를 눌러도 열리도록 `Menu`에 직접 그린 라벨을 쓴다. 맥은 왼쪽에 "카테고리" 글자, 오른쪽에 입력 줄과 같은 칩
+/// (`CategoryChip`: 점 + 이름 + 화살표, 한 단계 메뉴)을 둔다.
 struct CategoryPickerRow: View {
   private let categories: [TodoCategory]
   @Binding private var selection: UUID?
@@ -95,24 +96,15 @@ struct CategoryPickerRow: View {
       // `.ignore`로 묶으면 `Menu`의 버튼 특성이 빠질 수 있어 명시한다.
       .accessibilityAddTraits(.isButton)
     #else
-      FormRow("카테고리") {
-        HStack(spacing: DesignTokens.Space.xs) {
-          Circle()
-            .fill(markColor)
-            .frame(width: 12, height: 12)
-            .accessibilityHidden(true)
-          Picker("카테고리", selection: $selection) {
-            Text("미분류").tag(UUID?.none)
-            ForEach(categories) { category in
-              Text(category.name).tag(UUID?.some(category.id))
-            }
-          }
-          .labelsHidden()
-          .pickerStyle(.menu)
-          .font(DesignTokens.Typography.body)
-          .tint(DesignTokens.Palette.brandBright)
-        }
+      // 맥은 입력 줄 칩과 같은 한 단계 메뉴(점 + 이름 + 화살표)를 오른쪽에 둔다. 왼쪽 이름은 `label` 글자다.
+      HStack(spacing: DesignTokens.Space.sm) {
+        Text("카테고리")
+          .font(DesignTokens.Typography.label)
+          .foregroundStyle(DesignTokens.Palette.textSecondary)
+        Spacer(minLength: DesignTokens.Space.sm)
+        CategoryChip(categories: categories, selection: $selection, dotBackground: DesignTokens.Palette.Hex.surface)
       }
+      .frame(minHeight: DesignTokens.Size.hitTarget)
     #endif
   }
 

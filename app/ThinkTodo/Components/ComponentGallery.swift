@@ -824,6 +824,7 @@ extension CalendarDayCell.Variant {
     case .countInRing: "링 안 = 남은 개수(다 하면 체크) · 날짜는 링 아래"
     case .ratioBelow: "링 안 = 날짜 · 링 아래 = 완료/전체"
     case .cornerBadge: "링 안 = 날짜 · 오른쪽 위 노란 배지 = 남은 개수"
+    case .dateOnly: "링 안 = 날짜만 · 글자 줄·배지 없음(미루기 날짜 고르기)"
     }
   }
 }
@@ -1032,7 +1033,6 @@ private struct MacPointerSection: View {
       buttonSizes
       iconButtons
       inputs
-      inspectorHeader
       buttonRow
     }
   }
@@ -1107,14 +1107,6 @@ private struct MacPointerSection: View {
       GalleryCaption("입력 · 키보드 포커스 (brandBright 1.5 테두리) / 포커스 없음")
       QuickAddField(text: $focusedText, onSubmit: {}).focusBorderPreview()
       QuickAddField(text: $idleText, onSubmit: {})
-    }
-  }
-
-  private var inspectorHeader: some View {
-    VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {
-      GalleryCaption("인스펙터 머리 · 작은 \"할 일\" + 닫기, 아래 선 1")
-      InspectorHeader {}
-        .frame(width: 280)
     }
   }
 

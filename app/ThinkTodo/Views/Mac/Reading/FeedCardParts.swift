@@ -30,7 +30,7 @@
         Spacer(minLength: DesignTokens.Space.xs)
         trailing
       }
-      // 오른쪽 아이콘 단추는 자기 누름 영역(30)을 가져 가장자리 여백을 줄인다. 단추가 없는 머리(키 없음)도 같은 높이로 맞춘다.
+      // 오른쪽 아이콘 단추는 자기 누름 영역(32)을 가져 가장자리 여백을 줄인다. 단추가 없는 머리(키 없음)도 같은 높이로 맞춘다.
       .frame(minHeight: DesignTokens.Size.hitTarget)
       .padding(.leading, DesignTokens.Space.sm)
       .padding(.trailing, DesignTokens.Space.xs)
@@ -51,7 +51,7 @@
         HStack(spacing: DesignTokens.Space.xxs) {
           Text(title)
           if let symbol {
-            Image(systemName: symbol).font(.system(size: 9, weight: .bold))
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
           }
         }
         .font(DesignTokens.Typography.label)
@@ -89,7 +89,7 @@
               )
               .lineLimit(1)
               .padding(.horizontal, DesignTokens.Space.xs)
-              .frame(minHeight: 22)
+              .frame(minHeight: 26)
               .background(
                 isSelected ? DesignTokens.Palette.textPrimary.opacity(0.14) : .clear,
                 in: RoundedRectangle(cornerRadius: 6)

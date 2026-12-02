@@ -126,13 +126,20 @@
     var nodes: [AXNode] {
       var out: [AXNode] = []
       collect(hosting, path: [], depth: 0, into: &out)
+      // 관리 모달은 창에 붙는 시트라 따로 읽는다(시트가 없으면 보드만이다).
+      if let sheet = window.attachedSheet?.contentView {
+        collect(sheet, path: [], depth: 0, into: &out)
+      }
       return out
     }
+
+    /// 창에 시트(관리 모달·빠른 메모)가 떠 있는지.
+    var hasSheet: Bool { window.attachedSheet != nil }
 
     private func collect(_ element: NSObject, path: [String], depth: Int, into out: inout [AXNode]) {
       guard depth < 40 else { return }
       let label = Self.text(element, "accessibilityLabel")
-      if element !== hosting {
+      if depth > 0 {
         out.append(
           AXNode(
             object: element, role: Self.text(element, "accessibilityRole"), label: label,

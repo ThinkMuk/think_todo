@@ -322,11 +322,11 @@ extension DesignTokens {
       controlLarge: 54, controlMedium: 44, controlCompact: 36, inputBar: 48, hitTarget: 44, rowMin: 56, check: 26,
       iconGlyph: 16, rowInset: 8)
 
-    // 맥은 포인터라 44pt 터치 기준 대신 30pt를 최소 클릭 영역으로 쓴다.
+    // 맥은 포인터라 44pt 터치 기준 대신 32pt를 최소 클릭 영역으로 쓴다.
     /// 포인터용(맥).
     static let pointer = Density(
-      controlLarge: 36, controlMedium: 30, controlCompact: 26, inputBar: 36, hitTarget: 30, rowMin: 40, check: 20,
-      iconGlyph: 13, rowInset: 5)
+      controlLarge: 38, controlMedium: 32, controlCompact: 28, inputBar: 44, hitTarget: 32, rowMin: 44, check: 22,
+      iconGlyph: 14, rowInset: 6)
 
     /// 이 플랫폼이 쓰는 밀도.
     static var current: Density {
@@ -339,7 +339,7 @@ extension DesignTokens {
 
     // MARK: 값에서 이어지는 치수. 터치에서는 예전에 적어 두던 숫자와 같다(2, 14, 2pt, 28, 13).
 
-    /// 입력 캡슐 안 오른쪽 버튼 영역이 캡슐 가장자리에서 떨어진 길이(터치 2).
+    /// 입력 캡슐 안 오른쪽 버튼 영역이 캡슐 가장자리에서 떨어진 길이(터치 2, 맥 6).
     var quickAddTrailingInset: CGFloat { (inputBar - hitTarget) / 2 }
     /// 섹션 머리글 + 버튼의 보이는 아이콘이 클릭 영역 오른쪽 끝에서 떨어진 길이(터치 14).
     var iconTrailingBleed: CGFloat { (hitTarget - iconGlyph) / 2 }
@@ -367,21 +367,50 @@ extension DesignTokens {
     static var iconGlyph: CGFloat { Density.current.iconGlyph }
   }
 
-  /// 글자. 전부 시스템 텍스트 스타일이라 Dynamic Type을 따른다.
+  /// 글자. iOS는 전부 시스템 텍스트 스타일이라 Dynamic Type을 따른다.
+  /// 맥은 시스템이 글자를 작게 그려서 크기를 박는다(28 > 24 > 20 > 16 > 15 > 14 > 13 > 12 > 11). 굵기와 design은 iOS와 같다.
   enum Typography {
-    static let display = Font.system(.largeTitle, weight: .bold)
-    static let title = Font.system(.title2, weight: .bold)
-    static let heading = Font.system(.headline, weight: .bold)
-    /// 화면 맨 위의 한 줄 요약. 본문보다 한 단계 크다.
-    static let lead = Font.system(.title3)
-    static let leadStrong = Font.system(.title3, weight: .bold)
-    static let body = Font.system(.body)
-    static let bodyStrong = Font.system(.body, weight: .semibold)
-    /// 섹션 제목, 버튼(중·소).
-    static let label = Font.system(.subheadline, weight: .semibold)
-    static let caption = Font.system(.footnote)
-    static let micro = Font.system(.caption2, weight: .semibold)
-    /// 큰 숫자. 쓰는 곳에서 `.monospacedDigit()`을 건다.
-    static let number = Font.system(.title, design: .rounded, weight: .bold)
+    #if os(macOS)
+      static let display = Font.system(size: 28, weight: .bold)
+      static let title = Font.system(size: 20, weight: .bold)
+      static let heading = Font.system(size: 15, weight: .bold)
+      /// 화면 맨 위의 한 줄 요약. 본문보다 한 단계 크다.
+      static let lead = Font.system(size: 16)
+      static let leadStrong = Font.system(size: 16, weight: .bold)
+      static let body = Font.system(size: 14)
+      static let bodyStrong = Font.system(size: 14, weight: .semibold)
+      /// 섹션 제목, 버튼(중·소).
+      static let label = Font.system(size: 13, weight: .semibold)
+      static let caption = Font.system(size: 12)
+      static let micro = Font.system(size: 11, weight: .semibold)
+      /// 큰 숫자. 쓰는 곳에서 `.monospacedDigit()`을 건다.
+      static let number = Font.system(size: 24, weight: .bold, design: .rounded)
+    #else
+      static let display = Font.system(.largeTitle, weight: .bold)
+      static let title = Font.system(.title2, weight: .bold)
+      static let heading = Font.system(.headline, weight: .bold)
+      /// 화면 맨 위의 한 줄 요약. 본문보다 한 단계 크다.
+      static let lead = Font.system(.title3)
+      static let leadStrong = Font.system(.title3, weight: .bold)
+      static let body = Font.system(.body)
+      static let bodyStrong = Font.system(.body, weight: .semibold)
+      /// 섹션 제목, 버튼(중·소).
+      static let label = Font.system(.subheadline, weight: .semibold)
+      static let caption = Font.system(.footnote)
+      static let micro = Font.system(.caption2, weight: .semibold)
+      /// 큰 숫자. 쓰는 곳에서 `.monospacedDigit()`을 건다.
+      static let number = Font.system(.title, design: .rounded, weight: .bold)
+    #endif
+
+    /// 토큰을 거치지 않는 자리의 글자. 맥은 `size`로 박고, iOS는 시스템 텍스트 스타일 그대로다(굵기와 design도 그대로 넘긴다).
+    static func fixedOnMac(
+      _ style: Font.TextStyle, size: CGFloat, weight: Font.Weight? = nil, design: Font.Design? = nil
+    ) -> Font {
+      #if os(macOS)
+        Font.system(size: size, weight: weight, design: design)
+      #else
+        Font.system(style, design: design, weight: weight)
+      #endif
+    }
   }
 }

@@ -6,11 +6,13 @@ struct RoutineListView: View {
   @Bindable var model: ManageViewModel
 
   #if os(macOS)
-    /// 올라갈 때마다 새 루틴 편집을 연다(맥 패널의 추가 버튼이 올린다).
-    var addToken = 0
+    /// 줄을 누르면 부른다. 맥은 모달이 목록과 편집 화면을 한 상태로 바꾸므로 시트를 따로 열지 않는다.
+    var onEdit: (Routine) -> Void = { _ in }
+    /// 편집에서 돌아올 때 보이게 할 줄.
+    var revealId: UUID?
+  #else
+    @State private var editing: Routine?
   #endif
-
-  @State private var editing: Routine?
 
   /// 월=1 … 일=7(ISO-8601)의 한 글자 이름.
   static let weekdayNames = ["월", "화", "수", "목", "금", "토", "일"]
@@ -21,7 +23,7 @@ struct RoutineListView: View {
   var body: some View {
     List {
       ForEach(model.routines) { routine in
-        Button { editing = routine } label: {
+        Button { open(routine) } label: {
           row(routine, isLast: routine.id == model.routines.last?.id)
         }
         .buttonStyle(.plain)
@@ -49,6 +51,9 @@ struct RoutineListView: View {
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
+    #if os(macOS)
+      .manageModalScroll(revealing: revealId)
+    #endif
     .overlay {
       if model.routines.isEmpty {
         ManageEmptyState(title: "루틴이 없어요", systemImage: "repeat")
@@ -67,17 +72,26 @@ struct RoutineListView: View {
           }
         }
       }
-    #else
-      // 맥은 제목과 추가 버튼을 창 툴바에 올리지 않는다(제목 막대가 생겨 위 막대가 밀린다). 패널의 `MacManagePane`가 버튼을 두고 이 값을 올린다.
-      .onChange(of: addToken) { _, _ in editing = model.newRoutineDraft() }
     #endif
     .task { await model.load() }
-    .sheet(item: $editing) { routine in
-      NavigationStack { RoutineEditView(model: model, routine: routine) }
-        .presentationBackground(DesignTokens.Palette.canvas)
-        .presentationCornerRadius(DesignTokens.Radius.sheet)
-    }
+    // 맥은 시트를 또 열지 않는다. 편집 화면은 모달이 이 목록 대신 보인다(`MacListEditModal`).
+    #if os(iOS)
+      .sheet(item: $editing) { routine in
+        NavigationStack { RoutineEditView(model: model, routine: routine) }
+          .presentationBackground(DesignTokens.Palette.canvas)
+          .presentationCornerRadius(DesignTokens.Radius.sheet)
+      }
+    #endif
     .manageErrorAlert(model)
+  }
+
+  /// 줄을 눌렀을 때: iOS는 편집 시트를 열고, 맥은 모달에 알린다.
+  private func open(_ routine: Routine) {
+    #if os(macOS)
+      onEdit(routine)
+    #else
+      editing = routine
+    #endif
   }
 
   /// 카테고리 색 점 + 제목 + 요약. 카테고리가 없거나 목록에 없으면 점은 미분류 색이다. 꺼 둔 루틴은 제목이 흐리다.

@@ -181,37 +181,110 @@
       #expect(board.screens.picked.date == AXBoard.today)
     }
 
-    /// 날을 옮기면 앞 날의 상세는 닫힌다(마우스로 옮길 때와 같다).
+    /// 날을 옮겨 할 일이 그 날에 없으면 열려 있던 상세 시트는 닫힌다(고른 할 일이 사라진 것과 같다).
     @Test func movingTheDayClosesTheDetail() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
 
       let next = try #require(board.find(role: button, label: "다음 날"))
       #expect(board.press(next))
-      await board.settle()
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
       #expect(!board.contains(label: detail))
     }
 
     // MARK: 행
 
-    /// 오늘 칸의 행: 행을 누르면 상세 칸이 열리고, 다시 누르면 닫힌다(마우스와 같다).
-    @Test func pickedRowPressOpensAndClosesTheDetail() async throws {
+    /// 오늘 칸의 행: 행을 누르면 상세가 시트로 열리고, 시트의 "닫기"가 닫는다(마우스와 같다).
+    @Test func pickedRowPressOpensTheDetailSheetAndCloseDismissesIt() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
+      #expect(!board.hasSheet)
       #expect(!board.contains(label: detail))
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+      #expect(board.contains(label: detail))
+
+      #expect(board.press(try #require(lastButton(board, "닫기"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+      #expect(!board.contains(label: detail))
+    }
+
+    /// 시트 머리에는 그 날짜가, 아래 줄에는 삭제·미루기·완료가 있고, "완료"도 시트를 닫는다.
+    @Test func detailSheetHasDateHeaderAndABottomRow() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let dateText = MacText.fullDay(AXBoard.today)
+      let before = board.nodes.filter { $0.value == dateText || $0.label == dateText }.count
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+      // 시트 머리의 날짜 글이 보드에 이미 있던 것에 더해진다.
+      #expect(board.nodes.filter { $0.value == dateText || $0.label == dateText }.count > before)
+      #expect(lastButton(board, "삭제") != nil)
+      #expect(lastButton(board, "날짜 골라 미루기") != nil)
+
+      #expect(board.press(try #require(lastButton(board, "완료"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+    }
+
+    /// 시트의 삭제는 할 일을 지우고 시트를 닫는다.
+    @Test func deletingFromTheDetailSheetClosesIt() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.hasSheet)
+
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+      #expect(board.find(role: button, label: "운영체제 복습", under: "고른 날") == nil)
+    }
+
+    /// 상세가 떠 있으면 시트 위의 시트는 없다: 위 막대의 아이콘도, "새 할 일"도 다른 시트를 올리지 못한다.
+    @Test func noOtherSheetOpensOverTheDetail() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
       #expect(board.contains(label: detail))
 
-      let again = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
-      #expect(board.press(again))
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      #expect(board.press(try #require(board.find(role: button, label: "새 할 일"))))
+      await board.settle()
+      #expect(board.contains(label: detail))
+      #expect(board.find(role: "AXHeading", label: "카테고리") == nil)
+      #expect(board.find(role: "AXHeading", label: "루틴") == nil)
+      #expect(board.find(role: "AXHeading", label: "빠른 메모") == nil)
+    }
+
+    /// 관리 모달이 떠 있으면 행을 눌러도 상세는 열리지 않는다.
+    @Test func rowPressDoesNotOpenTheDetailWhileAModalIsUp() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+
+      let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
+      _ = board.press(row)
       await board.settle()
       #expect(!board.contains(label: detail))
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
     }
 
     /// 밀린 일은 창 폭과 상관없이 오늘 칸 안에 그려진다(좁은 창과 넓은 창 모두).
@@ -222,6 +295,7 @@
       let row = try #require(board.find(role: button, label: "전공 책 4장 요약", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
     }
 
@@ -256,15 +330,16 @@
       #expect(!(try #require(board.find(role: button, label: "채용")).isSelected))
     }
 
-    /// 넓은 창에서 할 일을 고르면 상세가 읽을거리 자리를 대신하고 채용은 남는다.
-    @Test func detailReplacesTheReadingColumnInAWideWindow() async throws {
+    /// 넓은 창에서 할 일을 골라도 칸 구성은 그대로다: 상세는 시트로 뜨고 읽을거리와 채용은 시트 뒤에 남는다.
+    @Test func detailSheetKeepsTheReadingAndJobsColumnsInAWideWindow() async throws {
       let board = try await AXBoard.open()
       defer { board.close() }
       let row = try #require(board.find(role: button, label: "운영체제 복습", under: "고른 날"))
       #expect(board.press(row))
       await board.settle()
+      #expect(board.hasSheet)
       #expect(board.contains(label: detail))
-      #expect(!board.contains(label: "읽을거리"))
+      #expect(board.contains(label: "읽을거리"))
       #expect(board.contains(label: "채용공고"))
     }
 
@@ -464,16 +539,21 @@
       #expect(await fetcher.requests.count == before)
     }
 
-    /// "설정 열기"를 누르면 설정 화면으로 간다(채용공고 키 칸이 보인다).
+    /// "설정 열기"를 누르면 설정 모달이 시트로 뜬다(채용공고 키 칸이 보인다). 보드는 시트 뒤에 그대로 있다.
     @Test func openSettingsButtonShowsTheSettingsScreen() async throws {
       let (board, _) = try await openJobsBoard(key: nil)
       defer { board.close() }
       #expect(!board.contains(label: "사람인 키 저장"))
+      #expect(!board.hasSheet)
+      #expect(board.contains(role: "AXGroup", label: "채용공고"))
       #expect(board.press(try #require(board.find(role: button, label: "설정 열기"))))
       await board.settle()
+      #expect(board.hasSheet)
+      // 예전에는 설정이 보드를 갈아 끼웠다(채용 칸이 사라졌다). 이제는 시트 뒤에 보드가 그대로 있다.
+      #expect(board.contains(role: "AXGroup", label: "채용공고"))
+      #expect(board.find(role: "AXHeading", label: "설정") != nil)
       #expect(board.find(role: "AXHeading", label: "서버") != nil)
       #expect(board.find(role: button, label: "사람인 키 저장") != nil)
-      #expect(!board.contains(role: "AXGroup", label: "채용공고"))
     }
 
     /// 한도에 걸리면 안내만 보이고 다시 시도는 없다. 저장해 둔 공고가 있으면 목록과 사람인 제공이 그대로다.
@@ -509,6 +589,154 @@
       #expect(board.contains(role: "AXGroup", label: "읽을거리"))
       #expect(!board.contains(role: "AXGroup", label: "채용공고"))
       #expect(board.screens.defaults.string(forKey: AsideSide.storageKey) == "reading")
+    }
+
+    // MARK: 관리 모달(위 막대 아이콘이 여는 시트)
+
+    /// 맨 마지막 일치(시트의 것). 위 막대의 같은 이름 아이콘보다 시트 안의 요소를 가리킬 때 쓴다(시트는 보드 뒤에 읽힌다).
+    private func lastButton(_ board: AXBoard, _ label: String) -> AXNode? {
+      board.nodes.last { $0.role == button && $0.label == label }
+    }
+
+    /// 위 막대의 카테고리 아이콘이 모달 시트를 연다. 머리에 제목·추가·닫기가 있다. 다른 아이콘을 눌러도 시트는 하나다.
+    @Test func topBarIconOpensTheCategoriesModal() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(!board.hasSheet)
+      #expect(board.find(role: "AXHeading", label: "카테고리") == nil)
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.hasSheet)
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+      #expect(board.find(role: button, label: "카테고리 추가") != nil)
+      #expect(board.find(role: button, label: "닫기") != nil)
+
+      // 시트 위의 시트는 없다: 다른 아이콘도, 빠른 메모도 올라오지 않는다.
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      #expect(board.press(try #require(board.find(role: button, label: "새 할 일"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+      #expect(board.find(role: "AXHeading", label: "루틴") == nil)
+      #expect(board.find(role: "AXHeading", label: "빠른 메모") == nil)
+    }
+
+    /// 양성 대조군: 모달이 없으면 "새 할 일"은 빠른 메모 시트를 연다(위 검사의 "올라오지 않는다"가 탐침 탓이 아니다).
+    @Test func newTodoOpensTheQuickMemoWhenNoModalIsUp() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "새 할 일"))))
+      await board.settle()
+      #expect(board.hasSheet)
+      #expect(board.find(role: "AXHeading", label: "빠른 메모") != nil)
+    }
+
+    /// 닫기 아이콘이 모달을 닫는다.
+    @Test func closeButtonDismissesTheModal() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      await board.settle()
+      #expect(board.hasSheet)
+      #expect(board.find(role: "AXHeading", label: "루틴") != nil)
+      #expect(board.press(try #require(board.find(role: button, label: "닫기"))))
+      await board.settle(1.2)
+      #expect(!board.hasSheet)
+    }
+
+    /// 헤더의 추가 단추가 같은 모달 안에서 빈 편집 화면을 연다(머리가 "‹ 카테고리 · 카테고리 추가 · 저장"으로 바뀌고 닫기는 없다).
+    /// 저장은 이름이 비어 있어 꺼져 있다. "‹ 카테고리"를 누르면 저장 없이 목록으로 돌아온다.
+    @Test func addButtonOpensABlankEditScreenAndBackReturnsToTheList() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      let before = board.screens.manage.categories.count
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "카테고리 추가"))))
+      await board.settle()
+
+      #expect(board.hasSheet)
+      #expect(board.find(role: "AXHeading", label: "카테고리 추가") != nil)
+      #expect(board.find(role: button, label: "닫기") == nil)
+      let save = try #require(lastButton(board, "저장"))
+      #expect(!board.press(save))
+
+      #expect(board.press(try #require(lastButton(board, "카테고리"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 추가") == nil)
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+      #expect(board.find(role: button, label: "닫기") != nil)
+      #expect(board.screens.manage.categories.count == before)
+    }
+
+    /// 줄을 누르면 그 항목의 편집 화면이 열리고("카테고리 편집"), 저장하면 값을 바꾸지 않은 채 목록으로 돌아온다.
+    @Test func tappingARowOpensEditAndSaveReturnsToTheList() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      let first = try #require(board.screens.manage.categories.first)
+      let row = try #require(board.nodes.last { $0.role == button && $0.label.contains(first.name) })
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") != nil)
+      #expect(board.find(role: button, label: "닫기") == nil)
+
+      let save = try #require(lastButton(board, "저장"))
+      #expect(board.press(save))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") == nil)
+      #expect(board.find(role: "AXHeading", label: "카테고리") != nil)
+      #expect(board.screens.manage.categories.first { $0.id == first.id }?.name == first.name)
+    }
+
+    /// 편집 화면 맨 아래의 삭제 단추: 기존 항목에만 있고(새 항목에는 없다), 눌러도 확인 전에는 지워지지 않는다. 카테고리와 루틴이 같다.
+    @Test func editScreenHasADeleteButtonOnlyForExistingItems() async throws {
+      let board = try await AXBoard.open()
+      defer { board.close() }
+
+      // 카테고리: 새 항목에는 없다.
+      #expect(board.press(try #require(board.find(role: button, label: "카테고리"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "카테고리 추가"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 추가") != nil)
+      #expect(lastButton(board, "삭제") == nil)
+      #expect(board.press(try #require(lastButton(board, "카테고리"))))
+      await board.settle()
+
+      // 카테고리: 기존 항목에는 있고, 눌러도 확인 전에는 그대로다. 편집 화면에 남는다.
+      let category = try #require(board.screens.manage.categories.first)
+      let row = try #require(board.nodes.last { $0.role == button && $0.label.contains(category.name) })
+      #expect(board.press(row))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") != nil)
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle()
+      #expect(board.screens.manage.categories.contains { $0.id == category.id })
+      #expect(board.find(role: "AXHeading", label: "카테고리 편집") != nil)
+
+      // 루틴도 같다.
+      #expect(board.press(try #require(lastButton(board, "카테고리"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "닫기"))))
+      await board.settle(1.2)
+      #expect(board.press(try #require(board.find(role: button, label: "루틴"))))
+      await board.settle()
+      #expect(board.press(try #require(lastButton(board, "루틴 추가"))))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "루틴 추가") != nil)
+      #expect(lastButton(board, "삭제") == nil)
+      #expect(board.press(try #require(lastButton(board, "루틴"))))
+      await board.settle()
+      let routine = try #require(board.screens.manage.routines.first)
+      let routineRow = try #require(board.nodes.last { $0.role == button && $0.label.contains(routine.title) })
+      #expect(board.press(routineRow))
+      await board.settle()
+      #expect(board.find(role: "AXHeading", label: "루틴 편집") != nil)
+      #expect(board.press(try #require(lastButton(board, "삭제"))))
+      await board.settle()
+      #expect(board.screens.manage.routines.contains { $0.id == routine.id })
+      #expect(board.find(role: "AXHeading", label: "루틴 편집") != nil)
     }
 
     // MARK: 체크 칸은 따로 눌린다
