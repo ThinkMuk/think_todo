@@ -327,3 +327,26 @@ VM 첫 빌드 결과(2026-12-01, 사용자가 VM에서 실행):
   4. `focusBorderWidth` 공용 상수화.
   5. 잠금화면 위젯 넓히기: 사용자 답 대기.
 - 결정 기록은 `thoughts.md` 40~42, 일하는 방식은 `ai-workflow.md` 10. 구현 보고는 공유 노트의 `today-briefing-report.md`.
+
+## 맥 리디자인·2차 리뉴얼 병합 (2026-12-02)
+
+- 병합 커밋 `ddf5ec1`(로컬 `main`, push 안 함). `claude/mac-renewal-impl-57d42e`(tip `d792ce7`)를 `--no-ff`로 병합. 리디자인 브랜치 `claude/mac-redesign-5404b7`(tip `1845296`)의 31개 + 리뉴얼 14개 = 45개. 내가 확인: `aa6072d..1845296` 31, `1845296..d792ce7` 14, `ddf5ec1^{tree}` = `d792ce7^{tree}`(`039f0f4b`).
+- `server/`·`tools/`는 `origin/main` 대비 diff 0줄(내가 확인). push해도 이 병합 때문에 운영 배포가 돌지는 않는다.
+- 코어 패키지 변경: `app/Packages` 11개 파일, 2116줄 추가(`Feeds/`의 순수 함수).
+- 내용: 한 주 띠·전날/다음 날 칸·넓은 창 곁 칸·차오르는 원 제거. 사이드바(큰 날짜, 진행 링, 달력, 이번 주 카테고리) / 오늘 칸 / 읽을거리(GeekNews → Hacker News → 매일메일) / 채용공고(사람인 Open API, `stock=kospi+kosdaq`, 키는 Keychain). 자소설닷컴은 브라우저로 여는 링크만. 창 폭 1440 미만은 `[읽을거리 | 채용]` 전환.
+- 검증(총괄이 직접 했다고 전달받음, 내가 다시 돌리지 않음): 코어 346, 맥 725(53 스위트) 통과, iOS 시뮬레이터 빌드 성공. 사용자 승인 아래 `-ThinkTodoIsolated`로 맥 앱을 띄워 넓은 창, 좁은 창, 날짜 고르기, 체크, 링 확인.
+- 리뷰: `opus-reviewer` 1회(반드시 고칠 것 2, 고치면 좋은 것 3 → `b64b571`), 수정 중 드러난 두 건 `58d255f`, Sonnet diff 재리뷰.
+- 미확인:
+  - 읽을거리·채용 칸의 실제 내용(격리 모드는 요청을 내보내지 않는다).
+  - 사람인 실제 응답(키 없음): `job_mid_cd` 이름, IT 상위 코드 2, 하루 500의 단위와 초기화 시각, 에러 본문 모양과 HTTP 상태, `Accept`로 JSON이 오는지, 14일치가 100건에 담기는지, `stock=kospi+kosdaq` 표기, `published_min`을 Unix 초로 보내도 되는지.
+  - 사람인 가입 약관 전문(저장·캐시 제한이 있을 수 있음). 가입할 때 사용자가 확인.
+  - 매일메일 frontend 목차의 줄 형식.
+  - `KeychainAPIKeyStore`의 사람인 분기는 단위 테스트 없음.
+- 남긴 한계(계획 파일 "남긴 한계"):
+  - 밤새 켜 둔 앱이 앞으로 올 때 매일메일 질문이 다음 활성화까지 어제 것으로 남을 수 있다.
+  - `MacRoot.onChange(of: todayDate)`는 테스트가 직접 덮지 못한다.
+  - "키가 틀림" 뒤 새 키의 첫 받기가 네트워크 오류면 미확인 키로 저장해 둔 목록이 최대 6시간 보인다("미확인" 상태가 필요).
+  - 한도에 걸린 날 키 읽기가 한 번 비었다 돌아오면 요청이 한 번 더 나간다.
+- 사용자가 할 일: 사람인 가입·키 발급 → 맥 앱 설정 "채용공고" 구역에 입력 → "연결 확인".
+- 다음: 위젯 2단계 구현 세션(설계 `docs/superpowers/specs/2026-12-02-widget-design.md`, 브랜치 `claude/widget-design-174670`).
+- 근거: `docs/superpowers/plans/2026-12-02-mac-renewal-impl.md`(진행 기록), `docs/superpowers/specs/2026-12-01-mac-redesign-design.md`, `2026-12-02-mac-renewal-design.md`, `2026-12-02-mac-renewal-research.md`. 결정 기록은 `thoughts.md` 43~48, 일하는 방식은 `ai-workflow.md` 11.
