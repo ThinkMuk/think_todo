@@ -231,6 +231,8 @@ struct UnderlineField: View {
 /// 여러 줄 입력(메모). raised 면, 최소 `minLines`줄, 모서리 Radius.control.
 /// `maxLines`를 주면 그 줄까지만 자라고 그 뒤로는 안에서 스크롤한다. 안 주면 끝없이 자란다.
 /// `focus`를 주면 쓰는 쪽이 입력칸의 포커스를 읽는다(맥 모달이 열 때 다른 칸에 이미 포커스가 있는지 보는 데 쓴다). 안 주면 포커스는 입력칸이 스스로 갖는다.
+/// 맥에서는 `TextEditor`로 그린다. 세로로 늘어나는 `TextField`는 맥에서 return이 제출이라 시트의 기본 단추("완료")가 눌려 닫히기 때문이다.
+/// `TextEditor`(`NSTextView`)는 return을 줄바꿈으로 받는다. 저장은 기본 단추를 쓰는 쪽의 몫이다(⌘return 등).
 struct MemoField: View {
   private let placeholder: String
   @Binding private var text: String
@@ -252,13 +254,7 @@ struct MemoField: View {
   }
 
   var body: some View {
-    TextField(placeholder, text: $text, prompt: prompt(placeholder), axis: .vertical)
-      .textFieldStyle(.plain)
-      .font(DesignTokens.Typography.body)
-      .foregroundStyle(DesignTokens.Palette.textPrimary)
-      .tint(DesignTokens.Palette.brandBright)
-      .modifier(MemoLineLimit(min: minLines, max: maxLines))
-      .focused(focus ?? $ownFocus)
+    input
       .padding(DesignTokens.Space.md)
       .frame(maxWidth: .infinity, alignment: .topLeading)
       // 안쪽 여백 같은 빈 자리를 눌러도 포커스가 가도록 면에만 탭을 받는다. 입력칸은 앞에 있어 커서 위치를 그대로 받는다.
@@ -269,7 +265,79 @@ struct MemoField: View {
           .onTapGesture { (focus ?? $ownFocus).wrappedValue = true }
       }
   }
+
+  #if os(macOS)
+    /// 숨긴 `Text`가 칸의 높이(`minLines`줄부터 `maxLines`줄까지)를 정하고, `TextEditor`와 자리 표시 글자는 그 위에 겹친다.
+    /// `TextEditor`는 받은 높이를 다 차지하려 해서 내버려 두면 늘 최대 높이로 서기 때문이다.
+    /// 최소 높이는 글에 빈 줄을 붙여 채우지 않고 `minLines`줄을 비워 두는 `Text`를 겹쳐 정한다(긴 글이 줄바꿈된 만큼 빈 줄이 더 붙지 않게).
+    private var input: some View {
+      ZStack(alignment: .topLeading) {
+        Text(" ")
+          .lineLimit(minLines, reservesSpace: true)
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+        Text(MemoSizing.text(for: text))
+          .lineLimit(maxLines.map { Swift.max(minLines, $0) })
+          // `TextEditor`의 글은 세로 스크롤바 자리를 뺀 폭에서 줄바꿈되므로, 높이를 재는 글도 그만큼 좁게 둔다.
+          .padding(.trailing, MemoSizing.scrollerWidth)
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+      }
+      .font(DesignTokens.Typography.body)
+      .hidden()
+      .overlay { editor }
+      .overlay(alignment: .topLeading) {
+        if text.isEmpty {
+          Text(placeholder)
+            .font(DesignTokens.Typography.body)
+            .foregroundStyle(DesignTokens.Palette.textMuted)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+    }
+
+    /// `TextEditor`의 기본 안쪽 여백만큼 키워 앉히고(바깥 여백을 음수로), 글이 `TextField`와 같은 자리에서 시작하게 한다.
+    private var editor: some View {
+      TextEditor(text: $text)
+        .scrollContentBackground(.hidden)
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .tint(DesignTokens.Palette.brandBright)
+        .focused(focus ?? $ownFocus)
+        .accessibilityLabel(placeholder)
+        .padding(.horizontal, -MemoSizing.editorInset.width)
+        .padding(.vertical, -MemoSizing.editorInset.height)
+    }
+  #else
+    private var input: some View {
+      TextField(placeholder, text: $text, prompt: prompt(placeholder), axis: .vertical)
+        .textFieldStyle(.plain)
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(DesignTokens.Palette.textPrimary)
+        .tint(DesignTokens.Palette.brandBright)
+        .modifier(MemoLineLimit(min: minLines, max: maxLines))
+        .focused(focus ?? $ownFocus)
+    }
+  #endif
 }
+
+#if os(macOS)
+  /// 맥 메모 칸(`TextEditor`)의 크기 계산.
+  enum MemoSizing {
+    /// `TextEditor` 안의 글이 칸 가장자리에서 떨어지는 기본 간격(가로: 줄 앞뒤 여백, 세로: 위아래 여백).
+    static let editorInset = CGSize(width: 5, height: 0)
+
+    /// 세로 스크롤바가 글 폭에서 가져가는 폭. 늘 보이는 막대(`.legacy`)일 때만 자리를 차지하고, 겹쳐 뜨는 막대(`.overlay`)는 0이다.
+    static var scrollerWidth: CGFloat {
+      NSScroller.preferredScrollerStyle == .legacy
+        ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    /// 높이를 재려고 숨긴 `Text`에 넣는 글. 줄바꿈으로 끝나는 글(막 return을 친 글)은 `Text`가 마지막 빈 줄을 세지 않으므로 끝에 보이지 않는 글자를 하나 둔다.
+    static func text(for text: String) -> String {
+      text.hasSuffix("\n") ? text + "\u{200B}" : text
+    }
+  }
+#endif
 
 /// 메모 칸의 줄 수 한도: `max`가 없으면 `min`줄부터 끝없이, 있으면 `min...max`줄(그 뒤로는 안에서 스크롤).
 private struct MemoLineLimit: ViewModifier {
