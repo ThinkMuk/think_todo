@@ -63,6 +63,8 @@ targets:
         CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ThinkTodo
+        # 앱 아이콘(`ThinkTodo/Assets.xcassets/AppIcon.appiconset`). iOS는 1024 한 장, 맥은 여백과 그림자가 든 크기별 그림이다.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
