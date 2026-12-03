@@ -44,9 +44,20 @@ final class DayViewModel {
     snapshot = DaySnapshot.make(date: date, categories: [], todos: [], routines: [], skips: [])
   }
 
+  /// 고른 날짜의 읽기가 끝났는지. 날짜를 막 바꿔 아직 읽는 중이면 false다.
+  /// 읽기가 실패해도 false로 남는다(앞 날짜의 줄을 새 날짜 아래 다시 보이지 않기 위해서다).
+  var isSettled: Bool { snapshot.date == date }
+
+  /// 화면이 그릴 스냅샷. 읽는 중이면 고른 날짜의 빈 스냅샷이다(앞 날짜의 줄이 새 날짜 아래 보이지 않게).
+  /// 줄·개수·후보를 그리는 화면은 `snapshot` 대신 이것을 읽는다.
+  var shown: DaySnapshot {
+    isSettled ? snapshot : DaySnapshot.make(date: date, categories: [], todos: [], routines: [], skips: [])
+  }
+
   /// 화면에 그릴 세 섹션과 맨 위 문장. 상태에서 계산할 뿐이라 따로 저장하지 않는다.
+  /// 지난 할 일(`past`)은 날짜를 옮겨도 비우지 않는다(오늘 모델은 자정에만 옮겨 가고, 밀린 일 행이 깜박이면 열린 상세가 닫힌다).
   var briefing: TodayBriefing {
-    TodayBriefing.make(snapshot: snapshot, past: past, kept: kept)
+    TodayBriefing.make(snapshot: shown, past: past, kept: kept)
   }
 
   /// 그날의 할 일에서, 없으면 지난 할 일에서 찾는다(밀린 일 행의 상세가 연다).
@@ -69,15 +80,13 @@ final class DayViewModel {
     let generation = loadGeneration
     let target = date
     do {
-      let next = try await service.day(target)
-      let allCategories = try await service.categories()
-      var nextPast: [PastTodo] = []
-      if includesPast { nextPast = try await service.pastTodos(before: target) }
+      // 저장소를 한 번만 좁게 읽는다(그날과 지난 14일 할 일, 카테고리, 루틴). 전부 읽는 길은 쓰지 않는다.
+      let next = try await service.dayView(target, pastDays: includesPast ? PastTodos.windowDays : nil)
       guard generation == loadGeneration else { return }
       // 그날 할 일과 지난 할 일은 같은 읽기에서 함께 바꾼다(한쪽만 새로워 보이지 않게).
-      snapshot = next
-      categories = allCategories
-      past = nextPast
+      snapshot = next.snapshot
+      categories = next.categories
+      past = next.past
       kept.formSymmetricDifference(pendingFlips)
       pendingFlips.removeAll()
     } catch {

@@ -54,7 +54,7 @@ struct TodayScreen: View {
   /// 큰 제목 "오늘", 그 아래 "12월 1일 화요일", 오른쪽에 `완료/전체`와 `+`. 부제목 자리가 iOS 17에는 없어 목록 위에 직접 쌓는다.
   /// 읽기 묶음(머리글)은 제목·날짜·`완료/전체`까지다. `+`는 따로 눌리는 버튼이라 묶음 밖에 둔다.
   private var header: some View {
-    let snapshot = screens.today.snapshot
+    let snapshot = screens.today.shown
     return HStack(alignment: .center, spacing: DesignTokens.Space.md) {
       HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.md) {
         VStack(alignment: .leading, spacing: DesignTokens.Space.xxs) {

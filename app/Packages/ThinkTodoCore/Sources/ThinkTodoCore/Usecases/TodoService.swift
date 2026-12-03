@@ -353,6 +353,32 @@ public struct TodoService: Sendable {
     return PastTodos.make(reference: reference, days: days, categories: all.categories, todos: all.todos)
   }
 
+  /// 하루 화면에 필요한 세 가지(그날, 카테고리, 지난 할 일)를 한 번에 읽는다. 결과는 `day(_:)`, `categories()`,
+  /// `pastTodos(before:days:)`를 따로 부른 것과 같지만 모든 할 일을 읽지 않고 필요한 것만 읽는다.
+  /// `pastDays`가 nil이면 지난 할 일은 읽지 않고 `past`는 비어 있다.
+  ///
+  /// 읽는 할 일: 그날과 지난 범위의 날짜에 속한 것, 그리고 살아 있는 루틴이 그날 만들 할 일의 결정적 id.
+  /// 루틴 후보 판정은 그 id의 할 일이 있는지만 본다(삭제됐거나 다른 날로 미뤄진 것도 결정한 것으로 센다).
+  /// 미룬 것은 날짜로 찾을 수 없어 id로 읽는다.
+  public func dayView(_ date: CalendarDate, pastDays: Int?) async throws -> DayView {
+    let reference = try await store.fetchReference()
+    let routineTodoIDs = reference.routines
+      .filter { $0.deletedAt == nil }
+      .map { DeterministicID.routineTodo(routineId: $0.id, date: date) }
+    var dates = [date]
+    if let pastDays, pastDays > 0 { dates += (1...pastDays).map { date.adding(days: -$0) } }
+    let todos = try await store.fetchTodos(dates: dates, ids: routineTodoIDs)
+
+    return DayView(
+      snapshot: DaySnapshot.make(
+        date: date, categories: reference.categories, todos: todos,
+        routines: reference.routines, skips: reference.routineSkips),
+      categories: Self.liveInOrder(reference.categories),
+      past: pastDays.map {
+        PastTodos.make(reference: date, days: $0, categories: reference.categories, todos: todos)
+      } ?? [])
+  }
+
   /// 삭제되지 않은 카테고리 전부. `sortOrder`, `createdAt`, `id` 순이다(`DaySnapshot.make`와 같은 규칙).
   public func categories() async throws -> [Category] {
     Self.liveInOrder(try await store.fetchAll().categories)

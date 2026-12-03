@@ -17,6 +17,18 @@ public actor InMemoryStore: LocalStore {
         categories: categories.all, todos: todos.all, routines: routines.all, routineSkips: routineSkips.all))
   }
 
+  public func fetchReference() -> ChangeSet {
+    StoreRules.canonical(ChangeSet(categories: categories.all, routines: routines.all, routineSkips: routineSkips.all))
+  }
+
+  public func fetchTodos(dates: [CalendarDate], ids: [UUID]) -> [Todo] {
+    guard !dates.isEmpty || !ids.isEmpty else { return [] }
+    let dateSet = Set(dates)
+    let idSet = Set(ids)
+    let matched = todos.all.filter { dateSet.contains($0.date) || idSet.contains($0.id) }
+    return StoreRules.canonical(ChangeSet(todos: matched)).todos
+  }
+
   public func saveLocal(_ changes: ChangeSet) {
     categories.saveLocal(changes.categories)
     todos.saveLocal(changes.todos)

@@ -22,6 +22,12 @@ enum TodayColumnText {
     return "\(lead) · \(count)"
   }
 
+  /// 날짜를 막 바꿔 아직 읽는 중일 때의 부제. 개수 대신 "불러오는 중"을 쓴다("할 일 없음"으로 잘못 읽히지 않게).
+  static func loadingSubtitle(date: CalendarDate, today: CalendarDate) -> String {
+    guard let lead = lead(date: date, today: today) else { return "불러오는 중" }
+    return "\(lead) · 불러오는 중"
+  }
+
   /// 부제의 앞부분. 오늘은 날짜 글, 이틀 안은 말, 그 밖은 없음.
   private static func lead(date: CalendarDate, today: CalendarDate) -> String? {
     if date == today { return fullDay(date) }

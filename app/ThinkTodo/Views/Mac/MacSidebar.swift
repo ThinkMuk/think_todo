@@ -73,8 +73,8 @@
 
     private var progressBox: some View {
       SidebarProgressBox(
-        progress: SidebarContent.ringProgress(of: screens.today.snapshot), doneCount: briefing.doneCount,
-        totalCount: briefing.totalCount, message: briefing.message)
+        progress: SidebarContent.ringProgress(of: screens.today.shown), doneCount: briefing.doneCount,
+        totalCount: briefing.totalCount, message: screens.today.isSettled ? briefing.message : "")
     }
 
     // MARK: 달력 상자

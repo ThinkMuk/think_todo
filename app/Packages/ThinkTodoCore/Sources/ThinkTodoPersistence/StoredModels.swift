@@ -131,6 +131,11 @@ final class StoredTodo: StoredRecord {
     FetchDescriptor(predicate: #Predicate<StoredTodo> { ids.contains($0.recordID) })
   }
 
+  /// 날짜가 `dates`에 들거나(`YYYY-MM-DD` 글자) id가 `ids`에 드는 할 일. 거르기는 SQL이 한다.
+  static func fetchDescriptor(dates: [String], ids: [UUID]) -> FetchDescriptor<StoredTodo> {
+    FetchDescriptor(predicate: #Predicate<StoredTodo> { dates.contains($0.date) || ids.contains($0.recordID) })
+  }
+
   static func pendingDescriptor() -> FetchDescriptor<StoredTodo> {
     FetchDescriptor(predicate: #Predicate<StoredTodo> { $0.pending })
   }

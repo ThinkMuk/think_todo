@@ -43,6 +43,10 @@ public final class SwiftDataStore: LocalStore {
   }
 
   public func fetchAll() async throws -> ChangeSet { try await backend.fetchAll() }
+  public func fetchReference() async throws -> ChangeSet { try await backend.fetchReference() }
+  public func fetchTodos(dates: [CalendarDate], ids: [UUID]) async throws -> [Todo] {
+    try await backend.fetchTodos(dates: dates, ids: ids)
+  }
   public func saveLocal(_ changes: ChangeSet) async throws { try await backend.saveLocal(changes) }
   public func pending(limit: Int) async throws -> ChangeSet { try await backend.pending(limit: limit) }
   public func markPushed(_ sent: ChangeSet) async throws { try await backend.markPushed(sent) }
@@ -80,6 +84,35 @@ private actor Backend: ModelActor {
         todos: try records(StoredTodo.self, matching: FetchDescriptor()),
         routines: try records(StoredRoutine.self, matching: FetchDescriptor()),
         routineSkips: try records(StoredRoutineSkip.self, matching: FetchDescriptor())))
+  }
+
+  func fetchReference() throws -> ChangeSet {
+    StoreRules.canonical(
+      ChangeSet(
+        categories: try records(StoredCategory.self, matching: FetchDescriptor()),
+        routines: try records(StoredRoutine.self, matching: FetchDescriptor()),
+        routineSkips: try records(StoredRoutineSkip.self, matching: FetchDescriptor())))
+  }
+
+  /// 날짜와 id를 `idBatchSize`개씩 나눠 읽는다(SQL 변수 제한). 한 묶음의 변수는 둘을 합쳐도 제한 안이다.
+  /// 같은 할 일이 한 묶음은 날짜로, 다른 묶음은 id로 걸릴 수 있어 id로 한 번 더 걸러 낸다.
+  func fetchTodos(dates: [CalendarDate], ids: [UUID]) throws -> [Todo] {
+    let dateStrings = Array(Set(dates.map(\.string)))
+    let uniqueIDs = Array(Set(ids))
+    var found: [UUID: Todo] = [:]
+    var start = 0
+    while start < dateStrings.count || start < uniqueIDs.count {
+      let end = start + Self.idBatchSize
+      let descriptor = StoredTodo.fetchDescriptor(
+        dates: Self.slice(dateStrings, start, end), ids: Self.slice(uniqueIDs, start, end))
+      for todo in try records(StoredTodo.self, matching: descriptor) { found[todo.id] = todo }
+      start = end
+    }
+    return StoreRules.canonical(ChangeSet(todos: Array(found.values))).todos
+  }
+
+  private static func slice<T>(_ items: [T], _ start: Int, _ end: Int) -> [T] {
+    start < items.count ? Array(items[start..<min(end, items.count)]) : []
   }
 
   func saveLocal(_ changes: ChangeSet) throws {

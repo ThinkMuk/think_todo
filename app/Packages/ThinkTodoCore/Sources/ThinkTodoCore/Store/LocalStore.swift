@@ -25,6 +25,10 @@ public struct ChangeSet: Codable, Equatable, Sendable {
 public protocol LocalStore: Sendable {
   /// 삭제 표시 포함 전부. 순서는 `StoreRules.canonical`을 따른다.
   func fetchAll() async throws -> ChangeSet
+  /// 할 일을 뺀 나머지(카테고리, 루틴, 건너뛰기) 전부. `todos`는 빈 배열. 순서 규칙은 `fetchAll`과 같다.
+  func fetchReference() async throws -> ChangeSet
+  /// `date`가 `dates`에 들거나 `id`가 `ids`에 든 할 일. 삭제 표시된 것도 포함. 순서 규칙은 `fetchAll`과 같다.
+  func fetchTodos(dates: [CalendarDate], ids: [UUID]) async throws -> [Todo]
   /// 저장하고 미전송 표시를 단다. 규칙은 `StoreRules.localSave`.
   func saveLocal(_ changes: ChangeSet) async throws
   /// 미전송 레코드를 오래된 것(`updatedAt`)부터 종류와 관계없이 최대 `limit`개. 삭제 표시도 포함한다.

@@ -72,14 +72,17 @@ struct TodayBriefingList: View {
   private var rows: some View {
     let briefing = model.briefing
 
-    BriefingSummaryLine(briefing.message)
-      // 위로는 머리(제목·날짜)에 붙고, 아래로는 첫 섹션 머리글과 떨어진다.
-      .padding(.top, DesignTokens.Space.xs)
-      .padding(.bottom, DesignTokens.Space.sm)
-      .listRowInsets(Self.rowInsets)
-      .listRowSeparator(.hidden)
-      .listRowBackground(Color.clear)
-      .selectionDisabled()
+    // 날짜를 막 바꿔 아직 읽는 중이면 문장을 비운다("오늘 잡힌 일이 없어요"로 잘못 읽히지 않게).
+    if model.isSettled {
+      BriefingSummaryLine(briefing.message)
+        // 위로는 머리(제목·날짜)에 붙고, 아래로는 첫 섹션 머리글과 떨어진다.
+        .padding(.top, DesignTokens.Space.xs)
+        .padding(.bottom, DesignTokens.Space.sm)
+        .listRowInsets(Self.rowInsets)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .selectionDisabled()
+    }
 
     if !briefing.overdue.isEmpty {
       Section {

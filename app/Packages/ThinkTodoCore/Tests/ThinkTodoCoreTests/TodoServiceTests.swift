@@ -1306,6 +1306,85 @@ private func newRoutine(
     #expect(listed.first { $0.id == uuid(202) }?.isActive == false)
   }
 
+  // MARK: dayView: 옛 경로(day, categories, pastTodos)와 같은 값을 내야 한다
+
+  /// 옛 경로 세 호출의 결과와 `dayView`의 세 값이 같은가. 날짜와 지난 범위를 여러 가지로 본다.
+  private func expectDayViewMatchesOldPath(_ service: TodoService, sourceLocation: SourceLocation = #_sourceLocation)
+    async throws
+  {
+    let dates = [day, day.adding(days: -1), day.adding(days: 1), day.adding(days: 3), day.adding(days: -20)]
+    for date in dates {
+      for pastDays in [nil, 0, 1, 14, 30] as [Int?] {
+        let view = try await service.dayView(date, pastDays: pastDays)
+        #expect(
+          view.snapshot == (try await service.day(date)), "snapshot \(date) \(String(describing: pastDays))",
+          sourceLocation: sourceLocation)
+        #expect(view.categories == (try await service.categories()), "categories", sourceLocation: sourceLocation)
+        let expectedPast: [PastTodo]
+        if let pastDays {
+          expectedPast = try await service.pastTodos(before: date, days: pastDays)
+        } else {
+          expectedPast = []
+        }
+        #expect(
+          view.past == expectedPast, "past \(date) \(String(describing: pastDays))", sourceLocation: sourceLocation)
+      }
+    }
+  }
+
+  @Test(arguments: DayViewScenario.allCases)
+  func dayViewMatchesTheThreeSeparateReads(scenario: DayViewScenario) async throws {
+    let f = Fixture()
+    try await seedDayViewScenario(scenario, into: f)
+
+    try await expectDayViewMatchesOldPath(f.service)
+  }
+
+  @Test func dayViewOfEmptyStoreIsEmpty() async throws {
+    let f = Fixture()
+
+    let view = try await f.service.dayView(day, pastDays: PastTodos.windowDays)
+
+    #expect(view.snapshot.groups.isEmpty)
+    #expect(view.snapshot.candidates.isEmpty)
+    #expect(view.categories.isEmpty)
+    #expect(view.past.isEmpty)
+  }
+
+  @Test func dayViewWithoutPastDaysLeavesPastEmpty() async throws {
+    let f = Fixture()
+    _ = try await f.service.addTodo(title: "어제", date: day.adding(days: -1), categoryId: nil)
+    _ = try await f.service.addTodo(title: "오늘", date: day, categoryId: nil)
+
+    let view = try await f.service.dayView(day, pastDays: nil)
+
+    #expect(view.past.isEmpty)
+    #expect(view.snapshot.totalCount == 1)
+  }
+
+  @Test func dayViewReadsOnlyTheTodosItNeeds() async throws {
+    let f = Fixture()
+    // 그날과 지난 범위 밖의 할 일은 읽지 않는다. 읽은 할 일은 `dates`와 루틴 id로 정해진다.
+    let spy = SpyStore(base: f.store)
+    let service = TodoService(store: spy, now: { f.clock.now })
+    _ = try await service.addTodo(title: "범위 안", date: day.adding(days: -2), categoryId: nil)
+    _ = try await service.addTodo(title: "그날", date: day, categoryId: nil)
+    _ = try await service.addTodo(title: "범위 밖", date: day.adding(days: -40), categoryId: nil)
+    _ = try await service.addTodo(title: "먼 훗날", date: day.adding(days: 40), categoryId: nil)
+    try await service.save(routine: newRoutine())
+    spy.reset()
+
+    _ = try await service.dayView(day, pastDays: 14)
+
+    let calls = spy.calls
+    #expect(calls.fetchAll == 0)
+    #expect(calls.fetchReference == 1)
+    #expect(calls.fetchTodos.count == 1)
+    let request = try #require(calls.fetchTodos.first)
+    #expect(Set(request.dates) == Set([day] + (1...14).map { day.adding(days: -$0) }))
+    #expect(request.ids == [DeterministicID.routineTodo(routineId: newRoutine().id, date: day)])
+  }
+
   @Test func monthProgressExcludesCandidatesAndDeleted() async throws {
     let f = Fixture()
     let dec = { (d: Int) in CalendarDate(year: 2026, month: 12, day: d) }
@@ -1685,6 +1764,166 @@ private func newRoutine(
     try await f.service.postpone(todo.id, to: CalendarDate(year: 1, month: 1, day: 1))
     #expect(try await f.todo(todo.id)?.date == CalendarDate(year: 1, month: 1, day: 1))
   }
+}
+
+/// `dayView`와 옛 경로가 같은지 볼 자료의 모양들(`seedDayViewScenario`).
+enum DayViewScenario: String, CaseIterable, Sendable, CustomTestStringConvertible {
+  case multipleDates
+  case deletedTodos
+  case deletedAndUnknownCategories
+  case routinesThatApply
+  case routineTodoPostponedElsewhere
+  case routineTodoDeleted
+  case mixedSkips
+
+  var testDescription: String { rawValue }
+}
+
+/// 어느 모양이든 깔리는 바탕: 카테고리 둘, 여러 날짜의 할 일(지난 범위 14일의 경계 안팎 포함), 끝낸 것.
+private func seedDayViewBase(into f: Fixture) async throws {
+  let a = newCategory(1, name: "A")
+  let b = newCategory(2, name: "B")
+  try await f.service.save(category: b)
+  try await f.service.save(category: a)
+  var tick = 10
+  func add(_ title: String, _ date: CalendarDate, _ category: UUID?) async throws -> Todo {
+    tick += 7
+    f.clock.set(at(tick))
+    return try await f.service.addTodo(title: title, date: date, categoryId: category)
+  }
+  _ = try await add("오늘 A", day, a.id)
+  _ = try await add("오늘 B", day, b.id)
+  let todayLoose = try await add("오늘 미분류", day, nil)
+  _ = try await add("어제 A", day.adding(days: -1), a.id)
+  let yesterdayB = try await add("어제 B", day.adding(days: -1), b.id)
+  let older = try await add("닷새 전", day.adding(days: -5), a.id)
+  _ = try await add("열나흘 전(경계)", day.adding(days: -14), nil)
+  _ = try await add("보름 전(범위 밖)", day.adding(days: -15), a.id)
+  _ = try await add("스무 날 전", day.adding(days: -20), b.id)
+  _ = try await add("모레", day.adding(days: 2), a.id)
+  _ = try await add("사흘 뒤", day.adding(days: 3), nil)
+  try await f.service.toggleDone(todayLoose.id)
+  try await f.service.toggleDone(yesterdayB.id)
+  try await f.service.toggleDone(older.id)
+}
+
+private func seedDayViewScenario(_ scenario: DayViewScenario, into f: Fixture) async throws {
+  try await seedDayViewBase(into: f)
+  func routine(
+    _ n: Int, weekdays: [Int] = Array(1...7), start: CalendarDate = day.adding(days: -30), active: Bool = true
+  )
+    -> Routine
+  {
+    Routine(
+      id: uuid(200 + n), title: "루틴\(n)", memo: nil, categoryId: nil, weekdays: weekdays, startDate: start,
+      sortOrder: n, isActive: active, createdAt: at(0), updatedAt: at(0))
+  }
+
+  switch scenario {
+  case .multipleDates:
+    break
+
+  case .deletedTodos:
+    let all = try await f.store.fetchAll().todos
+    for title in ["오늘 B", "어제 A", "닷새 전", "사흘 뒤", "보름 전(범위 밖)"] {
+      try await f.service.delete(todo: try #require(all.first { $0.title == title }).id)
+    }
+
+  case .deletedAndUnknownCategories:
+    try await f.service.delete(category: uuid(1))
+    // 서버에 아직 안 올라와 모르는 카테고리를 가리키는 할 일.
+    let stray = Todo(
+      id: uuid(900), date: day, title: "모르는 카테고리", memo: nil, categoryId: uuid(77), isDone: false, doneAt: nil,
+      sortOrder: 0, routineId: nil, createdAt: at(1), updatedAt: at(1))
+    let strayPast = Todo(
+      id: uuid(901), date: day.adding(days: -3), title: "지난 모르는 카테고리", memo: nil, categoryId: uuid(77),
+      isDone: false, doneAt: nil, sortOrder: 0, routineId: nil, createdAt: at(1), updatedAt: at(1))
+    try await f.store.saveLocal(ChangeSet(todos: [stray, strayPast]))
+
+  case .routinesThatApply:
+    // 화요일(day): 1은 매일, 2는 화요일만이라 후보. 3(월요일만), 4(꺼 둠), 5(시작 전)는 후보가 아니다.
+    for r in [
+      routine(1), routine(2, weekdays: [2]), routine(3, weekdays: [1]), routine(4, active: false),
+      routine(5, start: day.adding(days: 2)),
+    ] {
+      try await f.service.save(routine: r)
+    }
+
+  case .routineTodoPostponedElsewhere:
+    let r1 = routine(1)
+    let r2 = routine(2, weekdays: [2])
+    try await f.service.save(routine: r1)
+    try await f.service.save(routine: r2)
+    // 받아들인 뒤 다른 날로 미룬다. 그날에는 더 이상 없지만 결정한 것이라 후보로 돌아오지 않는다.
+    let later = try await f.service.accept(routine: r1, on: day)
+    try await f.service.postpone(later.id, to: day.adding(days: 3))
+    let earlier = try await f.service.accept(routine: r2, on: day)
+    try await f.service.postpone(earlier.id, to: day.adding(days: -2))
+    let yesterday = try await f.service.accept(routine: r1, on: day.adding(days: -1))
+    try await f.service.postpone(yesterday.id, to: day)
+
+  case .routineTodoDeleted:
+    let r1 = routine(1)
+    let r2 = routine(2, weekdays: [2])
+    try await f.service.save(routine: r1)
+    try await f.service.save(routine: r2)
+    let deleted = try await f.service.accept(routine: r1, on: day)
+    try await f.service.delete(todo: deleted.id)
+    let pastDeleted = try await f.service.accept(routine: r1, on: day.adding(days: -1))
+    try await f.service.delete(todo: pastDeleted.id)
+    _ = try await f.service.accept(routine: r2, on: day)
+
+  case .mixedSkips:
+    let r1 = routine(1)
+    let r2 = routine(2, weekdays: [2])
+    let r3 = routine(3, weekdays: [1, 2])
+    for r in [r1, r2, r3] { try await f.service.save(routine: r) }
+    try await f.service.skip(routine: r1, on: day)
+    try await f.service.skip(routine: r2, on: day.adding(days: -1))
+    try await f.service.skip(routine: r1, on: day.adding(days: 1))
+    _ = try await f.service.accept(routine: r3, on: day.adding(days: -1))
+    // 삭제 표시된 건너뛰기도 결정한 것으로 센다.
+    let tombstone = RoutineSkip(
+      id: DeterministicID.routineSkip(routineId: r2.id, date: day), routineId: r2.id, date: day,
+      createdAt: at(1), updatedAt: at(2), deletedAt: at(2))
+    try await f.store.saveLocal(ChangeSet(routineSkips: [tombstone]))
+  }
+}
+
+/// 어떤 읽기가 몇 번, 무엇을 물으며 불렸는지 세는 저장소(테스트 전용). 나머지는 `InMemoryStore`에 맡긴다.
+private final class SpyStore: LocalStore {
+  struct Calls: Sendable {
+    var fetchAll = 0
+    var fetchReference = 0
+    var fetchTodos: [(dates: [CalendarDate], ids: [UUID])] = []
+  }
+
+  private let base: InMemoryStore
+  private let state = OSAllocatedUnfairLock(initialState: Calls())
+
+  init(base: InMemoryStore) { self.base = base }
+
+  var calls: Calls { state.withLock { $0 } }
+  func reset() { state.withLock { $0 = Calls() } }
+
+  func fetchAll() async throws -> ChangeSet {
+    state.withLock { $0.fetchAll += 1 }
+    return await base.fetchAll()
+  }
+  func fetchReference() async throws -> ChangeSet {
+    state.withLock { $0.fetchReference += 1 }
+    return await base.fetchReference()
+  }
+  func fetchTodos(dates: [CalendarDate], ids: [UUID]) async throws -> [Todo] {
+    state.withLock { $0.fetchTodos.append((dates, ids)) }
+    return await base.fetchTodos(dates: dates, ids: ids)
+  }
+  func saveLocal(_ changes: ChangeSet) async throws { await base.saveLocal(changes) }
+  func pending(limit: Int) async throws -> ChangeSet { await base.pending(limit: limit) }
+  func markPushed(_ sent: ChangeSet) async throws { await base.markPushed(sent) }
+  func mergeRemote(_ changes: ChangeSet) async throws { await base.mergeRemote(changes) }
+  func lastPulledSeq() async throws -> Int64 { await base.lastPulledSeq() }
+  func setLastPulledSeq(_ seq: Int64) async throws { await base.setLastPulledSeq(seq) }
 }
 
 private func todoNamed(_ id: UUID) -> Todo {

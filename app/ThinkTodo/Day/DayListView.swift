@@ -84,7 +84,7 @@ struct DayListView<Header: View, Footer: View>: View {
 
   private var addScrollKey: AddScrollKey? {
     guard let addTarget else { return nil }
-    let count = model.snapshot.groups.first { $0.category?.id == addTarget.categoryId }?.todos.count ?? 0
+    let count = model.shown.groups.first { $0.category?.id == addTarget.categoryId }?.todos.count ?? 0
     return AddScrollKey(target: addTarget, count: count)
   }
 
@@ -100,7 +100,7 @@ struct DayListView<Header: View, Footer: View>: View {
         .environment(\.editMode, $editMode)
       #endif
       .overlay {
-        // 날짜를 막 바꾸어 아직 읽는 중일 때(스냅샷 날짜가 다를 때)는 빈 화면 안내를 띄우지 않는다.
+        // 날짜를 막 바꾸어 아직 읽는 중일 때(`isSettled`가 false)는 빈 화면 안내를 띄우지 않는다.
         // 머리글이 있으면 안내는 목록 안의 줄로 그린다.
         if isEmpty && !hasHeader {
           emptyState
@@ -118,7 +118,7 @@ struct DayListView<Header: View, Footer: View>: View {
         if reordering { addTarget = nil }
       }
       // 입력 줄이 열린 섹션이 사라지면(마지막 할 일을 지움, 동기화) 입력 줄도 닫는다.
-      .onChange(of: model.snapshot.groups.map { $0.category?.id }) { _, ids in
+      .onChange(of: model.shown.groups.map { $0.category?.id }) { _, ids in
         if let addTarget, !ids.contains(addTarget.categoryId) { self.addTarget = nil }
       }
       // 스택 바깥에 칠하면 스택 루트의 시스템 배경이 가린다. 내용을 창 전체로 늘리고 안전 영역까지 칠한다.
@@ -175,7 +175,7 @@ struct DayListView<Header: View, Footer: View>: View {
         .selectionDisabled()
     }
 
-    ForEach(model.snapshot.groups, id: \.category?.id) { group in
+    ForEach(model.shown.groups, id: \.category?.id) { group in
       Section {
         ForEach(group.todos) { todo in
           row(todo, colorHex: group.category?.color, isLast: todo.id == group.todos.last?.id)
@@ -251,9 +251,9 @@ struct DayListView<Header: View, Footer: View>: View {
       }
     }
 
-    if !model.snapshot.candidates.isEmpty {
+    if !model.shown.candidates.isEmpty {
       Section {
-        ForEach(model.snapshot.candidates) { routine in
+        ForEach(model.shown.candidates) { routine in
           CandidateRow(
             routine: routine,
             onAccept: { Task { await model.accept(routine) } },
@@ -347,7 +347,7 @@ struct DayListView<Header: View, Footer: View>: View {
   }
 
   private var isEmpty: Bool {
-    model.snapshot.date == model.date && model.snapshot.groups.isEmpty && model.snapshot.candidates.isEmpty
+    model.isSettled && model.shown.groups.isEmpty && model.shown.candidates.isEmpty
   }
 
   /// 순서 편집 중인지(iOS의 편집 모드). 맥에는 편집 모드가 없다.

@@ -139,6 +139,10 @@ private final class InterruptibleStore: LocalStore {
   }
 
   func fetchAll() async throws -> ChangeSet { await base.fetchAll() }
+  func fetchReference() async throws -> ChangeSet { await base.fetchReference() }
+  func fetchTodos(dates: [CalendarDate], ids: [UUID]) async throws -> [Todo] {
+    await base.fetchTodos(dates: dates, ids: ids)
+  }
   func saveLocal(_ changes: ChangeSet) async throws { await base.saveLocal(changes) }
   func pending(limit: Int) async throws -> ChangeSet { await base.pending(limit: limit) }
   func markPushed(_ sent: ChangeSet) async throws {

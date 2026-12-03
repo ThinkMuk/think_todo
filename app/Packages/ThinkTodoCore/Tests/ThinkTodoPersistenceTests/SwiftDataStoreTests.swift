@@ -165,6 +165,73 @@ private struct TempStoreLocation {
     #expect(try await store.pending(limit: 5_000).isEmpty)
   }
 
+  // MARK: - 좁힌 읽기
+
+  @Test func dayViewMatchesTheSeparateReadsOnAFileStore() async throws {
+    // `TodoServiceTests`의 비교를 진짜 SwiftData 파일 저장소에서 한 번 더 본다(SQL 거르기와 나눠 읽기 경로).
+    let location = TempStoreLocation()
+    defer { location.remove() }
+    let seedStore = try SwiftDataStore(url: location.url)
+    let seeded = TodoService(store: seedStore, now: { at(0) })
+
+    let a = ThinkTodoCore.Category(
+      id: uuid(1), name: "A", color: "#F2C94C", sortOrder: 1, createdAt: at(0), updatedAt: at(0))
+    let gone = ThinkTodoCore.Category(
+      id: uuid(2), name: "B", color: "#2F80ED", sortOrder: 2, createdAt: at(0), updatedAt: at(0))
+    try await seeded.save(category: a)
+    try await seeded.save(category: gone)
+    try await seeded.delete(category: gone.id)
+    var added: [Todo] = []
+    for (offset, categoryId) in [
+      (0, a.id), (0, gone.id), (0, nil), (-1, a.id), (-5, nil), (-14, a.id), (-15, a.id), (-30, nil), (2, a.id),
+    ] {
+      added.append(
+        try await seeded.addTodo(title: "t\(offset)", date: day.adding(days: offset), categoryId: categoryId))
+    }
+    try await seeded.toggleDone(added[0].id)
+    try await seeded.delete(todo: added[3].id)
+    // 모르는 카테고리를 가리키는 할 일.
+    let stray = Todo(
+      id: uuid(150), date: day, title: "모름", memo: nil, categoryId: uuid(77), isDone: false, doneAt: nil,
+      sortOrder: 0, routineId: nil, createdAt: at(1), updatedAt: at(1))
+    try await seedStore.saveLocal(ChangeSet(todos: [stray]))
+
+    let everyday = Routine(
+      id: uuid(201), title: "매일", memo: nil, categoryId: nil, weekdays: Array(1...7),
+      startDate: day.adding(days: -30), sortOrder: 1, isActive: true, createdAt: at(0), updatedAt: at(0))
+    let tuesdays = Routine(
+      id: uuid(202), title: "화요일", memo: nil, categoryId: a.id, weekdays: [2],
+      startDate: day.adding(days: -30), sortOrder: 2, isActive: true, createdAt: at(0), updatedAt: at(0))
+    let mondays = Routine(
+      id: uuid(203), title: "월요일", memo: nil, categoryId: nil, weekdays: [1],
+      startDate: day.adding(days: -30), sortOrder: 3, isActive: true, createdAt: at(0), updatedAt: at(0))
+    for routine in [everyday, tuesdays, mondays] { try await seeded.save(routine: routine) }
+    let postponed = try await seeded.accept(routine: everyday, on: day)
+    try await seeded.postpone(postponed.id, to: day.adding(days: 3))
+    let deleted = try await seeded.accept(routine: tuesdays, on: day.adding(days: -7))
+    try await seeded.delete(todo: deleted.id)
+    try await seeded.skip(routine: mondays, on: day.adding(days: -1))
+    try await seeded.skip(routine: everyday, on: day.adding(days: 1))
+
+    // 새 인스턴스로 다시 열어 읽는다(저장할 때 쓴 컨텍스트의 객체가 읽기를 가리지 않게).
+    let service = TodoService(store: try SwiftDataStore(url: location.url), now: { at(0) })
+    for date in [day, day.adding(days: -1), day.adding(days: -7), day.adding(days: 1), day.adding(days: 3)] {
+      for pastDays in [nil, 1, 14] as [Int?] {
+        let view = try await service.dayView(date, pastDays: pastDays)
+        #expect(view.snapshot == (try await service.day(date)))
+        #expect(view.categories == (try await service.categories()))
+        var expectedPast: [PastTodo] = []
+        if let pastDays { expectedPast = try await service.pastTodos(before: date, days: pastDays) }
+        #expect(view.past == expectedPast)
+      }
+    }
+    // 비교가 빈 값끼리의 일치가 아님을 확인한다.
+    let view = try await service.dayView(day, pastDays: 14)
+    #expect(view.snapshot.totalCount == 4)
+    #expect(view.snapshot.candidates.map(\.id) == [tuesdays.id])
+    #expect(!view.past.isEmpty)
+  }
+
   // MARK: - 같은 파일을 연 다른 인스턴스(위젯 프로세스)의 쓰기
 
   // iOS에서는 앱과 위젯 확장이 같은 SQLite 파일을 각자 `SwiftDataStore`로 연다. 여기서는 한 프로세스 안에서

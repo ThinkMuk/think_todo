@@ -40,12 +40,17 @@
 
     /// 왼쪽에 제목과 부제, 오른쪽에 `‹ 오늘 ›`. 좁아지면 글이 줄고 단추는 그대로 둔다.
     private var head: some View {
-      let counts = filter.counts(in: model.snapshot)
+      let counts = filter.counts(in: model.shown)
       let date = model.date
+      // 읽는 중에는 개수를 말하지 않는다(0개로 읽혀 "할 일 없음"이 잠깐 보이지 않게).
+      let subtitle =
+        model.isSettled
+        ? TodayColumnText.subtitle(date: date, today: today, done: counts.done, total: counts.total)
+        : TodayColumnText.loadingSubtitle(date: date, today: today)
       return HStack(alignment: .center, spacing: DesignTokens.Space.sm) {
         MacColumnTitle(
           title: TodayColumnText.title(date: date, today: today),
-          subtitle: TodayColumnText.subtitle(date: date, today: today, done: counts.done, total: counts.total),
+          subtitle: subtitle,
           titleFont: DesignTokens.Typography.title
         )
         Spacer(minLength: 0)
@@ -128,12 +133,12 @@
     }
 
     private var groups: [DaySnapshot.Group] {
-      filter.apply(to: model.snapshot.groups)
+      filter.apply(to: model.shown.groups)
     }
 
     /// 루틴 후보는 할 일과 같이 거른다.
     private var candidates: [Routine] {
-      filter.apply(to: model.snapshot.candidates, categories: model.categories)
+      filter.apply(to: model.shown.candidates, categories: model.categories)
     }
 
     private var list: some View {
@@ -164,9 +169,9 @@
       .scrollContentBackground(.hidden)
     }
 
-    /// 날짜를 막 바꾸어 아직 읽는 중일 때(스냅샷 날짜가 다를 때)는 빈 안내를 띄우지 않는다.
+    /// 날짜를 막 바꾸어 아직 읽는 중일 때(`isSettled`가 false)는 빈 안내를 띄우지 않는다.
     private var isEmpty: Bool {
-      model.snapshot.date == model.date && groups.isEmpty && overdue.isEmpty && candidates.isEmpty
+      model.isSettled && groups.isEmpty && overdue.isEmpty && candidates.isEmpty
     }
 
     private var emptyRow: some View {

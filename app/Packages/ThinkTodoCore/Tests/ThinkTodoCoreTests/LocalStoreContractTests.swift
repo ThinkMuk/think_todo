@@ -43,6 +43,13 @@ private func todo(_ n: Int, title: String = "t", updatedAt: Date, deletedAt: Dat
     sortOrder: n, routineId: nil, createdAt: at(0), updatedAt: updatedAt, deletedAt: deletedAt)
 }
 
+// 날짜와 `createdAt`을 정해 만드는 할 일. 읽기 좁히기(`fetchTodos`)의 날짜 거르기와 순서를 볼 때 쓴다.
+private func todo(_ n: Int, on date: CalendarDate, createdAt: Date = at(0), deletedAt: Date? = nil) -> Todo {
+  Todo(
+    id: uuid(100 + n), date: date, title: "t\(n)", memo: nil, categoryId: nil, isDone: false, doneAt: nil,
+    sortOrder: n, routineId: nil, createdAt: createdAt, updatedAt: at(10), deletedAt: deletedAt)
+}
+
 private func routine(_ n: Int, title: String = "r", updatedAt: Date, deletedAt: Date? = nil) -> Routine {
   Routine(
     id: uuid(200 + n), title: title, memo: nil, categoryId: nil, weekdays: [1, 2, 3], startDate: day,
@@ -379,5 +386,137 @@ private func skip(_ n: Int, updatedAt: Date, deletedAt: Date? = nil) -> RoutineS
     #expect(try await store.lastPulledSeq() == 0)
     #expect(Set(try await store.fetchAll().todos.map(\.id)) == [pendingTodo.id, pushedTodo.id])
     #expect(try await store.pending(limit: 100).todos.map(\.id) == [pendingTodo.id])
+  }
+  // MARK: - 좁힌 읽기
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchReferenceReturnsEverythingButTodos(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    // 삭제 표시된 것도 들어 있고, `createdAt`이 저장 순서와 다르게 섞여 있다.
+    let lateCategory = ThinkTodoCore.Category(
+      id: uuid(1), name: "c", color: "#F2C94C", sortOrder: 1, createdAt: at(5), updatedAt: at(1), deletedAt: nil)
+    let deletedCategory = category(2, updatedAt: at(2), deletedAt: at(2))
+    let lateRoutine = Routine(
+      id: uuid(201), title: "r", memo: nil, categoryId: nil, weekdays: [1], startDate: day, sortOrder: 1,
+      isActive: true, createdAt: at(7), updatedAt: at(1), deletedAt: nil)
+    let deletedRoutine = routine(2, updatedAt: at(2), deletedAt: at(2))
+    try await store.saveLocal(
+      ChangeSet(
+        categories: [lateCategory, deletedCategory], todos: [todo(1, updatedAt: at(1))],
+        routines: [lateRoutine, deletedRoutine],
+        routineSkips: [skip(2, updatedAt: at(2)), skip(1, updatedAt: at(1), deletedAt: at(1))]))
+
+    let reference = try await store.fetchReference()
+    let all = try await store.fetchAll()
+
+    #expect(reference.todos.isEmpty)
+    #expect(reference.categories == all.categories)
+    #expect(reference.routines == all.routines)
+    #expect(reference.routineSkips == all.routineSkips)
+    #expect(reference.categories.count == 2)
+    #expect(reference.routines.count == 2)
+    #expect(reference.routineSkips.count == 2)
+    // 순서는 `fetchAll`과 같다: 종류별로 `createdAt`, `id`.
+    #expect(reference.categories.map(\.id) == [deletedCategory.id, lateCategory.id])
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchReferenceOfEmptyStoreIsEmpty(kind: StoreKind) async throws {
+    #expect(try await kind.makeStore().fetchReference().isEmpty)
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosFiltersByDate(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    let other = day.adding(days: 1)
+    let third = day.adding(days: 2)
+    let onDay = todo(1, on: day)
+    let onOther = todo(2, on: other)
+    let onThird = todo(3, on: third)
+    try await store.saveLocal(ChangeSet(todos: [onDay, onOther, onThird]))
+
+    #expect(try await store.fetchTodos(dates: [day], ids: []) == [onDay])
+    #expect(try await store.fetchTodos(dates: [day, third], ids: []) == [onDay, onThird])
+    #expect(try await store.fetchTodos(dates: [day.adding(days: 9)], ids: []).isEmpty)
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosFiltersById(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    let onDay = todo(1, on: day)
+    let onOther = todo(2, on: day.adding(days: 1))
+    let onThird = todo(3, on: day.adding(days: 2))
+    try await store.saveLocal(ChangeSet(todos: [onDay, onOther, onThird]))
+
+    #expect(try await store.fetchTodos(dates: [], ids: [onOther.id]) == [onOther])
+    #expect(try await store.fetchTodos(dates: [], ids: [onThird.id, onDay.id]) == [onDay, onThird])
+    #expect(try await store.fetchTodos(dates: [], ids: [uuid(999)]).isEmpty)
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosUnionsDatesAndIdsWithoutDuplicates(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    let onDay = todo(1, on: day)
+    let onOther = todo(2, on: day.adding(days: 1))
+    let onThird = todo(3, on: day.adding(days: 2))
+    try await store.saveLocal(ChangeSet(todos: [onDay, onOther, onThird]))
+
+    // `onDay`는 날짜와 id 둘 다에 걸리고, `onThird`는 id로만 걸린다. 같은 id를 두 번 적어도 한 번만 나온다.
+    let found = try await store.fetchTodos(dates: [day, day], ids: [onDay.id, onThird.id, onThird.id])
+    #expect(found == [onDay, onThird])
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosWithEmptyInputsReturnsNothing(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    try await store.saveLocal(ChangeSet(todos: [todo(1, on: day), todo(2, on: day.adding(days: 1))]))
+
+    #expect(try await store.fetchTodos(dates: [], ids: []).isEmpty)
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosIncludesDeletedRecords(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    let live = todo(1, on: day)
+    let deletedOnDay = todo(2, on: day, deletedAt: at(10))
+    let deletedElsewhere = todo(3, on: day.adding(days: 5), deletedAt: at(10))
+    try await store.saveLocal(ChangeSet(todos: [live, deletedOnDay, deletedElsewhere]))
+
+    #expect(try await store.fetchTodos(dates: [day], ids: []) == [live, deletedOnDay])
+    #expect(try await store.fetchTodos(dates: [], ids: [deletedElsewhere.id]) == [deletedElsewhere])
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosOrdersLikeFetchAll(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    // `createdAt`이 같으면 id 순, 다르면 `createdAt` 순. 저장 순서와는 상관없다.
+    let todos = [
+      todo(3, on: day, createdAt: at(5)), todo(9, on: day, createdAt: at(0)),
+      todo(1, on: day.adding(days: 1), createdAt: at(5)), todo(4, on: day.adding(days: 2), createdAt: at(2)),
+    ]
+    try await store.saveLocal(ChangeSet(todos: todos))
+
+    let found = try await store.fetchTodos(dates: [day, day.adding(days: 1), day.adding(days: 2)], ids: [])
+
+    #expect(found == (try await store.fetchAll().todos))
+    #expect(found.map(\.id) == [uuid(109), uuid(104), uuid(101), uuid(103)])
+  }
+
+  @Test(arguments: StoreKind.allCases)
+  func fetchTodosHandlesMoreThanOneBatchOfDatesAndIds(kind: StoreKind) async throws {
+    let store = try kind.makeStore()
+    // 구현이 SQL 변수 제한 때문에 나눠 읽는 크기(400)를 넘는다. 한 할 일이 다른 묶음에서 날짜로, 또 id로 걸려도 한 번만 나와야 한다.
+    let todos = (0..<1000).map { todo($0, on: day.adding(days: $0)) }
+    try await store.saveLocal(ChangeSet(todos: todos))
+
+    let dates = (0..<450).map { day.adding(days: $0) }
+    let ids = (300..<900).map { uuid(100 + $0) }
+    let found = try await store.fetchTodos(dates: dates, ids: ids)
+
+    #expect(found.count == 900)
+    #expect(Set(found.map(\.id)) == Set((0..<900).map { uuid(100 + $0) }))
+    // 순서는 `fetchAll`을 같은 조건으로 거른 것과 같다.
+    let expected = Set((0..<900).map { uuid(100 + $0) })
+    #expect(found == (try await store.fetchAll().todos.filter { expected.contains($0.id) }))
   }
 }

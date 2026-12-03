@@ -74,6 +74,17 @@ import ThinkTodoCore
     #expect(TodayColumnText.subtitle(date: day, today: today, done: 0, total: 0) == expected)
   }
 
+  /// 날짜를 막 바꿔 아직 읽는 중이면 개수 자리에 "불러오는 중"을 쓴다("할 일 없음"으로 잘못 읽히지 않게).
+  @Test(arguments: [
+    (date: (12, 2), expected: "12월 2일 수요일 · 불러오는 중"),
+    (date: (12, 4), expected: "모레 · 불러오는 중"),
+    (date: (12, 1), expected: "어제 · 불러오는 중"),
+    (date: (12, 5), expected: "불러오는 중"),
+  ])
+  func loadingSubtitleHasNoCount(date pair: (Int, Int), expected: String) {
+    #expect(TodayColumnText.loadingSubtitle(date: date(pair.0, pair.1), today: today) == expected)
+  }
+
   /// 해가 바뀌어도 하루 차이는 말로 쓴다.
   @Test func wordsCrossTheYearBoundary() {
     let newYearsEve = date(12, 31)
