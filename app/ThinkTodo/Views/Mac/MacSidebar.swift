@@ -29,6 +29,8 @@
         .padding(.vertical, DesignTokens.Space.sm)
       }
       .scrollContentBackground(.hidden)
+      // 스크롤은 되지만 막대는 그리지 않는다(막대가 늘 보이는 설정이면 사이드바와 오늘 칸 사이에 굵은 띠로 남는다).
+      .scrollIndicators(.never)
     }
 
     /// 상자의 안쪽 여백과 틀.
