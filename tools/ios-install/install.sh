@@ -50,4 +50,8 @@ if ! xcrun devicectl device install app --device "$DEVICE" "$PRODUCT"; then
   echo "설치 실패. 아이폰이 같은 Wi-Fi에 있고 잠금이 풀려 있는지 본다." >&2
   exit 5
 fi
+# 마지막 성공 시각을 남긴다. schedule.sh의 예약이 이 파일의 나이를 보고 며칠 지났는지 센다.
+STATE_DIR="${THINKTODO_STATE_DIR:-$HOME/.local/share/thinktodo-ios-install}"
+mkdir -p "$STATE_DIR"
+touch "$STATE_DIR/last-success"
 echo "설치 끝: $(date '+%Y-%m-%d %H:%M'). 7일 안에 다시 돌린다."
