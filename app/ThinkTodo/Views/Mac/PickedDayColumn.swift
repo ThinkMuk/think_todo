@@ -111,6 +111,13 @@
         })
     }
 
+    /// 카테고리 머리글의 +: 위 입력 줄의 칩을 그 카테고리로 바꾸고 입력 칸에 포커스를 준다(직접 고른 값으로 센다).
+    /// 맥은 입력 줄이 늘 칸 위에 떠 있어, iOS처럼 섹션 안에 줄을 새로 열지 않는다.
+    private func startAdding(in categoryId: UUID?) {
+      chip.userPicked(categoryId)
+      isFocused = true
+    }
+
     private func submit() {
       let title = text
       // 지워진 카테고리를 고른 채로 두었으면 미분류로 넣는다(없는 id로 할 일을 만들지 않는다).
@@ -154,10 +161,14 @@
             }
           } header: {
             MacSectionHeader {
-              CategorySectionHeader(
-                name: group.category?.name, colorHex: group.category?.color,
-                done: group.todos.filter(\.isDone).count, total: group.todos.count,
-                background: DesignTokens.Palette.Hex.surface)
+              // + 버튼은 머리글 묶음(`CategorySectionHeader`의 접근성 요소) 밖, 그 옆에 둔다(`DayListView`와 같다).
+              HStack(spacing: 0) {
+                CategorySectionHeader(
+                  name: group.category?.name, colorHex: group.category?.color,
+                  done: group.todos.filter(\.isDone).count, total: group.todos.count,
+                  background: DesignTokens.Palette.Hex.surface)
+                SectionAddButton(categoryName: group.category?.name) { startAdding(in: group.category?.id) }
+              }
             }
             .listRowInsets(Self.rowInsets)
           }

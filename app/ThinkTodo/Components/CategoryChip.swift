@@ -50,7 +50,8 @@ struct CategoryChip: View {
     .menuIndicator(.hidden)
     .buttonStyle(.plain)
     #if os(macOS)
-      .menuStyle(.borderlessButton)
+      // `.borderlessButton`은 라벨에서 글자와 그림만 남기고 색 점(도형)을 버린다. `.button` + `.plain`은 라벨을 그린 그대로 보인다.
+      .menuStyle(.button)
     #endif
     .fixedSize(horizontal: true, vertical: false)
     .layoutPriority(1)
