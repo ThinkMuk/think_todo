@@ -139,3 +139,35 @@ import ThinkTodoCore
     #expect(set.count == 3)
   }
 }
+
+extension CategoryFilterTests {
+  private var empty: TodoCategory { BoardFixtures.category("운동", sortOrder: 2) }
+
+  @Test func sectionsListEveryCategoryEvenWhenEmpty() {
+    let gym = empty
+    let snapshot = makeSnapshot(categories: [home, study, gym])
+    let sections = CategoryFilter.all.sections(of: snapshot.groups, categories: [home, study, gym])
+    #expect(sections.map(\.category?.id) == [home.id, study.id, gym.id, nil])
+    #expect(sections.map(\.todos.count) == [2, 1, 0, 2])
+  }
+
+  @Test func sectionsHideUncategorizedWhenItHasNoTodos() {
+    let snapshot = BoardFixtures.snapshot(on: day, categories: [home], todos: [])
+    let sections = CategoryFilter.all.sections(of: snapshot.groups, categories: [home])
+    #expect(sections == [CategoryFilter.Section(category: home, todos: [])])
+  }
+
+  @Test func sectionsForOneCategoryKeepItEvenWhenEmpty() {
+    let gym = empty
+    let snapshot = makeSnapshot(categories: [home, study, gym])
+    let sections = CategoryFilter.category(gym.id).sections(of: snapshot.groups, categories: [home, study, gym])
+    #expect(sections == [CategoryFilter.Section(category: gym, todos: [])])
+  }
+
+  @Test func sectionsForUncategorizedShowOnlyThatGroup() {
+    let snapshot = makeSnapshot()
+    let sections = CategoryFilter.uncategorized.sections(of: snapshot.groups, categories: [home, study])
+    #expect(sections.map(\.category?.id) == [nil])
+    #expect(sections.first?.todos.count == 2)
+  }
+}

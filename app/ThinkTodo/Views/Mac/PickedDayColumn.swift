@@ -139,9 +139,13 @@
       model.date == today ? screens.today.briefing.overdue : []
     }
 
-    private var groups: [DaySnapshot.Group] {
-      filter.apply(to: model.shown.groups)
+    /// 할 일이 없는 카테고리도 머리글과 +를 보인다(맥은 칸이 넓다). 규칙은 `CategoryFilter.sections`가 정한다.
+    private var groups: [CategoryFilter.Section] {
+      filter.sections(of: model.shown.groups, categories: model.categories)
     }
+
+    /// 섹션 머리글의 왼쪽 들여쓰기. 색 점이 칸 왼쪽 끝에 붙어 보이지 않게 한다.
+    private static var headerInset: CGFloat { DesignTokens.Space.xs }
 
     /// 루틴 후보는 할 일과 같이 거른다.
     private var candidates: [Routine] {
@@ -169,6 +173,7 @@
                   background: DesignTokens.Palette.Hex.surface)
                 SectionAddButton(categoryName: group.category?.name) { startAdding(in: group.category?.id) }
               }
+              .padding(.leading, Self.headerInset)
             }
             .listRowInsets(Self.rowInsets)
           }
@@ -221,6 +226,7 @@
           .accessibilityElement(children: .ignore)
           .accessibilityLabel("밀린 일, \(overdue.count)개")
           .accessibilityAddTraits(.isHeader)
+          .padding(.leading, Self.headerInset)
         }
         .listRowInsets(Self.rowInsets)
       }
@@ -243,6 +249,7 @@
         MacSectionHeader {
           CategorySectionHeader(
             name: "루틴 후보", colorHex: nil, done: 0, total: 0, background: DesignTokens.Palette.Hex.surface)
+          .padding(.leading, Self.headerInset)
         }
         .listRowInsets(Self.rowInsets)
       }
