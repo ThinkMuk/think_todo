@@ -126,10 +126,10 @@ struct TodoDetailView: View {
       let wasTitleFocused = titleFocused
       let wasMemoFocused = memoFocused
       let submittedTitle = title
-      await save()
-      // 제목이 거절되면(빈 제목) 이 화면에는 알림이 없으니, 칸을 저장된 제목으로 되돌려 거절된 것을 보인다.
-      // 기다리는 사이 제목을 더 고쳤으면 그 글자는 건드리지 않는다.
-      if title == submittedTitle, baseline.title != submittedTitle { title = baseline.title }
+      let titleRejected = await save()
+      // 제목만 거절되면(빈 제목) 이 화면에는 알림이 없으니, 칸을 저장된 제목으로 되돌려 거절된 것을 보인다.
+      // 기다리는 사이 제목을 더 고쳤으면 그 글자는 건드리지 않는다. 저장 자체가 안 됐으면 적은 글자를 둔다.
+      if titleRejected, title == submittedTitle { title = baseline.title }
       // 기다리는 사이 다른 칸으로 옮겨 적고 있으면 키보드를 내리지 않는다.
       guard titleFocused == wasTitleFocused, memoFocused == wasMemoFocused else { return }
       titleFocused = false
@@ -264,8 +264,10 @@ struct TodoDetailView: View {
     Task { await save() }
   }
 
-  private func save() async {
-    guard !isDeleting else { return }
+  /// 돌려주는 값은 "제목만 거절됐는가"다(원래 제목으로 다시 저장한 것이 받아들여졌을 때 참).
+  @discardableResult
+  private func save() async -> Bool {
+    guard !isDeleting else { return false }
     let base = baseline
     var edited = base
     edited.title = title
@@ -273,11 +275,13 @@ struct TodoDetailView: View {
     edited.categoryId = categoryId
     if await model.save(from: base, to: edited) {
       baseline = edited
-      return
+      return false
     }
-    guard edited.title != base.title else { return }
+    guard edited.title != base.title else { return false }
     // 제목이 거절돼도(알림은 이미 떴다) 메모와 카테고리는 잃지 않게 원래 제목으로 다시 저장한다.
     edited.title = base.title
-    if await model.save(from: base, to: edited) { baseline = edited }
+    guard await model.save(from: base, to: edited) else { return false }
+    baseline = edited
+    return true
   }
 }
