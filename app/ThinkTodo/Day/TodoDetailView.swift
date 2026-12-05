@@ -1,7 +1,8 @@
 import SwiftUI
 import ThinkTodoCore
 
-/// 할 일 상세: 카드 한 장에 제목, 카테고리, 메모, 그 아래 내일로·미루기·삭제. 따로 저장 버튼을 두지 않고 화면을 떠나거나 앱이 비활성이 될 때 저장한다.
+/// 할 일 상세: 카드 한 장에 제목, 카테고리, 메모, 그 아래 내일로·미루기·삭제. 화면을 떠나거나 앱이 비활성이 될 때 저장한다.
+/// iOS는 제목이나 메모에 포커스가 있는 동안만 내비게이션 바 오른쪽에 "저장"이 나타나고, 누르면(제목에서 return도 같다) 저장하고 키보드를 내린다. 화면은 닫지 않는다.
 /// 맥은 모달 시트(`MacDetailSheet`)로 열리고, 그 안에서는 ×·"완료"·esc가 저장하고 닫는다(아래 `closeAfterSaving`).
 ///
 /// 저장은 사용자가 바꾼 필드(`baseline`과 다른 것)만 저장소의 현재 기록에 반영한다. 화면을 여는 사이 낡아 버린 사본으로
@@ -20,11 +21,15 @@ struct TodoDetailView: View {
   /// 삭제를 시작했는가. 켜져 있으면 저장하지 않는다(삭제 뒤 `onDisappear`가 도는 저장이 "이미 삭제된 할 일" 알림을 띄우지 않게).
   @State private var isDeleting = false
   @Environment(\.scenePhase) private var scenePhase
+  /// 제목 칸에 포커스가 있는가. 맥은 시트가 열릴 때 제목에 포커스를 주는 데, iOS는 "저장"을 보일지 정하는 데 쓴다.
+  @FocusState private var titleFocused: Bool
+  /// 메모 칸에 포커스가 있는가. 맥은 시트가 올라오는 사이 사용자가 메모를 먼저 눌렀으면 제목으로 포커스를 끌어오지 않는 데, iOS는 "저장"을 보일지 정하는 데 쓴다.
+  @FocusState private var memoFocused: Bool
+  #if os(iOS)
+    /// "저장"이 저장을 기다리는 중인지. 연달아 눌러도 한 번만 돌게 한다.
+    @State private var isEndingEdit = false
+  #endif
   #if os(macOS)
-    /// 시트가 열릴 때 제목 칸에 포커스를 준다.
-    @FocusState private var titleFocused: Bool
-    /// 메모 칸에 포커스가 있는가. 시트가 올라오는 사이 사용자가 메모를 먼저 눌렀으면 제목으로 포커스를 끌어오지 않는 데 쓴다.
-    @FocusState private var memoFocused: Bool
     /// 저장하고 닫는 길(×, "완료", esc, 제목에서 return, ⌘return)이 이미 시작됐는가. 한 번만 돈다.
     @State private var isClosing = false
     /// 미루기 날짜 고르기 팝오버가 읽을 달 모델을 만든다(받은 날이 속한 달을 보여 준다). 사이드바의 달과 따로다.
@@ -65,7 +70,7 @@ struct TodoDetailView: View {
       }
   }
 
-  /// iOS는 내비게이션 바에 제목만 둔다. 맥은 시트라 바가 없어, 맨 위에 날짜와 닫기(×)를 둔다(`macSheet`).
+  /// iOS는 내비게이션 바에 제목을 두고, 입력 중일 때만 오른쪽에 "저장"을 둔다. 맥은 시트라 바가 없어, 맨 위에 날짜와 닫기(×)를 둔다(`macSheet`).
   /// 내일로·미루기·삭제는 두 플랫폼 모두 카드(맥은 시트) 아래 한 줄에 있다.
   @ViewBuilder
   private var content: some View {
@@ -76,18 +81,29 @@ struct TodoDetailView: View {
         .navigationTitle("상세")
         .navigationBarTitleDisplayMode(.inline)
         .canvasNavigationBar()
+        .toolbar {
+          // 항목 자체를 조건으로 둔다(시스템이 막대 항목마다 캡슐을 그려서, 버튼만 숨기면 빈 캡슐이 남을 수 있다).
+          if titleFocused || memoFocused {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("저장") { Task { await saveAndEndEditing() } }
+                .toolbarTextButton(.primary)
+            }
+          }
+        }
     #endif
   }
 
   #if os(iOS)
     private var form: some View {
-      ScrollView {
+      KeyboardDismissScrollView {
         VStack(spacing: DesignTokens.Space.md) {
           SurfaceCard {
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-              UnderlineField("제목", text: $title)
+              // 제목에서 return은 저장하고 키보드를 내린다(메모에서는 줄바꿈이다).
+              UnderlineField("제목", text: $title, focus: $titleFocused)
+                .onSubmit { Task { await saveAndEndEditing() } }
               CategoryPickerRow(categories: categoryChoices, selection: categorySelection)
-              MemoField(text: $memo)
+              MemoField(text: $memo, focus: $memoFocused)
             }
           }
           HStack(spacing: DesignTokens.Space.xs) {
@@ -98,8 +114,26 @@ struct TodoDetailView: View {
         }
         .padding(DesignTokens.Space.md)
       }
-      .scrollDismissesKeyboard(.interactively)
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
+    }
+
+    /// 저장하고 키보드를 내린다. 화면은 닫지 않는다. "저장"과 제목의 return이 이 길로 온다.
+    private func saveAndEndEditing() async {
+      // 저장을 기다리는 동안 또 눌러도 한 번만 저장한다.
+      guard !isEndingEdit else { return }
+      isEndingEdit = true
+      defer { isEndingEdit = false }
+      let wasTitleFocused = titleFocused
+      let wasMemoFocused = memoFocused
+      let submittedTitle = title
+      await save()
+      // 제목이 거절되면(빈 제목) 이 화면에는 알림이 없으니, 칸을 저장된 제목으로 되돌려 거절된 것을 보인다.
+      // 기다리는 사이 제목을 더 고쳤으면 그 글자는 건드리지 않는다.
+      if title == submittedTitle, baseline.title != submittedTitle { title = baseline.title }
+      // 기다리는 사이 다른 칸으로 옮겨 적고 있으면 키보드를 내리지 않는다.
+      guard titleFocused == wasTitleFocused, memoFocused == wasMemoFocused else { return }
+      titleFocused = false
+      memoFocused = false
     }
   #endif
 

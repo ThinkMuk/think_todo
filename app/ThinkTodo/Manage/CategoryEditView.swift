@@ -92,11 +92,10 @@ struct CategoryEditView: View {
     }
   #else
     var body: some View {
-      ScrollView {
+      KeyboardDismissScrollView {
         card
           .padding(DesignTokens.Space.md)
       }
-      .scrollDismissesKeyboard(.interactively)
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .navigationTitle(isNew ? "새 카테고리" : "카테고리")
       .navigationBarTitleDisplayMode(.inline)

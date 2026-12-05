@@ -101,11 +101,10 @@ struct RoutineEditView: View {
     }
   #else
     var body: some View {
-      ScrollView {
+      KeyboardDismissScrollView {
         card
           .padding(DesignTokens.Space.md)
       }
-      .scrollDismissesKeyboard(.interactively)
       .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
       .navigationTitle(isNew ? "새 루틴" : "루틴")
       .navigationBarTitleDisplayMode(.inline)

@@ -12,42 +12,9 @@ struct SettingsView: View {
   #endif
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 0) {
-        #if os(iOS)
-          // 관리 화면과 같은 큰 제목 머리. 스크롤 내용의 맨 위에 있어 키보드가 올라와도 자리를 차지하지 않는다.
-          LargeTitleHeader("설정")
-        #endif
-        // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
-        VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
-          serverSection
-          #if os(macOS)
-            SaraminSettingsSection(model: model.saramin, focus: $jobsKeyFocused)
-              .id(SettingsSection.jobs)
-          #endif
-          if model.hasServer {
-            syncSection
-          }
-          NotificationSettingsSection(model: model.notifications)
-        }
-        #if os(macOS)
-          // 맥은 모달 안이라 시트 폭(560)에서 가로 20씩을 뺀 내용 폭(520)을 그대로 쓴다.
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, MacModal.sideInset)
-          .padding(.top, DesignTokens.Space.md)
-          .padding(.bottom, MacModal.sideInset)
-        #else
-          .frame(maxWidth: ManageListStyle.maxContentWidth)
-          .frame(maxWidth: .infinity)
-          .padding(DesignTokens.Space.md)
-        #endif
-      }
-    }
+    scroller
     #if os(macOS)
       .jobsFocusRequest(focus, focused: $jobsKeyFocused)
-    #endif
-    #if os(iOS)
-      .scrollDismissesKeyboard(.interactively)
     #endif
     .background { DesignTokens.Palette.canvas.ignoresSafeArea() }
     // 제목은 위 머리글에 크게 있다. iOS 막대에는 비워 두고(관리 화면과 같다), 맥은 창 제목을 바꾸지 않는다(보드와 같다).
@@ -62,6 +29,56 @@ struct SettingsView: View {
     // 동기화가 끝날 때마다 올리지 못한 변경 수를 다시 읽는다.
     .onChange(of: model.scheduler.finishedRuns) { Task { await model.refresh() } }
     .settingsErrorAlert(model)
+  }
+
+  /// 스크롤 틀. iOS는 빈 곳을 누르면 키보드가 내려가는 틀(`KeyboardDismissScrollView`)이고, 맥은 기본 `ScrollView`다.
+  @ViewBuilder
+  private var scroller: some View {
+    #if os(iOS)
+      KeyboardDismissScrollView { content }
+    #else
+      ScrollView { content }
+    #endif
+  }
+
+  private var content: some View {
+    VStack(spacing: 0) {
+      #if os(iOS)
+        // 관리 화면과 같은 큰 제목 머리. 스크롤 내용의 맨 위에 있어 키보드가 올라와도 자리를 차지하지 않는다.
+        LargeTitleHeader("설정")
+      #endif
+      // 맥에서는 칸이 넓어도 카드가 너무 퍼지지 않게 폭을 제한하고 가운데에 둔다.
+      VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
+        serverSection
+        #if os(macOS)
+          SaraminSettingsSection(model: model.saramin, focus: $jobsKeyFocused)
+            .id(SettingsSection.jobs)
+        #endif
+        if model.hasServer {
+          syncSection
+        }
+        NotificationSettingsSection(model: model.notifications)
+        // 버전은 맨 아래에 작게 둔다. 값을 읽지 못하면 줄 자체를 두지 않는다.
+        if let version = AppVersion.current {
+          Text(version)
+            .font(DesignTokens.Typography.caption)
+            .foregroundStyle(DesignTokens.Palette.textMuted)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+        }
+      }
+      #if os(macOS)
+        // 맥은 모달 안이라 시트 폭(560)에서 가로 20씩을 뺀 내용 폭(520)을 그대로 쓴다.
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, MacModal.sideInset)
+        .padding(.top, DesignTokens.Space.md)
+        .padding(.bottom, MacModal.sideInset)
+      #else
+        .frame(maxWidth: ManageListStyle.maxContentWidth)
+        .frame(maxWidth: .infinity)
+        .padding(DesignTokens.Space.md)
+      #endif
+    }
   }
 
   /// 서버 주소·키 입력과 저장·연결 확인·키 지우기 버튼. 아래에 예시와 http 경고 안내가 붙는다.

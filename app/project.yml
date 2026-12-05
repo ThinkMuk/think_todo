@@ -17,8 +17,9 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # 버전을 올릴 때 여기 두 값만 바꾼다(앱·위젯 Info.plist가 이 값을 읽는다).
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
     CODE_SIGN_STYLE: $(THINKTODO_SIGN_STYLE)
     CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
     DEVELOPMENT_TEAM: $(THINKTODO_TEAM)
@@ -48,6 +49,8 @@ targets:
     info:
       path: ThinkTodo/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # 로컬 개발 서버(http://127.0.0.1:8080, 평문 HTTP)에 붙기 위한 설정이다.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -95,6 +98,8 @@ targets:
     info:
       path: ThinkTodoWidget/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
