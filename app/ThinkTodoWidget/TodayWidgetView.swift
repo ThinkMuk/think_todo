@@ -3,7 +3,7 @@ import SwiftUI
 import ThinkTodoCore
 import WidgetKit
 
-/// 크기별 화면. 홈 화면 세 크기(대·중·소)는 앱 색(다크 고정)으로 그리고, 스타일(기본·반투명풍)과 시스템 모드는 `WidgetTheme`이 가른다.
+/// 크기별 화면. 홈 화면 세 크기(대·중·소)는 앱 색(다크 고정)으로 그리고, 스타일(기본·반투명)과 시스템 모드는 `WidgetTheme`이 가른다.
 /// 잠금화면 두 크기는 시스템이 단색으로 그리므로 색 토큰을 쓰지 않는다.
 /// 설정(`TodayWidget`)이 기본 여백을 끄므로 홈 화면 세 크기는 안쪽 여백 16을 여기서 직접 준다.
 struct TodayWidgetView: View {
@@ -12,9 +12,10 @@ struct TodayWidgetView: View {
 
   let entry: TodayEntry
 
-  /// 시스템이 색을 걷어 내는 모드(`.fullColor`가 아닌 것)면 스타일과 상관없이 시스템 모드 값이다.
+  /// 시스템이 색을 걷어 내는 모드(`.fullColor`가 아닌 것)면 스타일과 상관없이 글자·링 값은 시스템 모드 값이다.
+  /// 반투명 스타일이 `.accented`(홈 화면 모양 투명·색조)일 때만 거기에 초록 틴트가 더해진다.
   private var theme: WidgetTheme {
-    WidgetTheme(style: entry.style, isFullColor: renderingMode == .fullColor)
+    WidgetTheme(style: entry.style, renderingMode: renderingMode)
   }
 
   var body: some View {
@@ -44,12 +45,18 @@ struct TodayWidgetView: View {
   }
 
   /// 홈 화면 세 크기의 공통 틀: 안쪽 여백, 다크 고정, 스타일이 정하는 바탕(`containerBackground`).
-  /// 시스템 모드에서는 시스템이 이 바탕을 걷어 내고 자기 것으로 바꾼다.
+  /// 시스템 모드에서는 시스템이 이 바탕을 걷어 내고 자기 것으로 바꾼다. 그 위에서 색이 남는 곳은 `widgetAccentedRenderingMode(.fullColor)`를
+  /// 붙인 이미지뿐이라, 반투명 스타일의 초록 틴트(`showsGlassTint`)는 바탕이 아니라 콘텐츠 맨 뒤(여백 바깥, 위젯 전체)에 깐다.
   private func homeScreen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    content()
-      .padding(WidgetMetrics.margin)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .environment(\.colorScheme, DesignTokens.colorScheme)
+    ZStack {
+      if theme.showsGlassTint {
+        WidgetGlassTintLayer()
+      }
+      content()
+        .padding(WidgetMetrics.margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    .environment(\.colorScheme, DesignTokens.colorScheme)
       .containerBackground(for: .widget) { WidgetBackground(mode: theme.mode) }
   }
 }

@@ -12,7 +12,7 @@ enum WidgetStyleOption: String, AppEnum {
   static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "스타일")
   static let caseDisplayRepresentations: [WidgetStyleOption: DisplayRepresentation] = [
     .standard: DisplayRepresentation(title: "기본"),
-    .translucent: DisplayRepresentation(title: "반투명풍"),
+    .translucent: DisplayRepresentation(title: "반투명"),
   ]
 
   var kind: WidgetStyleKind {
@@ -47,9 +47,10 @@ extension Color {
   }
 }
 
-/// 위젯의 색·면 값. 설계 4.1(기본), 4.2(반투명풍), 4.3(시스템 모드)을 한곳에 모았다.
+/// 위젯의 색·면 값. 설계 4.1(기본), 4.2(반투명), 4.3(시스템 모드)을 한곳에 모았다.
 ///
-/// 시스템 모드(`widgetRenderingMode`가 `fullColor`가 아님)는 두 스타일이 같다. 색이 사라지므로 모양·굵기·불투명도로만 구분한다.
+/// 시스템 모드(`widgetRenderingMode`가 `fullColor`가 아님)의 글자·링·체크 값은 두 스타일이 같다. 색이 사라지므로 모양·굵기·불투명도로만 구분한다.
+/// 다른 것은 반투명 스타일이 초록 틴트를 더 까는지뿐이고, 그것만 `showsGlassTint`로 가른다.
 struct WidgetTheme {
   enum Mode: Equatable {
     case standard
@@ -62,11 +63,17 @@ struct WidgetTheme {
 
   let mode: Mode
 
-  init(style: WidgetStyleKind, isFullColor: Bool) {
-    if !isFullColor {
-      mode = .system
-    } else {
+  /// 콘텐츠 뒤에 초록 틴트(`WidgetGlassTintLayer`)를 까는지. 반투명 스타일이면서 홈 화면 모양이 투명·색조(`.accented`)일 때만 참이다.
+  /// 시스템이 유리로 받치는 이 모드에서만 배경화면이 비치고 틴트가 의미가 있다. 잠금화면(`.vibrant`)과 전체 색에서는 항상 거짓이다.
+  let showsGlassTint: Bool
+
+  init(style: WidgetStyleKind, renderingMode: WidgetRenderingMode) {
+    if renderingMode == .fullColor {
       mode = style == .translucent ? .translucent : .standard
+      showsGlassTint = false
+    } else {
+      mode = .system
+      showsGlassTint = style == .translucent && renderingMode == .accented
     }
   }
 
@@ -90,7 +97,7 @@ struct WidgetTheme {
     }
   }
 
-  /// 끝낸 줄, 작은 보조 글자. 반투명풍에는 셋째 글자 색이 없어(설계 4.2) 둘째 글자와 같다.
+  /// 끝낸 줄, 작은 보조 글자. 반투명 스타일에는 셋째 글자 색이 없어(설계 4.2) 둘째 글자와 같다.
   var textMuted: Color {
     switch mode {
     case .standard: Palette.textMuted
@@ -211,6 +218,7 @@ struct WidgetTheme {
 }
 
 /// 위젯 바탕(`containerBackground`). 시스템 모드에서는 시스템이 이 바탕을 걷어 내고 자기 것으로 바꾼다(설계 4.3).
+/// 그 자리의 초록은 바탕으로는 못 남기고 콘텐츠 층의 이미지로만 남긴다(`WidgetGlassTintLayer`).
 struct WidgetBackground: View {
   let mode: WidgetTheme.Mode
 
@@ -229,6 +237,7 @@ struct WidgetBackground: View {
       }
     case .translucent:
       // 밝은 초록 회색 대각 그라디언트, 왼쪽 위에서 번지는 흰색 10% 빛, 흰색 22% 안쪽 선(위쪽이 더 밝게). 설계 4.2.
+      // 홈 화면 모양이 기본(밝게·어둡게)이면 시스템이 위젯을 불투명하게 받쳐 배경화면이 비치지 않으므로(플랫폼 제약) 이 불투명한 면으로 그린다.
       ZStack {
         LinearGradient(
           colors: [Color(widgetHex: 0x3A4A40), Color(widgetHex: 0x2B3830)], startPoint: .topLeading,

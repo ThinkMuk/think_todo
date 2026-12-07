@@ -20,15 +20,20 @@ protocol SyncConnection {
 @MainActor
 struct EnvironmentSyncConnection: SyncConnection {
   private let environment: AppEnvironment
+  /// 서버를 부르기 직전에 알린다(주소나 키가 없어 건너뛰는 시도에는 부르지 않는다).
+  /// 아이폰 위젯이 앱이 끝나기 전에 같은 서버를 또 부르지 않게 시도 시각을 남기는 자리(`SyncGate.recordStart`)가 건다. 기본은 아무것도 하지 않는다.
+  private let onStart: @MainActor () -> Void
 
-  init(_ environment: AppEnvironment) {
+  init(_ environment: AppEnvironment, onStart: @escaping @MainActor () -> Void = {}) {
     self.environment = environment
+    self.onStart = onStart
   }
 
   func run() async -> SyncAttempt {
     // 앱을 켠 직후 키체인 읽기가 끝나기 전의 시도가 `.skipped`로 지나가지 않게 기다린다.
     await environment.ready()
     guard let sync = environment.sync else { return .skipped }
+    onStart()
     return .finished(await sync.syncNow())
   }
 }
@@ -63,6 +68,9 @@ final class SyncScheduler {
   /// 로컬 데이터가 바뀌었을 수 있을 때 부른다: 로컬 변경마다, 엔진이 돈 동기화 실행이 끝날 때마다(건너뛴 실행은 제외).
   /// 아침 알림과 위젯 갱신처럼 데이터가 바뀌면 다시 계산할 것들이 건다. 연달아 불릴 수 있으니 받는 쪽이 합친다.
   private let onDataChanged: @MainActor () -> Void
+  /// 서버와 맞췄을 때(`.synced`, `.pushRejected`) 그 결과와 시각을 알린다. `lastSyncedAt`을 쓰는 자리와 같다.
+  /// 위젯이 앱이 방금 맞춘 직후에 또 서버를 부르지 않게 시각을 남기는 곳(iOS)이 건다. 기본은 아무것도 하지 않는다.
+  private let onSynced: @MainActor (SyncEngine.Outcome, Date) -> Void
 
   /// 서버가 지금의 키를 거절했다(401). 켜져 있는 동안 자동 신호는 요청을 보내지 않는다.
   /// 사용자가 누른 동기화의 성공(`.synced`, `.pushRejected`), 연결 확인의 `.ok`, 키나 서버 주소 변경이 끈다.
@@ -92,11 +100,13 @@ final class SyncScheduler {
 
   init(
     connection: any SyncConnection, timing: Timing = Timing(),
-    onDataChanged: @escaping @MainActor () -> Void = {}
+    onDataChanged: @escaping @MainActor () -> Void = {},
+    onSynced: @escaping @MainActor (SyncEngine.Outcome, Date) -> Void = { _, _ in }
   ) {
     self.connection = connection
     self.timing = timing
     self.onDataChanged = onDataChanged
+    self.onSynced = onSynced
   }
 
   // MARK: - 신호
@@ -202,13 +212,17 @@ final class SyncScheduler {
     switch outcome {
     case .synced:
       lastOutcome = outcome
-      lastSyncedAt = timing.now()
+      let syncedAt = timing.now()
+      lastSyncedAt = syncedAt
+      onSynced(outcome, syncedAt)
       hasRejectedChanges = false
       keyRejected = false
     case .pushRejected:
       // push가 400이면 서버가 키는 받아들인 것이다(형식 오류는 다른 문제라 `hasRejectedChanges`가 따로 알린다).
       lastOutcome = outcome
-      lastSyncedAt = timing.now()
+      let syncedAt = timing.now()
+      lastSyncedAt = syncedAt
+      onSynced(outcome, syncedAt)
       hasRejectedChanges = true
       keyRejected = false
     case .offline:

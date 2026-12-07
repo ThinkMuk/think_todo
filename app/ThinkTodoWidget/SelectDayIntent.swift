@@ -26,7 +26,11 @@ struct SelectDayIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     // 어떻게 끝나든(잘못된 날짜 포함) 위젯을 다시 그려 지금 상태를 보인다.
-    defer { WidgetCenter.shared.reloadTimelines(ofKind: TodayWidget.kind) }
+    // 다시 그리기 직전에 조작 시각을 남긴다: 그 타임라인이 동기화를 기다리느라 늦게 바뀌지 않게 한다(맥은 읽지 않는다).
+    defer {
+      SyncGate.recordInteraction(at: Date(), in: SharedStoreLocation.userDefaults)
+      WidgetCenter.shared.reloadTimelines(ofKind: TodayWidget.kind)
+    }
     guard let selected = CalendarDate(day) else {
       Self.logger.error("날짜 형식이 아니다: \(day, privacy: .public)")
       return .result()

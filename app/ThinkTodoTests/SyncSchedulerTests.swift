@@ -95,6 +95,12 @@ final class TestNow: Sendable {
   func set(_ date: Date) { state.withLock { $0 = date } }
 }
 
+/// `SyncScheduler`의 `onSynced`가 받은 것을 모은다.
+@MainActor
+final class SyncReports {
+  var items: [(SyncEngine.Outcome, Date)] = []
+}
+
 /// 같은 메인 액터에서 도는 작업들이 하던 일을 마치게 한다.
 @MainActor
 func settle() async {
@@ -255,6 +261,25 @@ func settle() async {
     #expect(!scheduler.keyRejected, "키가 없어 건너뛴 것은 서버가 거절한 것이 아니다")
     #expect(scheduler.lastSyncedAt == nil)
     #expect(scheduler.lastOutcome == nil)
+  }
+
+  @Test func onlySyncedAndRejectedOutcomesAreReportedToTheHookWithTheTime() async {
+    let connection = FakeSyncConnection()
+    connection.attempts = [.finished(.offline), .finished(.unauthorized), .skipped, .finished(.synced), .finished(.pushRejected)]
+    let reports = SyncReports()
+    let now = fixedNow
+    let clock = ManualClock()
+    let scheduler = SyncScheduler(
+      connection: connection, timing: .init(sleep: { try await clock.sleep(for: $0) }, now: { now }),
+      onSynced: { outcome, date in reports.items.append((outcome, date)) })
+
+    for _ in 0..<5 {
+      scheduler.syncNow()
+      await settle()
+    }
+
+    #expect(reports.items.map(\.0) == [.synced, .pushRejected], "맞춘 결과만 알린다(오프라인, 거절, 건너뜀은 아니다)")
+    #expect(reports.items.allSatisfy { $0.1 == fixedNow }, "`lastSyncedAt`과 같은 시각이다")
   }
 
   // MARK: - 거절된 키
@@ -749,6 +774,45 @@ func settle() async {
       Issue.record("키가 없으면 건너뛰어야 한다")
       return
     }
+  }
+
+  @Test func theStartHookIsNotCalledWhenTheAttemptIsSkipped() async throws {
+    let environment = try AppEnvironment(mode: .test)
+    let started = Counter()
+    let connection = EnvironmentSyncConnection(environment, onStart: { started.value += 1 })
+
+    guard case .skipped = await connection.run() else {
+      Issue.record("서버 주소가 없으면 건너뛰어야 한다")
+      return
+    }
+    #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080")))
+    guard case .skipped = await connection.run() else {
+      Issue.record("키가 없으면 건너뛰어야 한다")
+      return
+    }
+
+    #expect(started.value == 0, "서버를 부르지 않은 시도는 시도 시각을 남기지 않는다")
+  }
+
+  @Test func theStartHookIsCalledOnceBeforeTheServerAnswers() async throws {
+    // 서버가 응답하기 전(pull이 멈춰 있는 동안)에 이미 알렸어야 한다: 끝난 뒤에만 남기면 그 사이가 비어 위젯이 같은 서버를 또 부른다.
+    let transport = ScriptedTransport(acceptedKey: fakeAPIKey, holdsPull: true)
+    let environment = try AppEnvironment(mode: .test, transport: transport, keyStore: InMemoryAPIKeyStore(fakeAPIKey))
+    #expect(await environment.setServerURL(URL(string: "http://127.0.0.1:8080")))
+    let started = Counter()
+    let connection = EnvironmentSyncConnection(environment, onStart: { started.value += 1 })
+
+    let run = Task { await connection.run() }
+    #expect(await waitUntil { await transport.pullIsHeld })
+
+    #expect(started.value == 1)
+    await transport.releasePull()
+    guard case .finished(let outcome) = await run.value else {
+      Issue.record("키가 있으면 서버와 맞춰야 한다")
+      return
+    }
+    #expect(outcome == .synced)
+    #expect(started.value == 1)
   }
 
   @Test func aWrongKeyIsRejectedAndTheRightKeyClearsIt() async throws {

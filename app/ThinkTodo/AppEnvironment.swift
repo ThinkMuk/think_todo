@@ -87,7 +87,7 @@ final class AppEnvironment {
     switch mode {
     case .persistent:
       storeURL = SharedStoreLocation.url
-      self.keyStore = keyStore ?? KeychainAPIKeyStore()
+      self.keyStore = keyStore ?? KeychainAPIKeyStore.syncKey()
       self.transport = transport ?? URLSessionTransport()
       self.defaults = defaults ?? SharedStoreLocation.userDefaults
     case .inMemory:

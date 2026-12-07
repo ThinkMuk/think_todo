@@ -199,7 +199,7 @@ private struct DayCell: View {
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
-  /// 고른 날 뒤의 둥근 사각. 전체 색은 면, 시스템 모드는 선만(면 없음). 면과 선이 둘 다 있는 스타일도 있다(반투명풍).
+  /// 고른 날 뒤의 둥근 사각. 전체 색은 면, 시스템 모드는 선만(면 없음). 면과 선이 둘 다 있는 스타일도 있다(반투명).
   @ViewBuilder
   private var selection: some View {
     if isSelected {

@@ -13,10 +13,24 @@ struct ThinkTodoApp: App {
       // 위젯은 iOS·macOS 둘 다에 있다. 테스트 모드와 격리 모드는 위젯을 건드리지 않는다.
       let notifications = environment.notifications
       let scheduler = SyncScheduler(
-        connection: EnvironmentSyncConnection(environment),
+        connection: EnvironmentSyncConnection(
+          environment,
+          onStart: {
+            // 아이폰 위젯은 타임라인을 만들 때 직접 동기화한다. 앱도 서버를 부르기 시작할 때 시도 시각을 남겨,
+            // 앱이 도는 동안 위젯이 같은 서버를 또 부르지 않게 한다(끝난 뒤 성공했을 때만 남기면 그 사이가 비어 있다).
+            #if os(iOS)
+              if environment.mode == .persistent { SyncGate.recordStart(at: Date(), in: SharedStoreLocation.userDefaults) }
+            #endif
+          }),
         onDataChanged: {
           Task { await notifications.refresh() }
           if environment.mode != .test, environment.mode != .isolated { WidgetCenter.shared.reloadAllTimelines() }
+        },
+        onSynced: { outcome, date in
+          // 아이폰 위젯은 타임라인을 만들 때 직접 동기화한다. 앱이 방금 서버와 맞췄다면 위젯이 곧바로 또 부르지 않게 끝난 시각과 결과를 남긴다.
+          #if os(iOS)
+            if environment.mode == .persistent { SyncGate.recordSuccess(outcome, at: date, in: SharedStoreLocation.userDefaults) }
+          #endif
         })
       return (environment, scheduler)
     }

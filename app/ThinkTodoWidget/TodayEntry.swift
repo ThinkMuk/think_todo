@@ -56,7 +56,7 @@ struct TodayEntry: Equatable, Sendable {
 
 /// 위젯의 모양. 사용자가 위젯을 편집해 고른다(`WidgetStyle`이 이 값으로 바뀐다). 기본은 `standard`.
 /// - `standard`: 앱과 같은 불투명 카드 면.
-/// - `translucent`: 배경이 비치는 반투명풍 면.
+/// - `translucent`: 배경이 비치는 반투명 면.
 enum WidgetStyleKind: Equatable, Sendable {
   case standard
   case translucent
@@ -189,6 +189,15 @@ enum TodayTimeline {
   /// 타임라인을 새로 받을 시각: 항목들(마지막은 다음 자정)이 다 지난 뒤인 그다음 자정.
   static func reloadDate(after now: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
     nextMidnight(after: nextMidnight(after: now, calendar: calendar), calendar: calendar)
+  }
+
+  /// 아이폰 위젯이 타임라인을 새로 받을 시각: `now`에서 `interval` 뒤, 단 `reloadDate`(항목이 다 지난 뒤)를 넘지 않는다.
+  /// 위젯이 동기화를 하므로 서버의 변경을 받으려면 자정을 기다리지 않고 자주 새로 받아야 한다. WidgetKit은 이 시각을 보장하지 않고
+  /// 예산 안에서 늦출 수 있어서, 실제 간격은 이보다 길 수 있다(동기화 간격의 하한은 `SyncGate`가 따로 지킨다).
+  static func refreshDate(
+    after now: Date, interval: TimeInterval, calendar: Calendar = Calendar(identifier: .gregorian)
+  ) -> Date {
+    min(now.addingTimeInterval(interval), reloadDate(after: now, calendar: calendar))
   }
 }
 

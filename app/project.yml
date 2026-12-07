@@ -18,8 +18,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     # 버전을 올릴 때 여기 두 값만 바꾼다(앱·위젯 Info.plist가 이 값을 읽는다).
-    MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "3"
     CODE_SIGN_STYLE: $(THINKTODO_SIGN_STYLE)
     CODE_SIGN_IDENTITY: $(THINKTODO_SIGN_IDENTITY)
     DEVELOPMENT_TEAM: $(THINKTODO_TEAM)
@@ -75,7 +75,8 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ThinkTodo/ThinkTodo-macOS.entitlements
         ENABLE_PREVIEWS: YES
 
-  # 오늘 할 일 위젯(iOS·macOS). 동기화·네트워크·키체인 코드는 넣지 않는다: 코어 패키지와 아래 두 앱 파일만 쓴다.
+  # 오늘 할 일 위젯(iOS·macOS). 아이폰 위젯은 타임라인을 만들 때 서버와 직접 맞춘다(`WidgetSync`): 그래서 동기화 가드·실행기와
+  # 키체인 읽기(앱 그룹 키체인, 읽기만) 파일을 앱 타깃에서 함께 컴파일한다. 맥 위젯은 동기화하지 않는다(코드가 `#if os(iOS)`로 빠진다).
   ThinkTodoWidget:
     type: app-extension
     platform: auto
@@ -90,6 +91,10 @@ targets:
       # 대형·중형·소형의 진행 링(앱 달력과 같은 카테고리 색 그라디언트). 둘 다 SwiftUI, 코어, `DesignTokens`만 쓴다.
       - path: ThinkTodo/Calendar/RingGradient.swift
       - path: ThinkTodo/Components/DayProgressRing.swift
+      # 아이폰 위젯의 동기화: 15분 가드와 기록, 마감이 있는 실행기, 앱 그룹 키체인(읽기만). 앱이 쓰는 파일을 그대로 함께 컴파일한다.
+      - path: ThinkTodo/Sync/SyncGate.swift
+      - path: ThinkTodo/Sync/WidgetSyncRunner.swift
+      - path: ThinkTodo/KeychainAPIKeyStore.swift
     dependencies:
       - package: ThinkTodoCore
         product: ThinkTodoCore
@@ -100,6 +105,9 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 로컬 개발 서버(평문 HTTP)에 붙기 위한 설정. ATS는 번들마다 따로라 앱과 같은 값을 둔다(없으면 위젯의 동기화는 늘 오프라인이다).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

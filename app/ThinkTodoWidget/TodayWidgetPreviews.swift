@@ -10,7 +10,7 @@ import WidgetKit
   TodayEntry.sample(at: .now, style: .standard)
 }
 
-#Preview("소형 · 반투명풍", as: .systemSmall) {
+#Preview("소형 · 반투명", as: .systemSmall) {
   TodayWidget()
 } timeline: {
   TodayEntry.sample(at: .now, style: .translucent)
@@ -22,7 +22,7 @@ import WidgetKit
   TodayEntry.sample(at: .now, style: .standard)
 }
 
-#Preview("중형 · 반투명풍", as: .systemMedium) {
+#Preview("중형 · 반투명", as: .systemMedium) {
   TodayWidget()
 } timeline: {
   TodayEntry.sample(at: .now, style: .translucent)
@@ -34,7 +34,7 @@ import WidgetKit
   TodayEntry.sample(at: .now, style: .standard)
 }
 
-#Preview("대형 · 반투명풍", as: .systemLarge) {
+#Preview("대형 · 반투명", as: .systemLarge) {
   TodayWidget()
 } timeline: {
   TodayEntry.sample(at: .now, style: .translucent)

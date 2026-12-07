@@ -5,7 +5,7 @@ import WidgetKit
 import os
 
 /// 오늘 할 일 위젯. 홈 화면(소형: 링, 중형: 링과 세 줄 체크, 대형: 월 달력과 고른 날 목록)과
-/// 잠금화면(원형: 링, 직사각형: 두 줄과 메모 바로가기)을 한 `kind`로 낸다. 위젯을 편집해 스타일(기본·반투명풍)을 고른다.
+/// 잠금화면(원형: 링, 직사각형: 두 줄과 메모 바로가기)을 한 `kind`로 낸다. 위젯을 편집해 스타일(기본·반투명)을 고른다.
 /// 앱의 `reloadAllTimelines()`와 체크·날짜 고르기 인텐트의 `reloadTimelines(ofKind:)`가 이 `kind`만 알면 모든 크기가 함께 새로 그려진다.
 struct TodayWidget: Widget {
   /// `Widget`은 메인 액터에 묶여 있어, 인텐트(`ToggleTodoIntent`, `SelectDayIntent`)가 이 값을 읽을 수 있게 `nonisolated`로 둔다.
@@ -96,9 +96,16 @@ extension TodayEntry: TimelineEntry {
   /// 타임라인 항목들(지금, 고른 날 만료, 다음 자정)을 저장소를 한 번 열어 읽는다. 열 수 없으면 모든 항목이 그 상태를 담는다(던지지 않는다).
   /// 읽는 것: 항목들이 보여 줄 날들의 할 일(`daysToLoad`)과 그 달들의 날짜별 진행(`monthsToLoad`).
   static func loadEntries(now: Date, style: WidgetStyleKind) async -> [TodayEntry] {
+    await loadEntries(now: now, style: style) { try WidgetStore.service() }
+  }
+
+  /// 읽을 서비스를 받는 쪽. 타임라인이 동기화에 쓴 저장소와 같은 인스턴스로 읽게 하려고 연 서비스를 넘긴다(`openService`가 던지면 열지 못한 것이다).
+  static func loadEntries(
+    now: Date, style: WidgetStyleKind, service openService: () throws -> TodoService
+  ) async -> [TodayEntry] {
     let slots = TodayTimeline.slots(now: now, stored: SelectedDay.read(from: SharedStoreLocation.userDefaults))
     do {
-      let service = try WidgetStore.service()
+      let service = try openService()
       var contents: [CalendarDate: Content] = [:]
       for day in TodayTimeline.daysToLoad(slots) {
         contents[day] = .todos(Row.rows(from: try await service.day(day)))
@@ -117,8 +124,13 @@ extension TodayEntry: TimelineEntry {
 }
 
 /// 항목은 셋까지다: 지금, 고른 날이 살아 있다면 그 만료 시각(오늘 목록으로 돌아옴), 다음 자정(날이 바뀜).
-/// WidgetKit이 갱신을 늦춰도 그 시각에 맞게 화면이 바뀐다. 그다음 자정에 새로 읽는다.
-/// 그 사이의 변경은 앱의 `reloadAllTimelines()`와 체크·날짜 고르기 인텐트의 `reloadTimelines(ofKind:)`가 알린다.
+/// WidgetKit이 갱신을 늦춰도 그 시각에 맞게 화면이 바뀐다.
+///
+/// 맥은 그다음 자정에 새로 읽는다. 그 사이의 변경은 앱의 `reloadAllTimelines()`와 체크·날짜 고르기 인텐트의 `reloadTimelines(ofKind:)`가 알린다.
+/// 아이폰은 타임라인을 만들 때 직접 서버와 맞춘다(`WidgetSync`, 마지막 시도 15분 뒤부터). 그래서 지금부터 15분 뒤에 새로 받게 하고
+/// (WidgetKit이 늦출 수 있다), 맞춘 뒤 같은 저장소로 읽는다. 맞추지 못해도(오프라인, 키 없음, 마감) 로컬 데이터를 그린다.
+/// 체크·날짜 고르기 직후의 타임라인은 맞추지 않고 곧바로 읽으며, 미뤄진 동기화가 곧 돌도록 90초 뒤에 새로 받게 한다(`SyncGate.refreshInterval`).
+/// `snapshot`(갤러리, 미리보기)은 맞추지 않는다.
 struct TodayProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> TodayEntry {
     .sample(at: .now)
@@ -132,7 +144,19 @@ struct TodayProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: TodayConfigurationIntent, in context: Context) async -> Timeline<TodayEntry> {
     let now = Date()
-    let entries = await TodayEntry.loadEntries(now: now, style: configuration.style.kind)
-    return Timeline(entries: entries, policy: .after(TodayTimeline.reloadDate(after: now)))
+    let style = configuration.style.kind
+    #if os(iOS)
+      // 저장소를 한 번만 연다: 맞춘 저장소 그대로 읽어서 방금 받은 변경이 이 타임라인에 들어간다. 열지 못하면 동기화 없이 열 수 없는 상태를 그린다.
+      let opened = Result { try WidgetStore.open() }
+      var synced: SyncGate.Result?
+      if case .success(let open) = opened { synced = await WidgetSync.syncIfDue(store: open.store, now: now) }
+      let entries = await TodayEntry.loadEntries(now: now, style: style) { try opened.get().service }
+      return Timeline(
+        entries: entries,
+        policy: .after(TodayTimeline.refreshDate(after: now, interval: SyncGate.refreshInterval(after: synced))))
+    #else
+      let entries = await TodayEntry.loadEntries(now: now, style: style)
+      return Timeline(entries: entries, policy: .after(TodayTimeline.reloadDate(after: now)))
+    #endif
   }
 }

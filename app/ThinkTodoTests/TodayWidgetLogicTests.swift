@@ -341,6 +341,51 @@ import ThinkTodoCore
         == date(newYork, 2026, 3, 9))
   }
 
+  @Test func refreshDateIsTheIntervalLaterWhenTheReloadIsFarther() {
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 9)
+
+    let refresh = TodayTimeline.refreshDate(after: now, interval: 15 * 60, calendar: seoul)
+
+    #expect(refresh == date(seoul, 2026, 12, 1, 9, 15))
+  }
+
+  @Test func refreshDateNeverPassesTheReloadDate() {
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 9)
+    let reload = TodayTimeline.reloadDate(after: now, calendar: seoul)
+
+    // 간격이 이틀을 넘으면 항목이 다 지난 뒤의 새로 받기(`reloadDate`)로 막힌다.
+    let refresh = TodayTimeline.refreshDate(after: now, interval: 5 * 24 * 60 * 60, calendar: seoul)
+
+    #expect(refresh == reload)
+  }
+
+  @Test func refreshDateCanLandAfterTheLastEntryButNeverPastTheReloadDate() {
+    // 마지막 항목(다음 자정)보다 뒤일 수 있다(자정 직전의 15분). 그래도 `reloadDate`보다는 늘 앞이거나 같다.
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 31, 23, 59)
+
+    let refresh = TodayTimeline.refreshDate(after: now, interval: 15 * 60, calendar: seoul)
+
+    #expect(refresh == date(seoul, 2027, 1, 1, 0, 14))
+    #expect(refresh > TodayTimeline.nextMidnight(after: now, calendar: seoul), "마지막 항목 뒤다")
+    #expect(refresh <= TodayTimeline.reloadDate(after: now, calendar: seoul))
+    #expect(refresh > now)
+  }
+
+  @Test func refreshDateAfterSkippingForAnInteractionIsNinetySecondsLater() {
+    // 체크·날짜 고르기 직후라 동기화를 건너뛴 타임라인은 15분이 아니라 90초 뒤에 새로 받는다.
+    let seoul = calendar("Asia/Seoul")
+    let now = date(seoul, 2026, 12, 1, 9)
+
+    let refresh = TodayTimeline.refreshDate(
+      after: now, interval: SyncGate.refreshInterval(after: .skippedRecentInteraction), calendar: seoul)
+
+    #expect(refresh == now.addingTimeInterval(90))
+    #expect(refresh <= TodayTimeline.reloadDate(after: now, calendar: seoul))
+  }
+
   @MainActor
   @Test func tomorrowEntryShowsTomorrowsTodosNotYesterdaysList() async throws {
     let environment = try AppEnvironment(mode: .test)
