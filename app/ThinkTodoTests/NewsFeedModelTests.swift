@@ -298,7 +298,7 @@ import ThinkTodoCore
     let folder = FeedTestFolder()
     defer { folder.remove() }
     let fetcher = FakeFeedFetcher()
-    await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([9002, 9001, 9003]))
+    await fetcher.reply(GeekNewsFeed.frontPageURL, data: FeedFixtures.geekFrontPage([9002, 9001, 9003]))
     let model = NewsFeedModel(source: .geekNews, fetcher: fetcher, cache: folder.cache)
 
     await model.refresh(now: feedNow)
@@ -311,16 +311,17 @@ import ThinkTodoCore
     #expect(try #require(cached).value == model.items)
   }
 
-  @Test func geekNewsWithNoEntriesIsEmpty() async {
+  /// 글 줄이 없는 화면(차단 안내, 모양이 바뀐 첫 화면)은 빈 목록이 아니라 실패다.
+  @Test func geekNewsPageWithNoRowsIsFailed() async {
     let folder = FeedTestFolder()
     defer { folder.remove() }
     let fetcher = FakeFeedFetcher()
-    await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([]))
+    await fetcher.reply(GeekNewsFeed.frontPageURL, data: FeedFixtures.geekFrontPage([]))
     let model = NewsFeedModel(source: .geekNews, fetcher: fetcher, cache: folder.cache)
 
     await model.refresh(now: feedNow)
 
-    #expect(model.status == .empty)
+    #expect(model.status == .failed)
   }
 
   @Test func geekNewsGarbageKeepsTheSavedListAndMarksFailure() async {
@@ -328,7 +329,7 @@ import ThinkTodoCore
     defer { folder.remove() }
     folder.cache.save(savedItems([7]), as: FeedCache.Name.geekNews, at: feedNow.addingTimeInterval(-60))
     let fetcher = FakeFeedFetcher()
-    await fetcher.reply(GeekNewsFeed.feedURL, text: "<html>점검 중</html>")
+    await fetcher.reply(GeekNewsFeed.frontPageURL, text: "<html>점검 중</html>")
     let model = NewsFeedModel(source: .geekNews, fetcher: fetcher, cache: folder.cache)
 
     await model.refresh(now: feedNow)
@@ -340,7 +341,7 @@ import ThinkTodoCore
   @Test func geekNewsFailureWithoutCacheIsFailed() async {
     let folder = FeedTestFolder()
     let fetcher = FakeFeedFetcher()
-    await fetcher.fail(GeekNewsFeed.feedURL, with: URLError(.cannotFindHost))
+    await fetcher.fail(GeekNewsFeed.frontPageURL, with: URLError(.cannotFindHost))
     let model = NewsFeedModel(source: .geekNews, fetcher: fetcher, cache: folder.cache)
 
     await model.refresh(now: feedNow)
@@ -353,7 +354,7 @@ import ThinkTodoCore
     defer { folder.remove() }
     folder.cache.save(savedItems([7]), as: FeedCache.Name.geekNews, at: feedNow)
     let fetcher = FakeFeedFetcher()
-    await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([9001]))
+    await fetcher.reply(GeekNewsFeed.frontPageURL, data: FeedFixtures.geekFrontPage([9001]))
     let model = NewsFeedModel(source: .geekNews, fetcher: fetcher, cache: folder.cache)
 
     await model.refreshIfStale(now: feedNow.addingTimeInterval(stale))

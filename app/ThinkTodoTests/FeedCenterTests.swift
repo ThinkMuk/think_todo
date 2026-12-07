@@ -20,7 +20,7 @@ import ThinkTodoCore
   private func serveEverything(_ fetcher: FakeFeedFetcher) async {
     await fetcher.reply(HackerNewsFeed.topStoriesURL, data: FeedFixtures.hnTopStories([101, 102]))
     for id in [101, 102] { await fetcher.reply(FeedFixtures.hnURL(id), data: FeedFixtures.hnItem(id)) }
-    await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([9001]))
+    await fetcher.reply(GeekNewsFeed.frontPageURL, data: FeedFixtures.geekFrontPage([9001]))
     await fetcher.reply(MaeilTrack.backend.tocURL, text: FeedFixtures.maeilTOC(.backend, count: 5))
     for number in 1...5 {
       await fetcher.reply(
@@ -94,7 +94,7 @@ import ThinkTodoCore
     // 사람인(6시간)은 그대로, 나머지(30분)는 다시 받는다.
     #expect(await fetcher.requestCount(for: SaraminAPI.endpoint) == 1)
     #expect(await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL) == 2)
-    #expect(await fetcher.requestCount(for: GeekNewsFeed.feedURL) == 2)
+    #expect(await fetcher.requestCount(for: GeekNewsFeed.frontPageURL) == 2)
     #expect(await fetcher.requestCount(for: MaeilTrack.backend.tocURL) == 2)
   }
 
@@ -140,7 +140,7 @@ import ThinkTodoCore
     defer { folder.remove() }
     let fetcher = FakeFeedFetcher()
     await serveEverything(fetcher)
-    await fetcher.fail(GeekNewsFeed.feedURL, with: URLError(.timedOut))
+    await fetcher.fail(GeekNewsFeed.frontPageURL, with: URLError(.timedOut))
     let center = FeedCenter(dependencies: dependencies(fetcher, folder), today: today, now: feedNow)
 
     await center.refreshAll(now: feedNow, today: today)

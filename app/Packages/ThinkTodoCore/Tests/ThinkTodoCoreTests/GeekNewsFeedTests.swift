@@ -3,153 +3,166 @@ import Testing
 
 @testable import ThinkTodoCore
 
-// 고정 자료는 Atom 피드와 같은 꼴로 지어낸 것이다(실제 글·번호가 아니다).
-private func data(_ xml: String) -> Data { Data(xml.utf8) }
-
-private func entry(
-  title: String = "<![CDATA[예시 제목 1]]>", id: String = "https://news.hada.io/topic?id=90001",
-  published: String? = "2026-12-02T09:30:00+09:00", updated: String? = "2026-12-02T09:35:00+09:00"
+// 고정 자료는 GeekNews 첫 화면과 같은 꼴로 지어낸 것이다(실제 글·번호가 아니다).
+private func row(
+  _ topic: String = "90001", title: String = "예시 제목 1", href: String = "https://example.com/original",
+  points: String? = "17", time: String? = "2026-12-07T08:27:24+09:00", comments: String? = "8"
 ) -> String {
   """
-  <entry>
-    <title>\(title)</title>
-    <link rel='alternate' type='text/html' href='https://news.hada.io/topic?id=90001&amp;utm_source=feed'/>
-    <id>\(id)</id>
-    \(published.map { "<published>\($0)</published>" } ?? "")
-    \(updated.map { "<updated>\($0)</updated>" } ?? "")
-    <author><name>예시 작성자</name></author>
-    <content type='html'><![CDATA[<p>예시 요약</p>]]></content>
-  </entry>
+  <div class='topic_row' data-topic-state-id='\(topic)' data-topic-voteable='1'><div class=votenum>1</div>\
+  <div class=vote><span id='vote\(topic)'><a class=upvote href='javascript:vote(\(topic), "up");'>▲</a></span></div>\
+  <div class=topictitle><span id='dead\(topic)'></span><a href='\(href)' rel='nofollow' class='topic-title-link'>\
+  <h2 class='topic-title-heading'>\(title)</h2></a> <span class=topicurl>(example.com)</span></div>\
+  <div class='topicdesc'><a href='topic?id=\(topic)' class='c99 breakall'>예시 요약</a></div>\
+  <div class='topicinfo'>\(points.map { "<span id='tp\(topic)'>\($0)</span> points" } ?? "") by <a href='/@someone'>예시 작성자</a> \
+  \(time.map { "<time class=\"js-relative-time\" datetime=\"\($0)\" data-date=\"2026-12-07\">8시간전</time>" } ?? "")\
+  <span id='unvote\(topic)'></span> | \
+  \(comments.map { "<a href='topic?id=\(topic)&go=comments' class=u data-topic-comment-count='\($0)'>댓글 \($0)개</a>" } ?? "")\
+  </div></div>
   """
 }
 
-private func feed(_ entries: String...) -> Data {
-  data(
+private func page(_ rows: String...) -> Data {
+  Data(
     """
-    <?xml version='1.0' encoding='UTF-8'?>
-    <feed xmlns='http://www.w3.org/2005/Atom'>
-      <title>예시 피드 제목</title>
-      <id>https://example.com/feed-id</id>
-      <updated>2026-12-02T10:00:00+09:00</updated>
-      <author><name>예시 피드 작성자</name></author>
-      \(entries.joined(separator: "\n"))
-    </feed>
-    """)
+    <!DOCTYPE html><html><head><title>예시</title></head><body><main><article>
+    <div class="topics" data-topic-list-page-size="20"><h1 class="visually-hidden">예시 머리글</h1>\(rows.joined())</div>
+    </article></main></body></html>
+    """.utf8)
+}
+
+private func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+
+private var seoul: Calendar {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+  return calendar
+}
+
+private func item(_ id: Int, score: Int? = nil, at time: String? = nil) -> FeedItem {
+  FeedItem(
+    id: String(id), title: "예시 \(id)", url: URL(string: "https://news.hada.io/topic?id=\(id)")!, score: score,
+    publishedAt: time.map(instant))
 }
 
 @Suite struct GeekNewsFeedTests {
-  @Test func feedURLIsTheOfficialAtomPath() {
-    #expect(GeekNewsFeed.feedURL.absoluteString == "https://news.hada.io/rss/news")
+  @Test func frontPageURLIsTheSiteRoot() {
+    #expect(GeekNewsFeed.frontPageURL.absoluteString == "https://news.hada.io/")
   }
 
-  @Test func entryBecomesFeedItem() throws {
-    let items = try GeekNewsFeed.parse(feed(entry()))
-    #expect(items.count == 1)
-    let item = try #require(items.first)
+  // MARK: 첫 화면 읽기
+
+  @Test func rowBecomesFeedItem() throws {
+    let item = try #require(try GeekNewsFeed.parseFrontPage(page(row())).first)
     #expect(item.id == "90001")
     #expect(item.title == "예시 제목 1")
-    // 피드의 link는 추적 파라미터가 붙은 것이고, 여는 주소는 id에서 만든 깨끗한 주소다.
-    #expect(item.url.absoluteString == "https://news.hada.io/topic?id=90001")
-    #expect(item.publishedAt == Date(timeIntervalSince1970: 1_796_171_400))
+    #expect(item.score == 17)
+    #expect(item.comments == 8)
+    #expect(item.publishedAt == instant("2026-12-07T08:27:24+09:00"))
+  }
+
+  /// 제목의 링크는 바깥 원문일 수 있어서, 열 주소는 글 번호로 만든 GeekNews 글 페이지다.
+  @Test func urlIsTheTopicPageNotTheTitleLink() throws {
+    let items = try GeekNewsFeed.parseFrontPage(
+      page(row("90001", href: "https://example.com/original"), row("90002", href: "topic?id=90002")))
+    #expect(
+      items.map(\.url.absoluteString) == ["https://news.hada.io/topic?id=90001", "https://news.hada.io/topic?id=90002"]
+    )
+  }
+
+  @Test func rowsKeepTheSiteOrder() throws {
+    let items = try GeekNewsFeed.parseFrontPage(page(row("90003"), row("90001"), row("90002")))
+    #expect(items.map(\.id) == ["90003", "90001", "90002"])
+  }
+
+  @Test func titleIsDecodedStrippedAndCollapsed() throws {
+    let items = try GeekNewsFeed.parseFrontPage(
+      page(
+        row("90001", title: "예시 &amp; 제목 &lt;2&gt; &quot;따옴&quot; &#39;작은&#39; &#x41;"),
+        row("90002", title: "  예시 <b>굵은</b>\n   제목  "),
+        row("90003", title: "모르는 &nosuch; 참조와 &amp;lt;")))
+    #expect(items.map(\.title) == ["예시 & 제목 <2> \"따옴\" '작은' A", "예시 굵은 제목", "모르는 &nosuch; 참조와 &lt;"])
+  }
+
+  @Test func missingPartsAreLeftEmpty() throws {
+    let item = try #require(
+      try GeekNewsFeed.parseFrontPage(page(row(points: nil, time: nil, comments: nil))).first)
     #expect(item.score == nil)
     #expect(item.comments == nil)
+    #expect(item.publishedAt == nil)
   }
 
-  @Test func keepsFeedOrderAndOnlyDirectChildrenOfEntry() throws {
-    let items = try GeekNewsFeed.parse(
-      feed(
-        entry(title: "<![CDATA[예시 제목 1]]>", id: "https://news.hada.io/topic?id=90001"),
-        entry(title: "<![CDATA[예시 제목 2]]>", id: "https://news.hada.io/topic?id=90002"),
-        entry(title: "<![CDATA[예시 제목 3]]>", id: "https://news.hada.io/topic?id=90003")))
-    #expect(items.map(\.title) == ["예시 제목 1", "예시 제목 2", "예시 제목 3"])
-    #expect(items.map(\.id) == ["90001", "90002", "90003"])
-    // 피드 머리의 title·id·updated와 author/name은 항목에 섞이지 않는다.
-    #expect(!items.contains { $0.title.contains("예시 피드") })
+  @Test func unreadableTimeIsLeftEmpty() throws {
+    let item = try #require(try GeekNewsFeed.parseFrontPage(page(row(time: "not a date"))).first)
+    #expect(item.publishedAt == nil)
   }
 
-  @Test func titleMayBePlainTextOrCDATAAndIsTrimmed() throws {
-    let items = try GeekNewsFeed.parse(
-      feed(
-        entry(title: "  예시 &amp; 제목 &lt;2&gt;  ", id: "https://news.hada.io/topic?id=90002"),
-        entry(title: "\n  <![CDATA[ 예시 <b>제목</b> 3 ]]>\n", id: "https://news.hada.io/topic?id=90003"),
-        entry(title: "앞<![CDATA[ & ]]>뒤", id: "https://news.hada.io/topic?id=90004")))
-    #expect(items.map(\.title) == ["예시 & 제목 <2>", "예시 <b>제목</b> 3", "앞 & 뒤"])
+  @Test func rowsWithoutNumberOrTitleAndRepeatsAreSkipped() throws {
+    let items = try GeekNewsFeed.parseFrontPage(
+      page(row("abc"), row("90001", title: "  "), row("90002"), row("90002", title: "다시 나온 글"), row("90003")))
+    #expect(items.map(\.id) == ["90002", "90003"])
+    #expect(items.first?.title == "예시 제목 1")
   }
 
-  @Test func publishedFallsBackToUpdatedThenNil() throws {
-    let items = try GeekNewsFeed.parse(
-      feed(
-        entry(id: "https://news.hada.io/topic?id=90001", published: nil, updated: "2026-12-02T09:35:00+09:00"),
-        entry(id: "https://news.hada.io/topic?id=90002", published: nil, updated: nil),
-        entry(id: "https://news.hada.io/topic?id=90003", published: "2026-12-02T00:30:00Z", updated: nil),
-        entry(id: "https://news.hada.io/topic?id=90004", published: "not a date", updated: "2026-12-02T09:35:00+09:00")))
-    #expect(items[0].publishedAt == Date(timeIntervalSince1970: 1_796_171_700))
-    #expect(items[1].publishedAt == nil)
-    #expect(items[2].publishedAt == Date(timeIntervalSince1970: 1_796_171_400))
-    // 글자가 날짜가 아니면 updated로 넘어간다.
-    #expect(items[3].publishedAt == Date(timeIntervalSince1970: 1_796_171_700))
+  /// 차단 안내나 점검 화면처럼 글 줄이 없는 본문은 빈 목록이 아니라 실패다(지난 목록을 덮어쓰지 않게).
+  @Test func pageWithoutRowsThrows() {
+    #expect(throws: FeedParseError.malformed) { try GeekNewsFeed.parseFrontPage(page()) }
+    #expect(throws: FeedParseError.malformed) { try GeekNewsFeed.parseFrontPage(Data("Forbidden".utf8)) }
+    #expect(throws: FeedParseError.malformed) { try GeekNewsFeed.parseFrontPage(Data()) }
+    #expect(throws: FeedParseError.malformed) { try GeekNewsFeed.parseFrontPage(page(row("abc"))) }
   }
 
-  @Test func onlyTheKnownTopicIdShapeBecomesAnOpenAddress() throws {
-    let skipped = [
-      "https://news.hada.io/topic?id=abc", "https://news.hada.io/topic", "https://news.hada.io/topic?id=",
-      "https://news.hada.io/other?id=90001", "https://example.com/topic?id=90001", "http://news.hada.io/topic?id=90001",
-      "javascript:alert(1)", "", "90001",
+  // MARK: 오늘자 인기순
+
+  private let now = instant("2026-12-07T16:00:00+09:00")
+
+  @Test func todaysItemsComeFirstByScore() {
+    let ranked = [
+      item(1, score: 10, at: "2026-12-07T10:00:00+09:00"),
+      item(2, score: 90, at: "2026-12-06T10:00:00+09:00"),
+      item(3, score: 30, at: "2026-12-07T09:00:00+09:00"),
+      item(4, score: 20, at: "2026-12-07T15:00:00+09:00"),
     ]
-    let valid = entry(title: "<![CDATA[예시 제목 9]]>", id: "https://news.hada.io/topic?id=90009")
-    for id in skipped {
-      let items = try GeekNewsFeed.parse(feed(entry(id: id), valid))
-      #expect(items.map(\.id) == ["90009"], "\(id)")
-    }
-    // 주소 뒤에 추적 파라미터가 붙어 와도 글 번호로 깨끗한 주소를 만든다.
-    let tracked = try GeekNewsFeed.parse(
-      feed(entry(id: " https://news.hada.io/topic?id=90005&amp;utm_source=feed ")))
-    #expect(tracked.first?.url.absoluteString == "https://news.hada.io/topic?id=90005")
+    let sorted = GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul)
+    #expect(sorted.map(\.id) == ["3", "4", "1", "2"])
   }
 
-  @Test func entriesWithoutTitleOrWithDuplicateIdAreSkipped() throws {
-    let items = try GeekNewsFeed.parse(
-      feed(
-        entry(title: "   ", id: "https://news.hada.io/topic?id=90001"),
-        entry(title: "<![CDATA[예시 제목 2]]>", id: "https://news.hada.io/topic?id=90002"),
-        entry(title: "<![CDATA[예시 제목 2 다시]]>", id: "https://news.hada.io/topic?id=90002")))
-    #expect(items.map(\.title) == ["예시 제목 2"])
-  }
-
-  @Test func limitCountsOnlyUsableEntries() throws {
-    let entries = (1...15).map { number in
-      entry(
-        title: "<![CDATA[예시 제목 \(number)]]>",
-        id: number == 2 ? "broken" : "https://news.hada.io/topic?id=\(90_000 + number)")
-    }
-    let body = data(
-      "<feed xmlns='http://www.w3.org/2005/Atom'>" + entries.joined() + "</feed>")
-    let defaults = try GeekNewsFeed.parse(body)
-    #expect(defaults.count == 10)
-    #expect(defaults.first?.title == "예시 제목 1")
-    #expect(defaults.last?.title == "예시 제목 11")  // 2번을 건너뛴 만큼 밀린다
-    #expect(try GeekNewsFeed.parse(body, limit: 3).count == 3)
-    #expect(try GeekNewsFeed.parse(body, limit: 0).isEmpty)
-    #expect(try GeekNewsFeed.parse(body, limit: -1).isEmpty)
-  }
-
-  @Test func emptyFeedIsAnEmptyList() throws {
-    #expect(try GeekNewsFeed.parse(feed()).isEmpty)
-  }
-
-  @Test func rejectsBodiesThatAreNotAnAtomFeed() {
-    let bodies = [
-      "",
-      "not xml at all",
-      "<html><body>점검 중</body></html>",
-      "<rss version='2.0'><channel><item><title>예시</title></item></channel></rss>",
-      "<feed xmlns='http://www.w3.org/2005/Atom'><entry><title>잘린",
-      "<feed><entry><title>예시</entry></feed>",
+  @Test func equalScoresKeepTheSiteOrder() {
+    let ranked = [
+      item(1, score: 5, at: "2026-12-07T10:00:00+09:00"),
+      item(2, score: 5, at: "2026-12-07T11:00:00+09:00"),
+      item(3, at: "2026-12-07T12:00:00+09:00"),
+      item(4, score: 5, at: "2026-12-07T13:00:00+09:00"),
     ]
-    for body in bodies {
-      #expect(throws: FeedParseError.malformed, "\(body)") {
-        try GeekNewsFeed.parse(data(body))
-      }
-    }
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul).map(\.id) == ["1", "2", "4", "3"])
+  }
+
+  /// 오늘 글이 모자라면(자정 직후) 나머지를 사이트 순위대로 채운다. 올라온 때를 모르는 글은 오늘 글이 아니다.
+  @Test func olderItemsFillTheRestInSiteOrder() {
+    let ranked = [
+      item(1, score: 50, at: "2026-12-06T23:00:00+09:00"),
+      item(2, score: 99),
+      item(3, score: 1, at: "2026-12-07T00:05:00+09:00"),
+      item(4, score: 70, at: "2026-12-05T10:00:00+09:00"),
+    ]
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul).map(\.id) == ["3", "1", "2", "4"])
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul, limit: 2).map(\.id) == ["3", "1"])
+  }
+
+  /// 오늘은 달력의 날짜로 가른다: 한국 시각 자정 앞뒤가 UTC로는 같은 날이어도 다른 날이다.
+  @Test func todayFollowsTheCalendarDay() {
+    let ranked = [
+      item(1, score: 80, at: "2026-12-06T23:59:59+09:00"),
+      item(2, score: 3, at: "2026-12-07T00:00:00+09:00"),
+    ]
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul).map(\.id) == ["2", "1"])
+  }
+
+  @Test func limitAndEmptyInput() {
+    let ranked = (1...12).map { item($0, score: $0, at: "2026-12-07T10:00:00+09:00") }
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul).map(\.id) == (3...12).reversed().map(String.init))
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul, limit: 0).isEmpty)
+    #expect(GeekNewsFeed.popularToday(ranked, now: now, calendar: seoul, limit: -1).isEmpty)
+    #expect(GeekNewsFeed.popularToday([], now: now, calendar: seoul).isEmpty)
   }
 }

@@ -189,7 +189,7 @@
       let screens = try await seededScreens(feeds: testFeedDependencies(fetcher: fetcher))
       await refreshReading(screens)
       let offline = URLError(.notConnectedToInternet)
-      for url in [HackerNewsFeed.topStoriesURL, GeekNewsFeed.feedURL, MaeilTrack.backend.tocURL] {
+      for url in [HackerNewsFeed.topStoriesURL, GeekNewsFeed.frontPageURL, MaeilTrack.backend.tocURL] {
         await fetcher.fail(url, with: offline)
       }
       await refreshReading(screens)

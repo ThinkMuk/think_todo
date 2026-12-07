@@ -21,7 +21,7 @@ public enum FeedText {
     return "\(seconds / 86_400)일 전"
   }
 
-  /// 항목 아래 작은 글. "412점 · 댓글 96 · 3시간 전" 꼴이고, 없는 조각은 건너뛴다(GeekNews는 "32분 전"만).
+  /// 항목 아래 작은 글. "412점 · 댓글 96 · 3시간 전" 꼴이고, 없는 조각은 건너뛴다.
   public static func meta(_ item: FeedItem, now: Date) -> String {
     var parts: [String] = []
     if let score = item.score { parts.append("\(score)점") }

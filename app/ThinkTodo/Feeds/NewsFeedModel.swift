@@ -39,7 +39,7 @@ final class NewsFeedModel {
   func refresh(now: Date) async {
     guard !state.isLoading else { return }
     state.isLoading = true
-    let fetched = await Self.fetch(source, using: fetcher)
+    let fetched = await Self.fetch(source, using: fetcher, now: now)
     state.isLoading = false
     // 취소된 받기는 실패로 치지 않는다(화면이 사라지며 끊긴 것).
     guard !Task.isCancelled else { return }
@@ -68,15 +68,17 @@ final class NewsFeedModel {
   }
 
   /// 받기와 해석. 실패는 이유를 담지 않고 nil로만 돌려준다(오류에 주소가 실릴 수 있어 버린다).
-  /// 빈 목록은 실패가 아니다: 출처가 정말 비었다.
-  private nonisolated static func fetch(_ source: Source, using fetcher: any FeedFetching) async -> [FeedItem]? {
+  /// 빈 목록은 실패가 아니다: 출처가 정말 비었다. GeekNews는 오늘 글을 점수순으로 앞에 둔다(`now`가 오늘을 정한다).
+  private nonisolated static func fetch(_ source: Source, using fetcher: any FeedFetching, now: Date) async
+    -> [FeedItem]?
+  {
     do {
       switch source {
       case .hackerNews:
         return try await fetchHackerNews(using: fetcher)
       case .geekNews:
-        let data = try await fetcher.data(from: GeekNewsFeed.feedURL)
-        return try GeekNewsFeed.parse(data, limit: itemLimit)
+        let data = try await fetcher.data(from: GeekNewsFeed.frontPageURL)
+        return GeekNewsFeed.popularToday(try GeekNewsFeed.parseFrontPage(data), now: now, limit: itemLimit)
       }
     } catch {
       return nil

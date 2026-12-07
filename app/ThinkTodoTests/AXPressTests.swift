@@ -453,11 +453,11 @@
       defer { board.close() }
       #expect(hasText(board, "가져오지 못했어요"))
       let retry = try #require(board.find(role: button, label: "긱뉴스 다시 시도"))
-      let before = await fetcher.requestCount(for: GeekNewsFeed.feedURL)
+      let before = await fetcher.requestCount(for: GeekNewsFeed.frontPageURL)
       let others = await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL)
       #expect(board.press(retry))
       await board.settle()
-      #expect(await fetcher.requestCount(for: GeekNewsFeed.feedURL) == before + 1)
+      #expect(await fetcher.requestCount(for: GeekNewsFeed.frontPageURL) == before + 1)
       #expect(await fetcher.requestCount(for: HackerNewsFeed.topStoriesURL) == others)
     }
 

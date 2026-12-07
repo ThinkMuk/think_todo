@@ -57,7 +57,7 @@ private func item(
     #expect(FeedText.meta(item(score: 0, comments: 0, ago: 10), now: now) == "0점 · 댓글 0 · 방금")
   }
 
-  @Test func metaWithAgeOnlyForGeekNews() {
+  @Test func metaWithAgeOnly() {
     #expect(FeedText.meta(item(ago: 32 * 60), now: now) == "32분 전")
   }
 

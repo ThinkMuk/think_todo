@@ -101,7 +101,7 @@ func testFeedDependencies(
 func serveReadingFeeds(_ fetcher: FakeFeedFetcher) async {
   await fetcher.reply(HackerNewsFeed.topStoriesURL, data: FeedFixtures.hnTopStories([101, 102]))
   for id in [101, 102] { await fetcher.reply(FeedFixtures.hnURL(id), data: FeedFixtures.hnItem(id)) }
-  await fetcher.reply(GeekNewsFeed.feedURL, data: FeedFixtures.geekFeed([9001]))
+  await fetcher.reply(GeekNewsFeed.frontPageURL, data: FeedFixtures.geekFrontPage([9001]))
   for track in MaeilTrack.allCases {
     await fetcher.reply(track.tocURL, text: FeedFixtures.maeilTOC(track, count: 5))
     for number in 1...5 {
@@ -150,24 +150,18 @@ enum FeedFixtures {
 
   // MARK: GeekNews
 
-  static func geekFeed(_ topics: [Int]) -> Data {
-    let entries = topics.map { topic in
+  /// 첫 화면과 같은 꼴로 지어낸 글 줄. 점수가 모두 같아서 순서는 준 그대로다.
+  static func geekFrontPage(_ topics: [Int]) -> Data {
+    let rows = topics.map { topic in
       """
-      <entry>
-        <title>예시 소식 \(topic)</title>
-        <id>https://news.hada.io/topic?id=\(topic)</id>
-        <published>2026-12-02T09:30:00+09:00</published>
-      </entry>
+      <div class='topic_row' data-topic-state-id='\(topic)'><div class=topictitle>\
+      <a href='topic?id=\(topic)' class='topic-title-link'><h2 class='topic-title-heading'>예시 소식 \(topic)</h2></a></div>\
+      <div class='topicinfo'><span id='tp\(topic)'>5</span> points \
+      <time datetime="2026-12-02T09:30:00+09:00">1시간전</time> | \
+      <a href='topic?id=\(topic)&go=comments' data-topic-comment-count='2'>댓글 2개</a></div></div>
       """
     }
-    return Data(
-      """
-      <?xml version='1.0' encoding='UTF-8'?>
-      <feed xmlns='http://www.w3.org/2005/Atom'>
-        <title>예시 피드</title>
-        \(entries.joined(separator: "\n"))
-      </feed>
-      """.utf8)
+    return Data("<html><body><div class=\"topics\">\(rows.joined())</div></body></html>".utf8)
   }
 
   // MARK: 매일메일
