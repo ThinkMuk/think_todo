@@ -3,7 +3,7 @@
 # 무료 Apple 계정의 7일 만료를 넘기려고 쓴다.
 #
 # 사용:
-#   tools/ios-install/schedule.sh install "<기기 이름>" [시] [분] [여유 시간]   (기본 9시 0분, 36시간)
+#   tools/ios-install/schedule.sh install "<기기 이름>" [시] [분] [여유 시간]   (기본 9시 0분, 60시간)
 #   tools/ios-install/schedule.sh run       예약 작업을 지금 한 번 깨운다(만료가 멀면 건너뛴다)
 #   tools/ios-install/schedule.sh status    등록 상태, 마지막 설치 시각, 만료 시각, 마지막 로그
 #   tools/ios-install/schedule.sh remove    예약을 지운다
@@ -13,7 +13,8 @@
 #     만료 시각은 install.sh가 설치할 때마다 적어 둔다(expires-at). 기록이 없으면 바로 설치한다.
 #     "마지막 설치 뒤 며칠"로 세지 않는다: 7일은 프로파일 발급일부터 센다. install.sh가 설치할 때마다
 #     프로파일을 새로 받으므로 보통은 설치 뒤 7일이지만, 새로 받지 못한 날에는 옛 만료일이 그대로 남는다.
-#     만료일이 늘지 않았거나 설치가 실패한 날은 다음 날 다시 시도한다.
+#     만료일이 늘지 않았거나 설치가 실패한 날은 다음 날 다시 시도한다. 여유가 48시간보다 길면 만료 시각이
+#     하루 중 언제든 만료 전에 두 번은 시도한다(기본 60시간).
 #   - launchd가 띄운 프로세스는 데스크탑·문서 폴더를 읽지 못한다(macOS 개인정보 보호). 그래서 예약 작업은
 #     저장소 밖의 작은 스크립트만 돌리고, 그 스크립트가 터미널 창을 열어 거기서 install.sh를 돌린다.
 #     창은 끝난 뒤에도 남는다(결과를 보고 직접 닫는다).
@@ -37,7 +38,7 @@ case "${1:-}" in
     DEVICE="${2:-}"
     HOUR="${3:-9}"
     MINUTE="${4:-0}"
-    MARGIN_HOURS="${5:-36}"
+    MARGIN_HOURS="${5:-60}"
     if [ -z "$DEVICE" ]; then
       echo "사용: $0 install \"<기기 이름>\" [시] [분] [여유 시간]" >&2
       exit 2

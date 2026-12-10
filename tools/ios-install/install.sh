@@ -72,7 +72,11 @@ xcodegen generate >/dev/null
 BEFORE="$(earliest_expiry)"
 MOVED=0
 if [ -n "$BEFORE" ] && [ "$((BEFORE - $(date +%s)))" -lt "$RENEW_MARGIN" ]; then
-  mkdir -p "$ASIDE"
+  # 지난번에 치워 둔 것은 한 단계 더 안으로 옮겨서, 빌드가 실패했을 때 이번에 치운 것만 돌려놓게 한다.
+  mkdir -p "$ASIDE/old"
+  for file in "$ASIDE"/*.mobileprovision; do
+    if [ -f "$file" ]; then mv "$file" "$ASIDE/old/"; fi
+  done
   while IFS= read -r file; do
     uuid="$(profile_value "$file" UUID)" || continue
     if [ -n "$uuid" ] && [ -f "$PROFILE_DIR/$uuid.mobileprovision" ]; then
