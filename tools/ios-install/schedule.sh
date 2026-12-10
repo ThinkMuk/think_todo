@@ -1,16 +1,19 @@
 #!/bin/bash
-# install.sh를 며칠에 한 번 돌리는 예약 작업(launchd)을 등록하거나 지운다.
+# 프로비저닝 프로파일이 만료되기 전에 install.sh를 돌리는 예약 작업(launchd)을 등록하거나 지운다.
 # 무료 Apple 계정의 7일 만료를 넘기려고 쓴다.
 #
 # 사용:
-#   tools/ios-install/schedule.sh install "<기기 이름>" [시] [분] [일수]   (기본 9시 0분, 5일)
-#   tools/ios-install/schedule.sh run       예약 작업을 지금 한 번 깨운다(일수가 안 찼으면 건너뛴다)
-#   tools/ios-install/schedule.sh status    등록 상태, 마지막 설치 시각, 마지막 로그
+#   tools/ios-install/schedule.sh install "<기기 이름>" [시] [분] [여유 시간]   (기본 9시 0분, 36시간)
+#   tools/ios-install/schedule.sh run       예약 작업을 지금 한 번 깨운다(만료가 멀면 건너뛴다)
+#   tools/ios-install/schedule.sh status    등록 상태, 마지막 설치 시각, 만료 시각, 마지막 로그
 #   tools/ios-install/schedule.sh remove    예약을 지운다
 #
 # 동작:
-#   - launchd에는 "5일마다"가 없어서 매일 정해진 시각에 깨우고, 마지막 성공 뒤 일수가 안 찼으면 바로 끝낸다.
-#     설치가 실패한 날은 표식이 안 바뀌므로 다음 날 다시 시도한다.
+#   - 매일 정해진 시각에 깨워서, 설치한 앱의 프로파일 만료까지 여유 시간보다 많이 남았으면 바로 끝낸다.
+#     만료 시각은 install.sh가 설치할 때마다 적어 둔다(expires-at). 기록이 없으면 바로 설치한다.
+#     "마지막 설치 뒤 며칠"로 세지 않는다: 7일은 프로파일 발급일부터 센다. install.sh가 설치할 때마다
+#     프로파일을 새로 받으므로 보통은 설치 뒤 7일이지만, 새로 받지 못한 날에는 옛 만료일이 그대로 남는다.
+#     만료일이 늘지 않았거나 설치가 실패한 날은 다음 날 다시 시도한다.
 #   - launchd가 띄운 프로세스는 데스크탑·문서 폴더를 읽지 못한다(macOS 개인정보 보호). 그래서 예약 작업은
 #     저장소 밖의 작은 스크립트만 돌리고, 그 스크립트가 터미널 창을 열어 거기서 install.sh를 돌린다.
 #     창은 끝난 뒤에도 남는다(결과를 보고 직접 닫는다).
@@ -25,6 +28,7 @@ DOMAIN="gui/$(id -u)"
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/install.sh"
 STATE_DIR="${THINKTODO_STATE_DIR:-$HOME/.local/share/thinktodo-ios-install}"
 MARK="$STATE_DIR/last-success"
+EXPIRES="$STATE_DIR/expires-at"
 CHECK="$STATE_DIR/check.sh"
 COMMAND="$STATE_DIR/install.command"
 
@@ -33,13 +37,13 @@ case "${1:-}" in
     DEVICE="${2:-}"
     HOUR="${3:-9}"
     MINUTE="${4:-0}"
-    DAYS="${5:-5}"
+    MARGIN_HOURS="${5:-36}"
     if [ -z "$DEVICE" ]; then
-      echo "사용: $0 install \"<기기 이름>\" [시] [분] [일수]" >&2
+      echo "사용: $0 install \"<기기 이름>\" [시] [분] [여유 시간]" >&2
       exit 2
     fi
-    if [ "$DAYS" -lt 1 ] || [ "$DAYS" -gt 6 ]; then
-      echo "일수는 1에서 6 사이여야 한다(7일째에 만료된다)." >&2
+    if [ "$MARGIN_HOURS" -lt 25 ] || [ "$MARGIN_HOURS" -gt 144 ]; then
+      echo "여유 시간은 25에서 144 사이여야 한다(하루에 한 번 보므로 24시간보다 길어야 만료 전에 걸린다)." >&2
       exit 2
     fi
     XCODEGEN_DIR="$(dirname "$(command -v xcodegen)")"
@@ -57,18 +61,22 @@ case "${1:-}" in
     } >"$COMMAND"
     chmod +x "$COMMAND"
 
-    # launchd가 매일 돌리는 쪽. 일수가 찼을 때만 터미널 창을 연다. 반나절 여유를 둬서 같은 시각의 5일째에 걸리게 한다.
+    # launchd가 매일 돌리는 쪽. 만료가 여유 시간 안으로 들어왔을 때(또는 만료 기록이 없을 때)만 터미널 창을 연다.
     {
       echo '#!/bin/bash'
-      printf 'MARK=%q\n' "$MARK"
-      printf 'LIMIT=%d\n' "$((DAYS * 86400 - 43200))"
-      echo 'if [ -f "$MARK" ]; then'
-      echo '  AGE=$(( $(date +%s) - $(stat -f %m "$MARK") ))'
-      echo '  if [ "$AGE" -lt "$LIMIT" ]; then'
-      echo '    echo "$(date "+%Y-%m-%d %H:%M") 건너뜀: 마지막 설치 뒤 $((AGE / 3600))시간"'
-      echo '    exit 0'
-      echo '  fi'
-      echo 'fi'
+      printf 'EXPIRES=%q\n' "$EXPIRES"
+      printf 'MARGIN=%d\n' "$((MARGIN_HOURS * 3600))"
+      echo 'AT="$(cat "$EXPIRES" 2>/dev/null)"'
+      echo 'case "$AT" in'
+      echo '  ""|*[!0-9]*) ;;'
+      echo '  *)'
+      echo '    LEFT=$(( AT - $(date +%s) ))'
+      echo '    if [ "$LEFT" -ge "$MARGIN" ]; then'
+      echo '      echo "$(date "+%Y-%m-%d %H:%M") 건너뜀: 만료까지 $((LEFT / 3600))시간"'
+      echo '      exit 0'
+      echo '    fi'
+      echo '    ;;'
+      echo 'esac'
       echo 'echo "$(date "+%Y-%m-%d %H:%M") 터미널 창에서 설치를 시작한다"'
       printf 'exec /usr/bin/open -a Terminal %q\n' "$COMMAND"
     } >"$CHECK"
@@ -88,19 +96,24 @@ case "${1:-}" in
       -c "Add :StandardErrorPath string $LOG" \
       "$PLIST" >/dev/null
     launchctl bootstrap "$DOMAIN" "$PLIST"
-    printf '등록: %d일에 한 번, %02d:%02d, 기기 "%s"\n로그: %s\n' "$DAYS" "$HOUR" "$MINUTE" "$DEVICE" "$LOG"
+    printf '등록: 매일 %02d:%02d에 보고 만료 %d시간 전부터 설치, 기기 "%s"\n로그: %s\n' "$HOUR" "$MINUTE" "$MARGIN_HOURS" "$DEVICE" "$LOG"
     ;;
   run)
     launchctl kickstart "$DOMAIN/$LABEL"
-    echo "깨웠다. 일수가 안 찼으면 건너뛴다. 로그: $LOG"
+    echo "깨웠다. 만료가 멀면 건너뛴다. 로그: $LOG"
     ;;
   status)
     launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|last exit code|runs =" || echo "등록되어 있지 않다."
     if [ -f "$MARK" ]; then
       echo "마지막 설치: $(date -r "$(stat -f %m "$MARK")" '+%Y-%m-%d %H:%M')"
     else
-      echo "마지막 설치: 기록 없음(다음 예약 때 바로 설치한다)"
+      echo "마지막 설치: 기록 없음"
     fi
+    AT="$(cat "$EXPIRES" 2>/dev/null || true)"
+    case "$AT" in
+      "" | *[!0-9]*) echo "만료: 기록 없음(다음 예약 때 바로 설치한다)" ;;
+      *) echo "만료: $(date -r "$AT" '+%Y-%m-%d %H:%M')" ;;
+    esac
     if [ -f "$LOG" ]; then tail -5 "$LOG"; fi
     ;;
   remove)
@@ -109,7 +122,7 @@ case "${1:-}" in
     echo "예약을 지웠다. 로그와 마지막 설치 기록은 남는다: $LOG"
     ;;
   *)
-    echo "사용: $0 install \"<기기 이름>\" [시] [분] [일수] | run | status | remove" >&2
+    echo "사용: $0 install \"<기기 이름>\" [시] [분] [여유 시간] | run | status | remove" >&2
     exit 2
     ;;
 esac
